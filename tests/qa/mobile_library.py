@@ -21,6 +21,11 @@ with sync_playwright() as pw:
             data['profile']=dict(name='Александр', id=42, paid_credits=450, bonus_credits=80,
                                  pk=[['p1',150,100],['p2',350,200]],
                                  c=[['banana3',13,0],['gpt_image',22,0],['primary',3,0],['veo',90,2]])
+        elif path=='api/miniapp/queue':
+            assert route.request.method=='POST'
+            assert route.request.post_data_json=={'initData':'fixture'}
+            data['items']=[dict(id='q1',model_name='Nano Banana 3',status='running',refunded=False),
+                           dict(id='q2',model_name='Veo',status='failed',refunded=True)]
         elif path.startswith('api/miniapp/history'):
             req = route.request.post_data_json
             assert req['initData']=='fixture'
@@ -48,6 +53,16 @@ with sync_playwright() as pw:
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),view
     for width in (390,320,430,899):
         page.set_viewport_size({'width':width,'height':844})
+        page.locator('.gs-queue-badge').wait_for()
+        assert page.locator('.gs-queue-badge').inner_text()=='1'
+        tap('.gs-queue-button')
+        queue=page.locator('#gs-shared-queue')
+        queue.wait_for()
+        assert queue.get_by_text('Генерируем…').is_visible()
+        assert queue.get_by_text('Ошибка · монеты возвращены').is_visible()
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+        queue.get_by_role('button',name='Закрыть').tap()
+        queue.wait_for(state='hidden')
         tap('[data-slot=profile]')
         check('profile')
         assert '450' in page.inner_text('#paid-balance')
