@@ -171,6 +171,39 @@ class MiniLibraryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["items"][0]["prompt"], "пример")
         self.assertTrue(data["next"])
 
+    async def test_queue_requires_signed_linked_account(self):
+        url = "/api/miniapp/queue"
+        for body, expected in [
+            ({"token": "fake"}, 400), ({"initData": signed(age=7200)}, 401),
+            ({"initData": "bad"}, 401), ({"initData": signed(), "uid": 82}, 400),
+        ]:
+            response = await self.client.post(url, json=body)
+            self.assertEqual(response.status, expected)
+        self.db.telegram_account.assert_not_awaited()
+        self.db.list_generation_queue.assert_not_awaited()
+        self.db.telegram_account.return_value = None
+        response = await self.client.post(url, json={"initData": signed()})
+        self.assertEqual(response.status, 403)
+        self.db.list_generation_queue.assert_not_awaited()
+
+    async def test_queue_projects_only_public_status(self):
+        from datetime import datetime, timezone
+        from uuid import uuid4
+        row = dict(id=uuid4(), created_at=datetime.now(timezone.utc), model_slot="banana3",
+                   status="reconciliation", refunded=False, error="needs_review",
+                   prompt="private prompt", result={"files": [{"key": "private-key"}]})
+        self.db.list_generation_queue.return_value = [row]
+        response = await self.client.post("/api/miniapp/queue", json={"initData": signed()})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.db.telegram_account.assert_awaited_once_with(7)
+        self.db.list_generation_queue.assert_awaited_once_with(81)
+        data = await response.json()
+        self.assertEqual(data["items"][0]["status"], "needs_review")
+        self.assertNotIn("private-key", str(data))
+        self.assertNotIn("private prompt", str(data))
+        self.assertNotIn("error", data["items"][0])
+
     async def test_file_ownership_and_trial_mark(self):
         from pathlib import Path
         from uuid import uuid4

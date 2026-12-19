@@ -1362,6 +1362,23 @@ class Database:
         params["q"] = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         return " AND prompt ILIKE :q ESCAPE '\\'"
 
+    async def list_generation_queue(self, user_id):
+        """Active shared jobs first, then recent visible outcomes; never read other accounts."""
+        async with self.engine.connect() as conn:
+            secs = min(await self._retention_secs(conn, user_id), 86400)
+            rows = (await query(conn, """
+                SELECT id, model_slot, status, refunded, error, created_at
+                FROM generation_jobs
+                WHERE user_id=:uid AND hidden_at IS NULL
+                  AND (status IN ('queued','running','reconciliation')
+                       OR (status IN ('succeeded','failed')
+                           AND created_at > now() - make_interval(secs => :secs)))
+                ORDER BY CASE WHEN status IN ('queued','running','reconciliation') THEN 0 ELSE 1 END,
+                         created_at DESC, id DESC
+                LIMIT 32
+            """, uid=user_id, secs=secs)).mappings().all()
+        return [dict(row) for row in rows]
+
     async def list_generations(self, user_id, limit=20, cursor=None, kind=None, q=None, oldest=False):
         """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page.
         kind (text | image | video | edit | music | voice) narrows the section; an unknown kind is rejected by the caller."""
