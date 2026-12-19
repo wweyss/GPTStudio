@@ -34,21 +34,24 @@ class RatioAndReferenceTests(unittest.TestCase):
             ai_provider.image_request_body("a/b", "cat", "1:1", [(PNG, "image/gif")])
 
     def test_only_reference_models_accept_photos(self):
-        out = mini_app.validate_form(fields(ratio="auto"), [PNG], browser=True)
-        self.assertEqual(out["ratio"], "auto")
-        self.assertEqual(out["images"], [(PNG, "image/png")])
-        for model in ("banana_pro", "gpt_image", "seedream"):
-            self.assertTrue(mini_app.validate_form(fields(model=model), [PNG], browser=True)["images"])
-        for model in ("flux", "gemini_image"):
-            with self.assertRaises(mini_app.FormError):
-                mini_app.validate_form(fields(model=model), [PNG], browser=True)
-        with self.assertRaises(mini_app.FormError):  # the Telegram Mini App path never takes references
-            mini_app.validate_form(fields(), [PNG], browser=False)
-        with self.assertRaises(mini_app.FormError):
-            mini_app.validate_form(fields(), [PNG] * 5, browser=True)
-        self.assertEqual(len(mini_app.validate_form(fields(), [PNG] * 4, browser=True)["images"]), 4)
-        with self.assertRaises(mini_app.FormError):
-            mini_app.validate_form(fields(), [b"not an image"], browser=True)
+        for browser in (True, False):
+            with self.subTest(browser=browser):
+                out = mini_app.validate_form(fields(ratio="auto"), [PNG], browser=browser)
+                self.assertEqual(out["ratio"], "auto")
+                self.assertEqual(out["images"], [(PNG, "image/png")])
+                for model in ("banana_pro", "gpt_image", "seedream"):
+                    self.assertTrue(mini_app.validate_form(fields(model=model), [PNG], browser=browser)["images"])
+                for model in ("flux", "gemini_image"):
+                    with self.assertRaises(mini_app.FormError):
+                        mini_app.validate_form(fields(model=model), [PNG], browser=browser)
+                with self.assertRaises(mini_app.FormError):
+                    mini_app.validate_form(fields(), [PNG] * 5, browser=browser)
+                limit = 4 if browser else mc.ref_limit(mc.ALL["banana3"])
+                self.assertEqual(len(mini_app.validate_form(fields(), [PNG] * limit, browser=browser)["images"]), limit)
+                with self.assertRaises(mini_app.FormError):
+                    mini_app.validate_form(fields(), [PNG] * (limit + 1), browser=browser)
+                with self.assertRaises(mini_app.FormError):
+                    mini_app.validate_form(fields(), [b"not an image"], browser=browser)
 
     def test_qwen_is_priced_and_listed(self):
         for key in ("qwen3", "qwen_max"):
