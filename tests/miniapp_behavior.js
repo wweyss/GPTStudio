@@ -221,6 +221,40 @@ test('catalog sorting: recommended / new / cheapest first; badges for new and re
   assert.strictEqual(t.run("badgeTag({})"), '');
 });
 
+test('Mini App references: reject invalid files, remove and submit only selected photos', async () => {
+  const t=web({search:'?data='+b64(profile([...PRICED,['banana3',20,0]]))});
+  t.run("applyProfile();openModel('banana3')");
+  const add=files=>t.els['ref-file'].handlers.change({target:{files}});
+  t.els.prompt.value='portrait';
+  add([fakeFile('bad.pdf',10,'application/pdf')]);
+  add([fakeFile('large.png',11*1024*1024)]);
+  add(Array(5).fill(fakeFile('x.png')));
+  assert.equal(t.run('genRefs.length'),0);
+  const a=fakeFile('a.png'),b=fakeFile('b.png');
+  add([a,b]);
+  assert.equal(t.els['ref-prev'].children.length,2);
+  t.els['ref-prev'].children[0].children[1].onclick();
+  t.run("openModel('flux');sendGenerate()");
+  assert.equal(t.posts.length,0);
+  assert(t.els['gen-go'].disabled);
+  t.els['ref-switch'].onclick();
+  await t.run('sendGenerate()');
+  assert.equal(t.posts[0].body.get('model'),'banana3');
+  assert.deepEqual(t.posts[0].body.getAll('images[]'),[b]);
+  assert.equal(t.run('genRefs.length'),0);
+});
+test('Mini App references: batch handoff preserves photos on rejection', async () => {
+  const t=web({search:'?data='+b64(profile([['seedream',12,0]]))});
+  t.run("applyProfile();openModel('seedream');genCount=2");
+  const a=fakeFile('a.png');
+  t.els.prompt.value='scene';
+  t.els['ref-file'].handlers.change({target:{files:[a]}});
+  await t.run('sendGenerate()');
+  assert.equal(t.posts[0].url,'/api/miniapp/handoff');
+  assert.deepEqual(t.posts[0].body.getAll('images[]'),[a]);
+  assert.equal(t.run('genRefs.length'),1);
+});
+
 (async () => {
   for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
   console.log(n + ' JS tests passed');

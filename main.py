@@ -1050,7 +1050,7 @@ def studio_progress(kind, spec, q):
 
 
 async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, key: str | None = None, studio: bool = False,
-                    max_credits: int | None = None):
+                    max_credits: int | None = None, refs=None):
     spec = mc.ALL.get(key or image_choice.get(uid, DEFAULT_IMAGE))
     if spec is None or spec.kind != "image":
         spec = mc.ALL[DEFAULT_IMAGE]
@@ -1066,7 +1066,7 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, k
         await message.answer_photo(photo=types.BufferedInputFile(result.data, filename=result.filename),
                                    caption=f"🎨 {prompt[:200]}", reply_markup=menu())
     await run_paid(message, uid, q, f"Фото · {spec.title}", studio_progress("photo", spec, q) if studio else "⏳ Создаю изображение…",
-                   lambda: generate_image(ai_config, q.model, prompt, ratio), deliver, prompt=prompt)
+                   lambda: generate_image(ai_config, q.model, prompt, ratio, refs), deliver, prompt=prompt)
 
 
 async def run_edit(message, uid: int, action: str, photos, instruction: str = "", tier: str = mc.DEFAULT_EDIT_TIER):
@@ -2116,7 +2116,7 @@ async def web_submit(uid, form):
     elif action == "generate":
         async def work(chat):
             if spec.kind == "image":
-                await run_image(chat, uid, prompt, form.get("ratio", "1:1"), spec.key, studio=True)
+                await run_image(chat, uid, prompt, form.get("ratio", "1:1"), spec.key, studio=True, refs=form.get("images"))
             else:
                 await run_video(chat, uid, spec.key, prompt, studio=True)
     elif action == "text_request":
