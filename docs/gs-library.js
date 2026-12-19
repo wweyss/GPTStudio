@@ -374,3 +374,116 @@
   mobile.addEventListener('change', layout)
   layout()
 })()
+
+// Shared website queue in Telegram: independent of the legacy bot submission path.
+;(() => {
+  const header = document.querySelector('.shell > .header')
+  const historyView = document.getElementById('view-history')
+  if (!header || !historyView || typeof showView !== 'function' ||
+      typeof isWeb !== 'function' || !isWeb() || !window.Telegram?.WebApp?.initData) return
+  const el = (tag, text, cls) => {
+    const n = document.createElement(tag)
+    if (text) n.textContent = text
+    if (cls) n.className = cls
+    return n
+  }
+  const styles = el('style', `
+    .gs-queue-button{position:relative;flex:none;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);margin-left:auto}
+    .gs-queue-button svg{width:21px;height:21px}
+    .gs-queue-badge{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;border-radius:20px;background:var(--ac-mid);color:var(--on-ac);font-size:10px;font-weight:700}
+    .gs-queue-button [hidden],.gs-queue-panel[hidden]{display:none!important}
+    .gs-queue-panel{position:fixed;z-index:9000;top:calc(68px + var(--tg-content-safe-area-inset-top,0px));right:max(12px,calc((100vw - 540px)/2));width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 106px - var(--tg-content-safe-area-inset-top,0px));overflow:auto;overscroll-behavior:contain;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 16px 48px #0007}
+    .gs-queue-head,.gs-queue-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .gs-queue-head button,.gs-queue-panel>button{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:12px}
+    .gs-queue-row{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+    .gs-queue-row small,.gs-queue-note{color:var(--muted);font-size:12px}
+    .gs-queue-note{margin:8px 0}
+    @media(max-width:899px){.shell:has(gs-mobile) .header{position:relative}.shell:has(gs-mobile) .header .gs-queue-button{position:absolute;right:4px;top:50%;transform:translateY(-50%);margin:0}}
+    @media(max-width:360px){.header:has(.gs-queue-button) .brand{gap:4px}.header:has(.gs-queue-button) .brand strong{font-size:15px}}
+  `)
+  document.head.append(styles)
+  const trigger = el('button', '', 'gs-queue-button')
+  trigger.type = 'button'
+  trigger.setAttribute('aria-label', 'Список генераций')
+  trigger.setAttribute('aria-expanded', 'false')
+  trigger.setAttribute('aria-controls', 'gs-shared-queue')
+  trigger.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h13M7 12h13M7 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>'
+  const badge = el('span', '', 'gs-queue-badge')
+  badge.hidden = true
+  trigger.append(badge)
+  header.insertBefore(trigger, header.querySelector('.balancechip'))
+  const panel = el('section', '', 'gs-queue-panel')
+  panel.id = 'gs-shared-queue'
+  panel.hidden = true
+  panel.setAttribute('aria-label', 'Список генераций')
+  const head = el('div', '', 'gs-queue-head')
+  const close = el('button', 'Закрыть')
+  close.type = 'button'
+  head.append(el('strong', 'Список генераций'), close)
+  const note = el('p', 'Работы сайта; результаты старых запросов Mini App приходят в чат бота.', 'gs-queue-note')
+  const status = el('p', '', 'gs-queue-note')
+  status.setAttribute('role', 'status')
+  const list = el('div')
+  const library = el('button', 'В историю')
+  library.type = 'button'
+  panel.append(head, note, status, list, library)
+  document.body.append(panel)
+  const states = {queued:'В очереди', running:'Генерируем…', reconciliation:'Проверяем результат', needs_review:'Требует проверки', succeeded:'Готово', failed:'Ошибка'}
+  const active = s => ['queued','running','reconciliation','needs_review'].includes(s)
+  let timer, inFlight = null, currentProof = '', blockedProof = '', items = []
+  function render() {
+    const n = items.filter(x => active(x.status)).length
+    badge.hidden = n === 0
+    badge.textContent = String(n)
+    list.replaceChildren()
+    for (const x of items) {
+      const row = el('div', '', 'gs-queue-row')
+      row.append(el('b', x.model_name || 'Нейросеть'), el('small', x.status === 'failed' && x.refunded ? 'Ошибка · монеты возвращены' : (states[x.status] || 'Статус неизвестен')))
+      list.append(row)
+    }
+  }
+  function show(on) {
+    panel.hidden = !on
+    trigger.setAttribute('aria-expanded', String(on))
+    if (on) poll()
+  }
+  trigger.onclick = () => show(panel.hidden)
+  close.onclick = () => {show(false);trigger.focus()}
+  library.onclick = () => {show(false);showView('history')}
+  document.addEventListener('keydown', e => {if (e.key === 'Escape' && !panel.hidden) {show(false);trigger.focus()}})
+  document.addEventListener('click', e => {if (!panel.hidden && !panel.contains(e.target) && !trigger.contains(e.target)) show(false)})
+  function schedule(delay) {clearTimeout(timer);if (!document.hidden) timer = setTimeout(poll, delay)}
+  async function poll() {
+    clearTimeout(timer)
+    if (document.hidden || inFlight) return
+    const proof = window.Telegram?.WebApp?.initData
+    if (!proof || (typeof authExpired !== 'undefined' && authExpired)) {
+      items = [];render();status.textContent = 'Открой приложение заново из Telegram.';return
+    }
+    if (proof !== currentProof) {currentProof = proof;blockedProof = '';items = [];render()}
+    if (proof === blockedProof) return
+    const c = new AbortController()
+    inFlight = c
+    const timeout = setTimeout(() => c.abort(), 12000)
+    try {
+      const res = await fetch('/api/miniapp/queue', {method:'POST', credentials:'omit', redirect:'error', signal:c.signal,
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({initData:proof})})
+      if (window.Telegram?.WebApp?.initData !== proof || (typeof authExpired !== 'undefined' && authExpired)) {items = [];render();return}
+      if (res.status === 401 || res.status === 403) {
+        blockedProof = proof;items = [];render();status.textContent = res.status === 401 ? 'Открой приложение заново из Telegram.' : 'Сначала отправь боту /start.';return
+      }
+      if (!res.ok) throw Error('queue unavailable')
+      const body = await res.json()
+      if (!body.ok || !Array.isArray(body.items)) throw Error('queue invalid')
+      if (window.Telegram?.WebApp?.initData !== proof) {items = [];render();return}
+      items = body.items.filter(x => x && typeof x.id === 'string' && typeof x.status === 'string')
+      render();status.textContent = items.length ? '' : 'Пока нет задач сайта.'
+    } catch (e) {
+      status.textContent = 'Не удалось обновить очередь. Повторим автоматически.'
+    } finally {
+      clearTimeout(timeout);inFlight = null;schedule(panel.hidden ? 15000 : 4000)
+    }
+  }
+  document.addEventListener('visibilitychange', () => {if (document.hidden) {clearTimeout(timer);inFlight?.abort()} else poll()})
+  poll()
+})()
