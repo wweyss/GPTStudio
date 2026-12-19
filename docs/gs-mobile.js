@@ -128,7 +128,7 @@
       } else location.assign(targets[i])
     }
     function layout() {
-      if (!mobile.matches) {
+      if (!mobile.matches || (!mini && !workspace)) {
         if (!dock.classList.contains('gs-dock')) return
         if (mini) {
           if (view === 'trends') showView('home')
