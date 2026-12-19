@@ -171,6 +171,23 @@ class MiniLibraryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["items"][0]["prompt"], "пример")
         self.assertTrue(data["next"])
 
+    async def test_browser_queue_uses_session_and_rejects_stale_page(self):
+        from unittest.mock import AsyncMock, Mock
+        url = "/api/web/queue"
+        self.platform.session = AsyncMock(return_value=(None, None))
+        self.platform.writes_ok = Mock(return_value=False)
+        self.assertEqual((await self.client.post(url, json={})).status, 401)
+        self.platform.session.return_value = (81, "current-session")
+        self.assertEqual((await self.client.post(url, json={})).status, 403)
+        self.db.list_generation_queue.assert_not_awaited()
+        self.platform.writes_ok.return_value = True
+        self.db.list_generation_queue.return_value = []
+        response = await self.client.post(url, json={"uid": 82})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.db.list_generation_queue.assert_awaited_once_with(81)
+        self.assertEqual(await response.json(), {"ok": True, "items": []})
+
     async def test_queue_requires_signed_linked_account(self):
         url = "/api/miniapp/queue"
         for body, expected in [
