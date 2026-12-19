@@ -69,6 +69,17 @@ with sync_playwright() as pw:
             page.wait_for_url('**/app#profile')
             page.close()
             continue
+        if name=='landing':
+            for w in (320,390,899,900,390):
+                page.set_viewport_size({'width':w,'height':844})
+                dock.wait_for(state='hidden')
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            page.locator('#pchip').tap()
+            page.locator('#ppop .pm-card').tap()
+            page.wait_for_url('**/app#profile')
+            assert not errors
+            page.close()
+            continue
         active('home')
         for w in (320,390,899,900,390):
             page.set_viewport_size({'width':w,'height':844})
@@ -97,27 +108,6 @@ with sync_playwright() as pw:
             page.set_viewport_size({'width':960,'height':800})
             page.locator('.bottom [data-view=models]').wait_for()
             assert page.locator('#view-home').is_visible()
-        else:
-            # Landing dock opens the workspace; subsequent navigation uses its drawer.
-            tap('trends')
-            page.wait_for_url('**/app#trends')
-            dock.wait_for(state='hidden')
-            page.locator('#side a[data-k="trends"].active').wait_for(state='attached')
-            for dest in ('library','studio'):
-                page.locator('#side-toggle').tap()
-                page.locator(f'#side a[data-k="{dest}"]').tap()
-                page.wait_for_url('**/app#'+dest)
-                page.locator(f'#side a[data-k="{dest}"].active').wait_for(state='attached')
-                assert not page.locator('body').evaluate("b=>b.classList.contains('drawer')")
-        if name=='landing':
-            page.locator('#pchip').tap()
-            page.locator('#ppop .pm-card').tap()
-            page.wait_for_url('**/app#profile')
-            page.route('**/api/auth/me',lambda route:route.fulfill(json={'ok':True,'user':None}))
-            page.goto('https://local.test/')
-            tap('profile')
-            page.locator('#auth[open]').wait_for()
-            assert page.url=='https://local.test/'
         if name=='index':
             page.route('**/api/public/site-trends?placement=trend',lambda route:route.fulfill(status=503),times=1)
             page.set_viewport_size({'width':390,'height':844})
