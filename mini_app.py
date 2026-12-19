@@ -795,9 +795,30 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             log.exception("miniapp library unavailable")
             return reply(503, {"ok": False})
 
+    async def queue_response(uid):
+        from web_platform import model_title
+        rows = await platform.db.list_generation_queue(uid)
+        items = [{"id": str(row["id"]), "model_name": model_title(row["model_slot"]),
+                      "status": "needs_review" if row["status"] == "reconciliation" and row.get("error") == "needs_review" else row["status"],
+                      "created_at": row["created_at"].isoformat(), "refunded": bool(row.get("refunded"))}
+                     for row in rows]
+        return reply(200, {"ok": True, "items": items})
+
+    async def browser_queue(request):
+        # Bind the read to the session that rendered the page, including across tabs.
+        uid, token = await platform.session(request)
+        if uid is None or not token:
+            return reply(401, {"ok": False})
+        if not platform.writes_ok(request, token):
+            return reply(403, {"ok": False})
+        try:
+            return await queue_response(uid)
+        except Exception:
+            log.exception("browser queue unavailable")
+            return reply(503, {"ok": False})
+
     async def mini_queue(request):
         """Read-only shared website generation queue, authenticated by fresh Telegram initData."""
-        from web_platform import model_title
 
         if request.content_type != "application/json":
             return reply(415, {"ok": False})
@@ -815,12 +836,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             uid = await platform.db.telegram_account(tid)
             if uid is None:
                 return reply(403, {"ok": False})
-            rows = await platform.db.list_generation_queue(uid)
-            items = [{"id": str(row["id"]), "model_name": model_title(row["model_slot"]),
-                      "status": "needs_review" if row["status"] == "reconciliation" and row.get("error") == "needs_review" else row["status"],
-                      "created_at": row["created_at"].isoformat(), "refunded": bool(row.get("refunded"))}
-                     for row in rows]
-            return reply(200, {"ok": True, "items": items})
+            return await queue_response(uid)
         except Exception:
             log.exception("miniapp queue unavailable")
             return reply(503, {"ok": False})
@@ -968,6 +984,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         app.router.add_get("/paysupport", legal)
         app.router.add_get("/glossary", glossary)
         platform.install(app)
+        app.router.add_post("/api/web/queue", browser_queue)
         app.router.add_post("/api/miniapp/queue", mini_queue)
         app.router.add_post("/api/miniapp/history", mini_history)
         app.router.add_post("/api/miniapp/history/file", mini_history)

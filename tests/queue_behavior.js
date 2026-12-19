@@ -2,7 +2,7 @@
 const vm=require('vm'), fs=require('fs'), assert=require('assert');
 const source=fs.readFileSync('docs/gs-library.js','utf8').split('// Shared website queue in Telegram:')[1].split('\n').slice(1).join('\n');
 function mount(proof, fetcher) {
-  const elements=[], listeners={};let requests=[],timer=0;
+  const elements=[], listeners={},scheduled=new Map();let requests=[],timer=0;
   function el(tag) {
     const n={tag,children:[],textContent:'',hidden:false,attrs:{},
       setAttribute(k,v){this.attrs[k]=v},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},
@@ -13,8 +13,8 @@ function mount(proof, fetcher) {
   const document={head,body,hidden:false,querySelector:()=>header,getElementById:()=>history,createElement:el,addEventListener:(k,v)=>listeners[k]=v};
   const window={Telegram:{WebApp:{initData:proof}}};
   vm.runInNewContext(source,{document,window,showView(){},isWeb:()=>true,AbortController,
-    setTimeout:()=>++timer,clearTimeout(){},fetch:async(url,opts)=>{requests.push({url,opts});return fetcher()}});
-  return {elements,requests,header,body,window,listeners};
+    setTimeout:(fn,delay)=>{scheduled.set(++timer,delay);return timer},clearTimeout:id=>scheduled.delete(id),fetch:async(url,opts)=>{requests.push({url,opts});return fetcher()}});
+  return {elements,requests,header,body,window,listeners,scheduled};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
@@ -30,5 +30,12 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  const fail=mount('signed-proof',()=>({ok:false,status:401}));await tick();
  assert(fail.elements.some(e=>e.textContent==='Открой приложение заново из Telegram.'));
  fail.elements.find(e=>e.className==='gs-queue-button').onclick();await tick();assert.equal(fail.requests.length,1);
- console.log('Mini App shared queue UI: 3 scenarios passed');
+ const idle=mount('signed-proof',()=>({ok:true,status:200,json:async()=>({ok:true,items:[]})}));
+ await tick();assert.equal(idle.scheduled.size,0);
+ assert.deepEqual([...m.scheduled.values()],[15000]);
+ const button=idle.elements.find(e=>e.className==='gs-queue-button');
+ button.onclick();await tick();assert.deepEqual([...idle.scheduled.values()],[4000]);
+ button.onclick();assert.equal(idle.scheduled.size,0);
+ assert.equal(fail.scheduled.size,0);
+ console.log('Mini App shared queue UI: 4 scenarios passed');
 })().catch(err=>{console.error(err);process.exitCode=1});

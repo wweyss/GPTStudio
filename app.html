@@ -2020,14 +2020,15 @@ function paintBalanceExtra(u){const box=$('bp-extra');if(!box)return;box.textCon
  if(u&&u.reconciling>0)rows.push('На сверке: '+u.reconciling+' опер.');
  rows.forEach(t=>box.append(el('div',{textContent:t})));box.hidden=!rows.length}
 async function refresh(){const d=await api('/api/auth/me');if(d.status===0||d.status>=500)return; // network / server failure: keep the last known balance, never reset it to 0
- state.user=d.user||null;state.csrf=d.csrf||'';state.links=d.links||{};state.bonusCfg=d.bonus||{};if(state.user&&state.user.panel)loadPanel(state.user.panel);if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
+ const changed=state.csrf!==(d.csrf||'')||!!state.user!==!!d.user;
+ state.user=d.user||null;state.csrf=d.csrf||'';if(changed){GQ.reset();if(state.user)GQ.poll(true)}state.links=d.links||{};state.bonusCfg=d.bonus||{};if(state.user&&state.user.panel)loadPanel(state.user.panel);if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
  $('acct').hidden=!state.user;$('balance').textContent=state.user?String(state.user.paid_credits??state.user.paid??0):'—';$('bp-paid').textContent=state.user?String(state.user.paid_credits??state.user.paid??0):'0';$('bp-bonus').textContent=state.user?String(state.user.bonus_credits??state.user.bonus??0):'0';paintBalanceExtra(state.user);
  $('login-btn').textContent='Войти';$('login-btn').hidden=!!state.user;fillChip($('pchip'),state.user);if(typeof ncSync==='function')ncSync()}
 $('bonus-info').onclick=e=>{e.preventDefault();openBonusInfo()};
 $('nc-bell').onclick=e=>{e.stopPropagation();const pn=$('nc-panel'),o=pn.hidden;pn.hidden=!o;$('nc-bell').setAttribute('aria-expanded',String(o));if(o){ncPaint();ncPoll()}};
 document.addEventListener('click',e=>{const pn=$('nc-panel');if(pn&&!pn.hidden&&!e.target.closest('#nc-wrap')){pn.hidden=true;$('nc-bell').setAttribute('aria-expanded','false')}});
 document.addEventListener('keydown',e=>{const pn=$('nc-panel');if(e.key==='Escape'&&pn&&!pn.hidden){pn.hidden=true;$('nc-bell').setAttribute('aria-expanded','false');$('nc-bell').focus()}});
-$('login-btn').onclick=async()=>{if(state.user){await api('/api/auth/logout',{method:'POST',body:'{}'});await refresh();route();gate()}else openAuth()};
+$('login-btn').onclick=async()=>{if(state.user){await api('/api/auth/logout',{method:'POST',body:'{}'});GQ.reset();await refresh();route();gate()}else openAuth()};
 // guests never see the cabinet: blur it and ask to sign in; closing the modal returns to the landing
 function gate(){document.body.classList.add('gated');return openAuth()}
 // ---- auth modal (focus returns to the opener; the form is kept on cancel)
@@ -2878,14 +2879,15 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k==='music'&&d.mmode==='lyrics'&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim().slice(0,({minimax_music:600,ace_step:2000})[m.key]||3000));
  if(k==='music'&&m.key==='suno'&&d.cover&&d.cvFile)fd.append('sample',d.cvFile);
  if(k==='voice'){if(m.key==='voice_clone')fd.append('sample',d.sample);else fd.append('voice',d.voice||'')}
- const b=$('st-go'),origin=b?.closest('form'),sentFiles=d.files.slice(),sentPrompt=d.prompt;
+ const b=$('st-go'),origin=b?.closest('form'),sentFiles=d.files.slice(),sentPrompt=d.prompt,sentLyrics=d.lyrics,sentEpoch=GQ.epoch;
  if(b){b.disabled=true;b.classList.remove('retry');b.setAttribute('aria-busy','true')}
  notice('Отправляем запрос…');
  try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
+  if(sentEpoch!==GQ.epoch)return;
   if(r.status===202){
    const id=String(j.generation_id||'');
    if(id){
-    cvTrack.add(id);projTagJob(id);GQ.add(id,jobModel({model:m.key}),d.prompt);rememberSent(id,{files:sentFiles,preset:d.preset,ratio:d.ratio,count:d.count});
+    cvTrack.add(id);projTagJob(id);GQ.add(id,jobModel({model:m.key}),sentPrompt);rememberSent(id,{files:sentFiles,preset:d.preset,ratio:d.ratio,count:d.count});
    }
    d.rid=null;d.enhDone=null;d.files=d.files.filter(f=>!sentFiles.includes(f));
    const clearPrompt=d.prompt===sentPrompt;if(clearPrompt)d.prompt='';
@@ -2893,7 +2895,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
     notice('');origin.dispatchEvent(new Event('gs-accepted'));
     const ta=origin.querySelector('#st-prompt');
     if(ta&&clearPrompt){ta.value='';ta.dispatchEvent(new Event('input'))}
-    if(k==='music'){d.lyrics='';const ly=origin.querySelector('.ulyrics');if(ly){ly.value='';ly.dispatchEvent(new Event('input'))}}
+    if(k==='music'&&d.lyrics===sentLyrics){d.lyrics='';const ly=origin.querySelector('.ulyrics');if(ly){ly.value='';ly.dispatchEvent(new Event('input'))}}
    }
    toast('Запрос принят и добавлен в очередь');
    if(fromLibrary){
@@ -3600,32 +3602,77 @@ function queuePill(acts){const n=acts.length,w=el('div',{className:'cvwait cvgen
  return w}
 
 // ---- «Список генераций»: floating queue over the current screen; submitting never navigates away
-const GQ={items:new Map(),open:false,timer:0,tick:0,box:null,
- act:x=>['queued','running','reconciliation'].includes(x.status),
- save(){try{sessionStorage.setItem('gs.gq',JSON.stringify([...GQ.items.values()].slice(-12).map(x=>({id:x.id,started:x.started,model:x.model,prompt:x.prompt,status:x.status}))))}catch(e){}},
- load(){try{JSON.parse(sessionStorage.getItem('gs.gq')||'[]').forEach(x=>GQ.items.set(x.id,{...x,unseen:false}))}catch(e){}},
- add(id,model,prompt){GQ.items.set(String(id),{id:String(id),model,prompt:String(prompt||'').slice(0,120),status:'queued',started:Date.now(),unseen:false});GQ.save();GQ.show(true,true);GQ.poll()},
- show(on,brief){GQ.open=on;clearTimeout(GQ.timer);if(on&&brief)GQ.timer=setTimeout(()=>GQ.show(false),6000);GQ.draw()},
- async poll(){if(!state.user||![...GQ.items.values()].some(GQ.act))return;const d=await api('/api/miniapp/history?limit=30');if(!d||!d.items)return;
-  d.items.forEach(raw=>{const x=GQ.items.get(String(raw.id));if(!x)return;const was=GQ.act(x);Object.assign(x,{j:{...raw,id:String(raw.id)},status:raw.status});if(was&&!GQ.act(x)){x.unseen=true;document.dispatchEvent(new Event('gs-job-done'))}});GQ.save();GQ.draw()},
+const GQ={items:new Map(),open:false,timer:0,tick:0,box:null,epoch:0,pending:null,
+ act:x=>['queued','running','reconciliation','needs_review'].includes(x.status),
+ reset(){
+  ++GQ.epoch;GQ.pending?.abort();GQ.pending=null;GQ.items.clear();GQ.open=false;
+  clearTimeout(GQ.timer);clearInterval(GQ.tick);
+  if(GQ.box){GQ.box.hidden=true;GQ.box.replaceChildren()}
+  GQ.draw()
+ },
+ add(id,model,prompt){GQ.items.set(String(id),{id:String(id),model,prompt:String(prompt||'').slice(0,120),status:'queued',started:Date.now(),unseen:false});GQ.show(true,true)},
+ show(on,brief){
+  GQ.open=on;clearTimeout(GQ.timer);
+  if(on&&brief)GQ.timer=setTimeout(()=>GQ.show(false),6000);
+  if(on&&!brief)for(const x of GQ.items.values())x.unseen=false;
+  GQ.draw();if(on)GQ.poll(true)
+ },
+ async poll(force=false){
+  if(!state.user||!state.csrf||GQ.pending||document.hidden)return;
+  const active=[...GQ.items.values()].filter(GQ.act);
+  if(!force&&!GQ.open&&!active.length)return;
+  const epoch=GQ.epoch,token=state.csrf,controller=new AbortController();
+  GQ.pending=controller;
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  const valid=()=>epoch===GQ.epoch&&token===state.csrf&&!!state.user;
+  try{
+   const d=await api('/api/web/queue',{method:'POST',body:'{}',signal:controller.signal});
+   if(!valid())return;
+   if(d.status===401||d.status===403){GQ.reset();return}
+   if(!d.ok||!Array.isArray(d.items))return;
+   const received=new Set();
+   function update(raw){
+    const id=String(raw.id),old=GQ.items.get(id),was=old&&GQ.act(old);
+    const x=old||{id,started:Date.parse(raw.created_at)||Date.now(),prompt:'',unseen:false};
+    x.status=raw.status;x.refunded=!!raw.refunded;x.model=raw.model_name||x.model;
+    GQ.items.set(id,x);
+    if(was&&!GQ.act(x)){x.unseen=!GQ.open;document.dispatchEvent(new Event('gs-job-done'))}
+    if(raw.files){x.j=raw;x.prompt=String(raw.prompt||'').slice(0,120)}
+   }
+   for(const raw of d.items){received.add(String(raw.id));update(raw)}
+   // Rows outside the recent window need an owner-scoped lookup, never an inferred refund.
+   for(const x of active){
+    if(received.has(x.id)&&x.status!=='succeeded')continue;
+    const one=await api('/api/miniapp/history/'+encodeURIComponent(x.id),{signal:controller.signal});
+    if(!valid())return;
+    if(one.status===401||one.status===403){GQ.reset();return}
+    if(one.ok&&one.item&&String(one.item.id)===x.id)update(one.item);
+    else if(one.status===404)GQ.items.delete(x.id)
+   }
+   for(const [id,x] of GQ.items)if(!received.has(id)&&!GQ.act(x)&&!x.unseen&&!active.includes(x))GQ.items.delete(id);
+   GQ.draw()
+  }catch(e){if(e.name!=='AbortError')console.warn('Queue refresh failed')}
+  finally{clearTimeout(timeout);if(GQ.pending===controller)GQ.pending=null}
+ },
  draw(){const b=$('gq-badge'),btn=$('gq-btn');if(!btn)return;const all=[...GQ.items.values()],n=all.filter(x=>GQ.act(x)||x.unseen).length;b.hidden=!n;b.textContent=String(n);btn.setAttribute('aria-expanded',String(GQ.open));
   if(!GQ.box){GQ.box=el('div',{className:'gqpanel',role:'dialog','aria-label':'Список генераций',hidden:true});document.body.append(GQ.box)}
   const box=GQ.box;box.hidden=!GQ.open;clearInterval(GQ.tick);if(!GQ.open)return;box.textContent='';
   const list=el('div',{className:'gqlist'});
-  all.slice().reverse().forEach(x=>{const j=x.j,act=GQ.act(x),med=!act&&j&&isMedia(j),f=j&&(j.files||[])[0];
+  all.sort((a,b)=>Number(GQ.act(b))-Number(GQ.act(a))||b.started-a.started).forEach(x=>{const j=x.j,act=GQ.act(x),med=!act&&j&&isMedia(j),f=j&&(j.files||[])[0];
    const th=el('span',{className:'gqth','aria-hidden':'true'});
    if(med&&f&&f.mime.startsWith('image/'))th.append(el('img',{src:dlUrl(j,1,0),alt:'',loading:'lazy'}));else if(med&&f&&f.mime.startsWith('video/'))th.append(el('video',{src:dlUrl(j,1,0),muted:true,preload:'metadata'}));else th.textContent=act?'⏳':f&&f.mime.startsWith('audio/')?'🎵':x.status==='failed'?'⚠️':'✨';
-   const st=el('small',{className:'gqst'});const paint=()=>{st.textContent=act?(x.status==='queued'?'В очереди':'Генерируем…')+' · '+Math.floor((Date.now()-x.started)/60000)+':'+String(Math.floor((Date.now()-x.started)/1000)%60).padStart(2,'0'):x.status==='succeeded'?'Готово':x.status==='failed'?'Ошибка · монеты вернутся':(LBL[x.status]||x.status)};paint();if(act)st.dataset.live='1';
+   const st=el('small',{className:'gqst'});const paint=()=>{st.textContent=act?(x.status==='needs_review'?'Требует проверки':x.status==='reconciliation'?'Проверяем результат':x.status==='queued'?'В очереди':'Генерируем…')+' · '+Math.floor((Date.now()-x.started)/60000)+':'+String(Math.floor((Date.now()-x.started)/1000)%60).padStart(2,'0'):x.status==='succeeded'?'Готово':x.status==='failed'?(x.refunded?'Ошибка · монеты возвращены':'Ошибка'):(LBL[x.status]||x.status)};paint();if(act)st.dataset.live='1';
    const acts=el('span',{className:'gqa'});
    if(med)acts.append(el('button',{type:'button',className:'btn sm main',textContent:'Открыть',onclick:()=>{x.unseen=false;GQ.draw();openLightbox(j,()=>{})}}));
    if(!act&&x.status==='succeeded')acts.append(el('button',{type:'button',className:'btn sm',textContent:'В библиотеку',onclick:()=>{x.unseen=false;GQ.show(false);location.hash='#library'}}));
    list.append(el('div',{className:'gqrow'+(x.unseen?' new':''),role:'listitem'},th,el('span',{className:'gqt'},el('b',{textContent:x.model||'нейросеть'}),el('small',{className:'gqp',textContent:x.prompt||''}),st),acts))});
-  if(!all.length)list.append(el('p',{className:'muted',textContent:'Пока нет генераций в этой сессии.'}));
+  if(!all.length)list.append(el('p',{className:'muted',textContent:'Пока нет недавних генераций.'}));
   box.append(el('div',{className:'gqh'},el('b',{textContent:'Список генераций'}),el('button',{type:'button',className:'cbtn','aria-label':'Свернуть',textContent:'—',onclick:()=>GQ.show(false)})),list);
   if(all.some(GQ.act))GQ.tick=setInterval(()=>{if(!GQ.box||GQ.box.hidden)return clearInterval(GQ.tick);GQ.draw()},1000)}};
-GQ.load();document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#gq-btn')){GQ.show(!GQ.open)}});
+try{sessionStorage.removeItem('gs.gq')}catch(e){}
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#gq-btn')){GQ.show(!GQ.open)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&GQ.open)GQ.show(false)});
-setInterval(()=>{if(!document.hidden)GQ.poll()},4000);setTimeout(()=>{GQ.draw();GQ.poll()},1200);
+setInterval(()=>{if(!document.hidden)GQ.poll()},4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)GQ.poll(true)});
 let feedEl=null,feedT=0,feedKind='',seen={},cvRO=null;
 function fitCanvas(box){const cs=getComputedStyle(box);const h=box.clientHeight-parseFloat(cs.paddingTop||0)-parseFloat(cs.paddingBottom||0);box.style.setProperty('--cvh',Math.max(160,h)+'px')}
 function startFeed(box,kind){feedEl=box;feedKind=kind||'';seen={};if(cvRO)cvRO.disconnect();if(window.ResizeObserver){cvRO=new ResizeObserver(()=>{if(box.isConnected)fitCanvas(box)});cvRO.observe(box)}loadFeed()}
@@ -4037,7 +4084,7 @@ async function drawProfileTab(body,k){body.textContent='';const u=state.user;if(
   const ul=el('ul',{className:'slist'});ss.forEach((x,i)=>ul.append(el('li',{textContent:(i===0?'Последний вход: ':'Вход: ')+whenTxt(x.created)+' · действует до '+whenTxt(x.expires)})));if(ss.length)box.append(ul);
   const out=el('button',{type:'button',className:'btn dng',textContent:'Выйти со всех устройств'}),ask=el('span',{className:'hr',hidden:true});const yes=el('button',{type:'button',className:'btn dng',textContent:'Да, выйти везде'}),no=el('button',{type:'button',className:'btn',textContent:'Отмена'});ask.append(el('span',{textContent:'Завершить все сессии, включая эту?'}),yes,no);
   out.onclick=()=>{out.hidden=true;ask.hidden=false};no.onclick=()=>{ask.hidden=true;out.hidden=false};
-  yes.onclick=async()=>{yes.disabled=true;const r=await api('/api/auth/logout-all',{method:'POST',body:'{}'});if(r.ok){await refresh();route();gate()}else{yes.disabled=false;toast(r.error||'Не удалось выйти')}};
+  yes.onclick=async()=>{yes.disabled=true;const r=await api('/api/auth/logout-all',{method:'POST',body:'{}'});if(r.ok){GQ.reset();await refresh();route();gate()}else{yes.disabled=false;toast(r.error||'Не удалось выйти')}};
   box.append(el('div',{style:'margin-top:12px'},out,ask));body.append(box);return}
  if(k==='history'){const ops=d.operations||[];const box=el('div',{className:'card'},el('h3',{textContent:'История операций'}));
   if(!ops.length)box.append(el('div',{className:'muted',textContent:'Пока нет операций.'}));

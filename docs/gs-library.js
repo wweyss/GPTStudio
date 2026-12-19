@@ -420,7 +420,7 @@
   const close = el('button', 'Закрыть')
   close.type = 'button'
   head.append(el('strong', 'Список генераций'), close)
-  const note = el('p', 'Работы сайта; результаты старых запросов Mini App приходят в чат бота.', 'gs-queue-note')
+  const note = el('p', 'Здесь задачи сайта. Результаты запросов из Mini App приходят в чат бота.', 'gs-queue-note')
   const status = el('p', '', 'gs-queue-note')
   status.setAttribute('role', 'status')
   const list = el('div')
@@ -446,6 +446,7 @@
     panel.hidden = !on
     trigger.setAttribute('aria-expanded', String(on))
     if (on) poll()
+    else if (!items.some(x => active(x.status))) clearTimeout(timer)
   }
   trigger.onclick = () => show(panel.hidden)
   close.onclick = () => {show(false);trigger.focus()}
@@ -464,6 +465,7 @@
     if (proof === blockedProof) return
     const c = new AbortController()
     inFlight = c
+    let retry = false
     const timeout = setTimeout(() => c.abort(), 12000)
     try {
       const res = await fetch('/api/miniapp/queue', {method:'POST', credentials:'omit', redirect:'error', signal:c.signal,
@@ -475,13 +477,17 @@
       if (!res.ok) throw Error('queue unavailable')
       const body = await res.json()
       if (!body.ok || !Array.isArray(body.items)) throw Error('queue invalid')
-      if (window.Telegram?.WebApp?.initData !== proof) {items = [];render();return}
+      if (window.Telegram?.WebApp?.initData !== proof || (typeof authExpired !== 'undefined' && authExpired)) {items = [];render();return}
       items = body.items.filter(x => x && typeof x.id === 'string' && typeof x.status === 'string')
       render();status.textContent = items.length ? '' : 'Пока нет задач сайта.'
     } catch (e) {
+      retry = !document.hidden
       status.textContent = 'Не удалось обновить очередь. Повторим автоматически.'
     } finally {
-      clearTimeout(timeout);inFlight = null;schedule(panel.hidden ? 15000 : 4000)
+      clearTimeout(timeout);inFlight = null
+      if (blockedProof !== proof && (!panel.hidden || items.some(x => active(x.status)) || retry)) {
+        schedule(retry ? 30000 : panel.hidden ? 15000 : 4000)
+      }
     }
   }
   document.addEventListener('visibilitychange', () => {if (document.hidden) {clearTimeout(timer);inFlight?.abort()} else poll()})

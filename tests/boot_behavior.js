@@ -15,7 +15,7 @@ function setup({reduce=false,reject=false}={}){
 }
 {
  const x=setup();assert.equal(x.src,'gptstudio-boot.mp4');assert.equal(x.played,1);
- x.vhandlers.playing();assert(x.classes.has('is-playing'));x.ready();x.tick(999);assert(!x.boot.hidden);x.tick(1);assert(x.boot.hidden);assert.equal(x.paused,1);
+ x.vhandlers.playing();assert(x.classes.has('is-playing'));x.ready();x.tick(4900);assert(!x.boot.hidden);x.vhandlers.ended();assert(x.boot.hidden);assert.equal(x.paused,1);
 }
 {
  const x=setup({reduce:true});assert.equal(x.played,0);assert.equal(x.src,undefined);x.ready();assert(x.boot.hidden);
@@ -32,4 +32,7 @@ function setup({reduce=false,reject=false}={}){
 {
  const x=setup();x.handlers.pointerdown();assert(x.boot.hidden);x.ready();x.tick(6000);assert.equal(x.paused,1);
 }
-console.log('6 splash controller tests passed');
+{
+ const x=setup();x.ready();x.tick(1000);assert(x.boot.hidden);
+}
+console.log('7 splash controller tests passed');

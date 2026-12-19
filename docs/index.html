@@ -108,11 +108,11 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 :is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus:not(:focus-visible){outline:none;box-shadow:none}
 :is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus-visible{outline:none;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
 summary{outline:none;-webkit-tap-highlight-color:transparent}
-.gs-boot{position:fixed;inset:0;z-index:10000;display:grid;place-content:center;justify-items:center;gap:14px;background:#000;color:#f5f5f5;pointer-events:none;animation:gs-boot-fallback .2s 5.2s forwards}.gs-boot-visual{position:relative;width:min(220px,70vw);aspect-ratio:1;display:grid;place-items:center}.gs-boot img{width:98px;height:98px;object-fit:contain}.gs-boot video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0}.gs-boot.is-playing video{opacity:1}.gs-boot.is-playing img{visibility:hidden}.gs-boot strong{font-size:24px;letter-spacing:-.7px}.gs-boot span{font-size:13px;color:#a1a1aa}.gs-boot[hidden]{display:none}@keyframes gs-boot-fallback{to{opacity:0;visibility:hidden}}@media(prefers-reduced-motion:reduce){.gs-boot{animation-duration:0s}}
+.gs-boot{position:fixed;inset:0;z-index:10000;display:grid;place-content:center;justify-items:center;gap:14px;background:#000;color:#f5f5f5;pointer-events:auto;animation:gs-boot-fallback .2s 5.2s forwards}.gs-boot-visual{position:relative;width:min(220px,70vw);aspect-ratio:1;display:grid;place-items:center}.gs-boot img{width:98px;height:98px;object-fit:contain}.gs-boot video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0}.gs-boot.is-playing video{opacity:1}.gs-boot.is-playing img{visibility:hidden}.gs-boot strong{font-size:24px;letter-spacing:-.7px}.gs-boot span{font-size:13px;color:#a1a1aa}.gs-boot button{color:inherit;min-height:44px;padding:8px 18px;border:1px solid #444;border-radius:22px}.gs-boot[hidden]{display:none}@keyframes gs-boot-fallback{to{opacity:0;visibility:hidden}}@media(prefers-reduced-motion:reduce){.gs-boot{animation-duration:0s}}
 </style>
 <script defer src="/gs-mobile.js?v=5"></script>
 <script defer src="/gs-studio.js?v=2"></script>
-<script defer src="/gs-library.js?v=3"></script>
+<script defer src="/gs-library.js?v=4"></script>
 <link rel="stylesheet" href="themes.css?v=20261218-2">
 <link rel="icon" href="favicon.svg?v=4" type="image/svg+xml">
 <style>
@@ -147,19 +147,27 @@ html[data-theme] .toast:not(.ok){background:var(--panel-hi);border-color:var(--l
 </style>
 </head>
 <body>
-<div class="gs-boot" id="gs-boot" role="status"><div class="gs-boot-visual"><img src="/gptstudio-logo.svg" alt=""><video id="gs-boot-video" muted playsinline preload="none" aria-hidden="true" data-src="gptstudio-boot.mp4"></video></div><strong>GPT Studio</strong><span>Загрузка студии…</span></div>
+<div class="gs-boot" id="gs-boot" role="status"><div class="gs-boot-visual"><img src="/gptstudio-logo.svg" alt=""><video id="gs-boot-video" muted playsinline preload="none" aria-hidden="true" data-src="gptstudio-boot.mp4"></video></div><strong>GPT Studio</strong><span>Загрузка студии…</span><button type="button" id="gs-boot-skip">Пропустить</button></div>
 <script id="gs-boot-init">(()=>{
  const boot=document.getElementById('gs-boot'),video=document.getElementById('gs-boot-video');
  const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- const started=Date.now();let closed=false,ready=document.readyState!=='loading',failed=!!reduce,grace;
+ let closed=false,ready=document.readyState!=='loading',failed=!!reduce,grace,playing=false,ended=false;
  const done=()=>{if(closed)return;closed=true;clearTimeout(grace);boot.hidden=true;video.pause();document.removeEventListener('pointerdown',done,true);document.removeEventListener('keydown',done,true)};
- const finish=()=>{if(!ready||closed)return;clearTimeout(grace);if(failed){done();return}grace=setTimeout(done,Math.max(0,1000-(Date.now()-started)))};
+ document.getElementById('gs-boot-skip').onclick=done;
+ const finish=()=>{
+  if(!ready||closed)return;
+  clearTimeout(grace);
+  if(failed||ended){done();return}
+  // Never wait on a stalled download. A playing clip can finish or be skipped.
+  if(!playing)grace=setTimeout(done,1000);
+ };
  const fail=()=>{failed=true;boot.classList.remove('is-playing');finish()};
  document.addEventListener('pointerdown',done,true);document.addEventListener('keydown',done,true);
  if(!ready)document.addEventListener('DOMContentLoaded',()=>{ready=true;finish()},{once:true});
  setTimeout(done,5200);
  if(!reduce){
-  video.addEventListener('playing',()=>{if(!closed)boot.classList.add('is-playing')});
+  video.addEventListener('playing',()=>{if(!closed&&!failed){playing=true;boot.classList.add('is-playing');finish()}});
+  video.addEventListener('ended',()=>{ended=true;finish()},{once:true});
   video.addEventListener('error',fail,{once:true});
   video.muted=true;video.src=video.dataset.src;
   try{const playing=video.play();if(playing&&playing.catch)playing.catch(fail)}catch(e){fail()}
