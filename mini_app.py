@@ -497,8 +497,13 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
         raise FormError("Можно прикрепить не больше 4 файлов.")
     video_frame = (browser and action == "generate" and len(images) == 1
                    and fields.get("model") in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)})
-    image_refs = (browser and action == "generate" and 1 <= len(images) <= MAX_FORM_IMAGES
+    image_refs = (action == "generate" and 1 <= len(images) <= MAX_FORM_IMAGES
                   and fields.get("model") in {s.key for s in IMAGE_ALL if s.ref_image})
+    if image_refs and not browser:
+        from models_catalog import ref_limit
+        spec = next(s for s in IMAGE if s.key == fields["model"])
+        if len(images) > ref_limit(spec):
+            raise FormError("Слишком много фото для выбранной модели.")
     if images and not video_frame and not image_refs and not text_files:
         raise FormError("Фото принимает только фоторедактор, стартовый кадр видео и модели с загрузкой референса.")
     if action == "text_request":
@@ -853,8 +858,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         guard = getattr(platform, "guard", None)
         if guard is not None and not guard.ip_allowed(client_ip(request)):
             return reply(429, {"ok": False, "error": ERR_IP})
-        if request.content_length is not None and request.content_length > MAX_IMAGE_FILE + 65536:
-            return reply(413, {"ok": False, "error": "Стартовый кадр должен быть не больше 10 МБ."})
+        if request.content_length is not None and request.content_length > MAX_UPLOAD:
+            return reply(413, {"ok": False, "error": "Общий размер запроса превышает 25 МБ."})
         if not request.content_type.startswith("multipart/"):
             return reply(415, {"ok": False, "error": "Некорректный запрос."})
         try:
@@ -873,7 +878,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             model = next((s for s in (*mc.IMAGE, *mc.VIDEO) if s.key == fields.get("model")), None)
             if model is None or model.bot_only or model.web_only:
                 raise FormError("Модель недоступна.")
-            if model.kind == "image" and ("duration" in fields or images):
+            if model.kind == "image" and ("duration" in fields or len(images) > mc.ref_limit(model)):
                 raise FormError("Некорректные параметры изображения.")
             if model.kind == "video" and ("count" in fields or len(images) > 1):
                 raise FormError("Некорректные параметры видео.")
@@ -888,7 +893,16 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                      "count": count, "duration": duration}
             if model.kind == "image" and "ratio" in form:
                 draft["ratio"] = form["ratio"]
-            if images:
+            if images and model.kind == "image":
+                draft["refs"] = []
+                total = 0
+                for data in images:
+                    photo, mime = await asyncio.to_thread(shrink_image, data)
+                    total += len(photo)
+                    if len(photo) > MAX_IMAGE_FILE or total > MAX_UPLOAD:
+                        raise FormError("Уменьши размер фотографий.")
+                    draft["refs"].append({"mime": mime, "data": base64.b64encode(photo).decode("ascii")})
+            elif images:
                 frame, mime = await asyncio.to_thread(shrink_image, images[0])
                 if len(frame) > MAX_IMAGE_FILE:
                     raise FormError("Стартовый кадр слишком большой.")
@@ -963,6 +977,13 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
         try:
             form = validate_form(fields, images, browser=browser, docs=docs, samples=samples)
+            if not browser and form["action"] == "generate" and images:
+                import asyncio
+                from anti_abuse import shrink_image, ImageRejected
+                try:
+                    form["images"] = [await asyncio.to_thread(shrink_image, raw) for raw in images]
+                except ImageRejected as error:
+                    raise FormError(str(error)) from error
         except FormError as error:
             return reply(400, {"ok": False, "error": str(error)})
         if browser:

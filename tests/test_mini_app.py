@@ -116,6 +116,33 @@ class MiniAppTests(unittest.TestCase):
             self.assertEqual(credits_full(n), text)
 
 
+class MiniReferenceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_signed_generate_with_photos(self):
+        import base64
+        from unittest.mock import AsyncMock
+        from aiohttp import FormData
+        from aiohttp.test_utils import TestClient, TestServer
+        from mini_app import build_web_app
+
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAGUlEQVR4nO3BMQEAAADCoPVP7WENoAAAAG4MIAABt9NlCQAAAABJRU5ErkJggg==")
+        submit = AsyncMock(return_value=(202, {"ok": True}))
+        async with TestClient(TestServer(build_web_app(TOKEN, submit))) as client:
+            for model, data, status in (("flux", png, 400), ("banana3", b"bad", 400), ("banana3", png, 202)):
+                form = FormData()
+                for key, value in {"initData": signed(), "action": "generate", "model": model,
+                                   "request_id": "test-ref-01", "prompt": "portrait", "ratio": "1:1"}.items():
+                    form.add_field(key, value)
+                for i in range(2):
+                    form.add_field("images[]", data, filename=f"{i}.png", content_type="image/png")
+                response = await client.post("/api/miniapp/generate", data=form)
+                self.assertEqual(response.status, status, await response.text())
+        submit.assert_awaited_once()
+        uid, job = submit.await_args.args
+        self.assertEqual(uid, 7)
+        self.assertEqual(len(job["images"]), 2)
+        self.assertTrue(all(data and mime.startswith("image/") for data, mime in job["images"]))
+
+
 class MiniLibraryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         import tempfile

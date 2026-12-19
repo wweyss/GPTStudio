@@ -4244,6 +4244,19 @@ async function restoreStudioHandoff(){
     long=h.duration
   }
   const files=[];
+  if(k==='images'&&h.refs){
+    try{
+      if(!base.ref||!Array.isArray(h.refs)||h.refs.length>Math.min(base.maxrefs||4,4))throw Error('refs');
+      for(const ref of h.refs){
+        if(!/^image\/(jpeg|png|webp)$/.test(ref.mime)||typeof ref.data!=='string'||ref.data.length>14000000)throw Error('photo');
+        const raw=atob(ref.data);
+        if(!raw.length||raw.length>10485760)throw Error('size');
+        const bytes=new Uint8Array(raw.length);
+        for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+        files.push(new File([bytes],'ref-'+(files.length+1)+'.'+ref.mime.split('/')[1],{type:ref.mime}))
+      }
+    }catch(e){await route();notice('Не удалось восстановить фото. Открой черновик заново из Mini App.');return true}
+  }
   if(h.frame){try{
     if(!/^image\/(jpeg|png|webp)$/.test(h.frame.mime)||typeof h.frame.data!=='string'||h.frame.data.length>14000000)throw Error('frame');
     const raw=atob(h.frame.data),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
