@@ -53,6 +53,18 @@ class RatioAndReferenceTests(unittest.TestCase):
                 with self.assertRaises(mini_app.FormError):
                     mini_app.validate_form(fields(), [b"not an image"], browser=browser)
 
+    def test_miniapp_text_attachments_require_a_complete_delivery_path(self):
+        # Until the Telegram text handler forwards attachments and accounts for
+        # their cost, reject them rather than silently sending a text-only job.
+        model = next(s.key for s in mc.TEXT_BY_KEY.values() if s.vision)
+        request = fields(action="text_request", model=model)
+        for images, docs in (([PNG], []), ([], [("notes.txt", b"hello")])):
+            with self.subTest(images=bool(images), docs=bool(docs)):
+                with self.assertRaises(mini_app.FormError):
+                    mini_app.validate_form(request, images, browser=False, docs=docs)
+                out = mini_app.validate_form(request, images, browser=True, docs=docs)
+                self.assertTrue(out.get("images") or out.get("docs"))
+
     def test_qwen_is_priced_and_listed(self):
         for key in ("qwen3", "qwen_max"):
             self.assertEqual(mc.ALL[key].brand, "qwen")
