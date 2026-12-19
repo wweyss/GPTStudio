@@ -53,6 +53,11 @@
  .gs-mini #model-list .model b{font-size:16px}
  .gs-mini #view-history.gs-works :is(#draft-list,#clear-drafts){display:none}
  .gs-mini .gs-work{padding:15px;margin-top:12px}
+ .gs-mini #view-history :is(.gs-extra,.gs-row,.gs-work,form,details){min-width:0;max-width:100%;box-sizing:border-box}
+ .gs-mini #view-history .gs-row{flex-wrap:wrap}
+ .gs-mini #view-history .gs-row :is(input,select,button){min-width:0;max-width:100%}
+ .gs-mini #view-history .gs-work :is(p,a,small,summary){overflow-wrap:anywhere;word-break:break-word}
+ .gs-mini #view-history .gs-work :is(img,video,audio){max-width:100%}
  .gs-mini .gs-work small,.gs-mini .gs-caption{display:block;font-size:13px;line-height:1.5;color:var(--muted);margin:6px 0}
  .gs-mini .gs-work p{font-size:15px;white-space:pre-wrap;max-height:12em;overflow:auto;user-select:text}
  .gs-mini .gs-work :is(img,video,audio){display:block;width:100%;max-height:56vh;object-fit:contain;border-radius:14px}
