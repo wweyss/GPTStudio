@@ -456,8 +456,8 @@ input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
 body.is-transitioning .universe-portal-overlay{animation:portalfade 240ms cubic-bezier(.4,0,.2,1) 180ms forwards}
 body.is-transitioning .unijump{animation:portalglow 240ms cubic-bezier(.22,1,.36,1) forwards}
 @keyframes portalfade{to{opacity:1}}
-.uniscene{perspective:1100px}.uni-core{position:fixed;left:50%;top:50%;width:min(70vmin,620px);aspect-ratio:1;margin:calc(min(70vmin,620px)/-2) 0 0 calc(min(70vmin,620px)/-2);z-index:100000;pointer-events:none;opacity:0;border-radius:50%;background:radial-gradient(circle,#fff 0,rgba(var(--ac-hi-rgb,255,184,127),.85) 8%,rgba(var(--ac),.45) 28%,transparent 62%);will-change:transform,opacity}.uni-core::before,.uni-core::after{content:"";position:absolute;left:-60%;right:-60%;top:calc(50% - 1px);height:2px;background:linear-gradient(90deg,transparent,rgba(var(--ac),.9),transparent)}.uni-core::after{transform:rotate(90deg)}
-@keyframes portalglow{50%{transform:scale(1.06);box-shadow:0 0 32px rgba(var(--ac),.8)}to{transform:scale(1.03)}}
+.uniscene{perspective:1100px}.uni-core{position:fixed;left:50%;top:50%;width:min(70vmin,620px);aspect-ratio:1;margin:calc(min(70vmin,620px)/-2) 0 0 calc(min(70vmin,620px)/-2);z-index:100000;pointer-events:none;opacity:0;border-radius:50%;background:radial-gradient(circle,rgba(var(--ac),.5) 0,rgba(var(--ac),.2) 35%,transparent 68%);will-change:transform,opacity}
+@keyframes portalglow{50%{transform:scale(1.04)}to{transform:none}}.unijump{border-radius:999px!important}
 @media (max-width:768px){.unijump{width:100%;justify-content:center}}
 @media (prefers-reduced-motion:reduce){body.is-transitioning .universe-portal-overlay,body.is-transitioning .unijump{animation:none}.uni-core{display:none}body.is-transitioning .universe-portal-overlay{opacity:1}}
 
@@ -968,14 +968,15 @@ function warpTo(to){if(location.port==='8765')to=to.replace(/^\/app(?=[#?]|$)/,'
  window._warpOn=true;cancelAnimationFrame(window._warpRaf||0);window._warpRaf=requestAnimationFrame(()=>{if(window._warpOn)document.body.classList.add('is-transitioning')});clearTimeout(window._warpT);
  // 0–180ms columns part left/right with depth, 180–420ms starlight core expands, ~420ms hand-off to the studio (it converges over ~330ms)
  if(!rm){const flow=document.getElementById('trends-flow'),cols=flow?[...flow.querySelectorAll('.tcol')]:[];
-  if(cols.length){const mid=(cols.length-1)/2,ease='cubic-bezier(.22,1,.36,1)';cols.forEach((c,i)=>{const k=(i-mid)/(mid||1),side=k<0?-1:1,a=Math.abs(k);c.style.willChange='transform,opacity';
-   c.animate([{transform:'translate3d(0,0,0) scale(1)',opacity:1},{transform:`translate3d(${side*(18+a*34)}vw,0,${-120-a*160}px) scale(${(.92-a*.12).toFixed(2)})`,opacity:.55}],{duration:180,easing:ease,fill:'forwards'}).finished.then(()=>{if(window._warpOn)c.animate([{opacity:.55},{opacity:0}],{duration:240,fill:'forwards'})}).catch(()=>{})})}
+  if(cols.length){const mid=(cols.length-1)/2,ease='cubic-bezier(.22,1,.36,1)';cols.forEach((c,i)=>{const side=i<mid?-1:i>mid?1:0;c.style.willChange='transform,opacity';
+   c.animate([{transform:'translate3d(0,0,0) scale(1)',opacity:1},{transform:`translate3d(${side*14}vw,0,0) scale(1.06)`,opacity:.55}],{duration:180,easing:ease,fill:'forwards'}).finished.then(()=>{if(window._warpOn)c.animate([{opacity:.55},{opacity:0}],{duration:240,fill:'forwards'})}).catch(()=>{})})}
+  const hd=document.querySelector('.unihead');if(hd){hd.style.willChange='transform,opacity';hd.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-16px)'}],{duration:240,easing:ease,fill:'forwards'})}
   const core=document.createElement('div');core.className='uni-core';core.setAttribute('aria-hidden','true');document.body.append(core);
   core.animate([{opacity:0,transform:'scale(.1)'},{opacity:1,transform:'scale(.7)',offset:.5},{opacity:1,transform:'scale(2.4)'}],{duration:240,delay:180,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'})}
  window._warpT=setTimeout(()=>{try{sessionStorage.setItem('gs_portal_warp',String(Date.now()))}catch(e){}location.href=to},rm?80:420)}
 // Back / bfcache restore (and pagehide): cancel the pending frame, drop the transition state and overlay so no frozen haze remains
 function warpReset(){cancelAnimationFrame(window._warpRaf||0);window._warpRaf=0;window._warpOn=false;clearTimeout(window._warpT);const b=document.body;b.classList.remove('is-transitioning');b.style.removeProperty('overflow');document.documentElement.style.removeProperty('overflow');
- document.querySelectorAll('.universe-portal-overlay,.uni-core').forEach(w=>w.remove());document.querySelectorAll('#trends-flow .tcol').forEach(c=>{c.getAnimations().forEach(a=>a.cancel());c.style.removeProperty('will-change')})}
+ document.querySelectorAll('.universe-portal-overlay,.uni-core').forEach(w=>w.remove());document.querySelectorAll('.unihead').forEach(h=>{h.getAnimations().forEach(a=>a.cancel());h.style.removeProperty('will-change')});document.querySelectorAll('#trends-flow .tcol').forEach(c=>{c.getAnimations().forEach(a=>a.cancel());c.style.removeProperty('will-change')})}
 window.addEventListener('pagehide',warpReset);
 window.addEventListener('pageshow',e=>{warpReset();if(e.persisted){try{sessionStorage.removeItem('gs_portal_warp')}catch(x){}}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')warpReset()});
