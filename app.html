@@ -2851,7 +2851,9 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    lyr.oninput=()=>{d.lyrics=lyr.value;syncLyr()};
    const tg=el('div',{className:'mtags',role:'group','aria-label':'Жанры и теги'});
    MUSIC_TAGS.forEach(t=>{const b=el('button',{type:'button',className:'mtag',textContent:t,'aria-pressed':String(d.tags.includes(t))});b.onclick=()=>{const n=d.tags.indexOf(t);if(n>=0)d.tags.splice(n,1);else d.tags.push(t);b.setAttribute('aria-pressed',String(n<0))};tg.append(b)});
-   mw.append(seg,hint,lw,cw,tg);syncLyr();head.push(mw);ctx.onModel=syncLyr}
+   const two=el('div',{className:'uhint',textContent:'ℹ️ Suno создаёт сразу 2 варианта трека по цене одной генерации — выберите лучший.'});
+   const syncTwo=()=>{two.hidden=(currentModel(k)||{}).key!=='suno'};syncTwo();
+   mw.append(seg,hint,lw,cw,two,tg);syncLyr();head.push(mw);ctx.onModel=()=>{syncLyr();syncTwo()}}
   if(k==='voice'){
    const m0=currentModel(k),clone=m0.key==='voice_clone';
    const seg=el('div',{className:'vseg',role:'radiogroup','aria-label':'Режим озвучки'});
