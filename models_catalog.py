@@ -1,6 +1,7 @@
 """Single registry of every model GPT Studio sells. No credit prices live here: only USD
 fallbacks (used when OpenRouter's price list is unreachable) and target margin categories.
 Credit prices are computed on the fly: live USD tariff x CBR rate x margin (see pricing.py)."""
+import math
 import os
 from dataclasses import dataclass, replace as dc_replace
 from decimal import Decimal
@@ -80,7 +81,8 @@ class ModelSpec:
         """Reference inputs of a video slot that the configured provider endpoint really takes: start_frame, then end_frame (needs start_frame)."""
         if self.kind != "video" or ref_limit(self) < 1:
             return ()
-        return ("start_frame", "end_frame") if self.model in END_FRAME_MODELS else ("start_frame",)
+        frames = ("start_frame", "end_frame") if self.model in END_FRAME_MODELS else ("start_frame",)
+        return frames + REF_MEDIA_SLOTS if self.model in REF_MEDIA_RATES and not self.provider else frames
 
     @property
     def resolutions(self) -> tuple:
@@ -499,6 +501,25 @@ END_FRAME_MODELS = frozenset({
     "google/veo-3.1", "google/veo-3.1-fast", "google/veo-3.1-lite", "kling/v4/text-to-video"})
 
 
+# Video models whose OpenRouter endpoint takes `input_references` of ALL three kinds (image_url / video_url / audio_url): GET /api/v1/videos/models
+# `input_modalities` lists image + video + audio for exactly these (verified 2026-12-20); the other catalog models list no video / audio input, so
+# they get no such tiles. Value = the price of one INPUT-video second as a share of one output second: HappyWan bills `input_video_seconds_<res>`
+# at the output rate (1); Seedance bills input tokens at 0.0000064 / 0.0000107 = 0.598 (flash 0.614) of the output rate - rounded UP to 0.62.
+REF_MEDIA_SLOTS = ("ref_image", "ref_video", "ref_audio")
+REF_MEDIA_RATES = {"alibaba/happywan": Decimal(1), "bytedance/seedance-2.5": Decimal("0.62"), "bytedance/seedance-2.5-flash": Decimal("0.62")}
+REF_VIDEO_SECONDS = (2, 15)   # provider limit of a reference clip / recording (Seedance 2.x: 2-15 s each)
+
+
+def ref_video_usd(spec, usd, seconds) -> Decimal:
+    """Extra provider cost of an INPUT reference video of `seconds` (rounded up): per-second cost of the slot x the verified input rate. An upper bound
+    (Seedance may bill the whole request at the lower with-video-input rate, which is never above this), added to the price BEFORE the margin."""
+    rate = REF_MEDIA_RATES.get(spec.model)
+    seconds = max(0, math.ceil(seconds or 0))
+    if not rate or not seconds or not usd:
+        return Decimal(0)
+    return Decimal(usd) / max(1, spec.duration) * rate * seconds
+
+
 def ref_limit(spec) -> int:
     """How many input photos the model takes: an explicit max_refs wins; video = one start frame; the photo editor = MAX_EDIT_IMAGES;
     other image models = MAX_IMAGE_COUNT when they accept references at all; everything else 0."""
@@ -872,7 +893,7 @@ def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
     return True, Decimal(usd5) if usd5 else Decimal(0)
 
 
-async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None, refs=0, resolution="", uid=None) -> Quote:
+async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None, refs=0, resolution="", uid=None, ref_seconds=0) -> Quote:
     """Resolve the model against the live OpenRouter catalogs and price it dynamically."""
     if catalog is None:
         catalog = await openrouter_pricing.get_catalog()
@@ -941,7 +962,7 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
     elif switched:
         usd = switched
     usd, old, pct = _promo_usd(spec, usd)
-    extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
+    extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs) + ref_video_usd(spec, usd, ref_seconds)   # a reference VIDEO is billed by the provider per input second
     result = Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
                    **_promo_old(spec, old, extra_usd, cbr, pct))
     arm = price_experiments.assignment(spec, uid, tier=bool(resolution)) if uid is not None else None
@@ -968,6 +989,8 @@ async def storefront() -> list[dict]:
                 "recommended": spec.recommended, "is_new": spec.is_new}
         if spec.ref_input_usd > 0:  # exact prices for 0..N attached photos: the live calculator under the capsule shows the surcharge, never an estimate
             item["refprices"] = [fixed_price(q.api_usd + ref_surcharge_usd(spec.ref_input_usd, n), cbr, spec.category) for n in range(ref_limit(spec) + 1)]
+        if spec.kind == "video" and "ref_video" in spec.inputs:   # exact coins of a request with a reference clip of 0..15 s (index = whole seconds, rounded up)
+            item["refsecprices"] = [(await quote(spec, catalog, cbr, media, ref_seconds=n)).credits for n in range(REF_VIDEO_SECONDS[1] + 1)]
         if spec.res_usd and tier_route_ready(spec):   # exact coins of every tier (x photos when the provider bills references): the live estimate never guesses
             limit = ref_limit(spec) if spec.ref_input_usd > 0 else 0
             item["resolutions"] = list(spec.resolutions)

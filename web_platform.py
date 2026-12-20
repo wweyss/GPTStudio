@@ -560,7 +560,7 @@ class WebPlatform(AdminMixin):
         return reply(200, {"ok": True, "result": outcome})
 
     async def job_input(self, request):
-        """GET /api/public/job-input/{token}: the ONE stored input file (audio of a Suno Upload & Cover job, or the photo of a Kie upscale), for Kie.ai to fetch. The link is
+        """GET /api/public/job-input/{token}: one stored input file (audio of a Suno Upload & Cover job, the photo of a Kie upscale, or a video reference clip / recording), for Kie.ai to fetch. The link is
         HMAC-signed and expires in 15 minutes; the file itself is deleted when the job ends."""
         key = signed_input.verify(request.match_info.get("token"))
         path = wa.safe_result_path(self.config.storage_path, key) if key and self.config.storage_path else None
@@ -569,7 +569,7 @@ class WebPlatform(AdminMixin):
         with open(path, "rb") as fh:
             head = fh.read(16)
         from ai_provider import sniff_image_mime
-        mime = mini_app.sniff_audio_mime(head) or sniff_image_mime(head)   # the Suno cover recording, or the photo of a Kie upscale
+        mime = mini_app.sniff_audio_mime(head) or sniff_image_mime(head) or ("video/mp4" if head[4:8] == b"ftyp" else None)   # the Suno cover recording, the photo of a Kie upscale, or a video reference clip
         if mime is None:
             raise web.HTTPNotFound()
         return web.FileResponse(path, headers={"Content-Type": mime, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})

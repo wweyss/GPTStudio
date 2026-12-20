@@ -857,7 +857,7 @@ def drop_rejected_ratio(body: dict, raw, ratio) -> bool:
     return True
 
 
-def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None, audio: bool = False, ratio: str | None = None, last_frame=None):
+def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None, audio: bool = False, ratio: str | None = None, last_frame=None, references=None):
     """OpenRouter POST /api/v1/videos: prompt, duration, resolution, generate_audio (economy default: silent, exactly what was priced),
     frame_images[] for image-to-video and provider.options.<slug> passthrough where the model lists it."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
@@ -884,6 +884,23 @@ def video_request_body(model: str, prompt: str, duration: int = 5, resolution: s
         data, mime = compress_reference(data, mime)
         url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
         frames.append({"type": "image_url", "image_url": {"url": url}, "frame_type": kind})
+    if references:   # input_references: [(role, (bytes, mime) | https link)] -> image_url / video_url / audio_url items (reference-to-video; never together with frames)
+        if frames:
+            raise AIError("Референсы нельзя сочетать с первым и последним кадром.")
+        items = []
+        for role, value in references:
+            if role == "ref_image":
+                data, mime = value
+                if not data or len(data) > MAX_IMAGE or mime not in ("image/jpeg", "image/png", "image/webp"):
+                    raise AIError("Фото слишком большое или в неподдерживаемом формате.")
+                data, mime = compress_reference(data, mime)
+                items.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"}})
+            elif role in ("ref_video", "ref_audio") and isinstance(value, str) and value.startswith("https://"):   # the provider fetches a clip / recording by a public link
+                kind = "video_url" if role == "ref_video" else "audio_url"
+                items.append({"type": kind, kind: {"url": value}})
+            else:
+                raise AIError("Неподдерживаемый референс.")
+        body["input_references"] = items
     if frames:
         body["frame_images"] = frames
         if model.startswith("google/veo"):
@@ -919,11 +936,11 @@ def _usd(payload) -> Decimal | None:
 
 
 async def generate_video(config: AIConfig, prompt: str, model: str, duration: int = 5, resolution: str = "", first_frame=None, *,
-                         poll_interval: float = 5.0, max_wait: float = 1800.0, on_request=None, resume=None, audio: bool = False, ratio: str | None = None, last_frame=None) -> VideoResult:
+                         poll_interval: float = 5.0, max_wait: float = 1800.0, on_request=None, resume=None, audio: bool = False, ratio: str | None = None, last_frame=None, references=None) -> VideoResult:
     """POST /api/v1/videos, poll until completed, download the MP4.
     on_request(job_id) is awaited as soon as the provider accepted the job (persist it); resume=<job_id> skips the POST and keeps
     polling that job. After a POST whose outcome is unknown (network break, timeout, 502/504) the request is NEVER re-sent: UnknownOutcome."""
-    body = video_request_body(model, prompt, duration, resolution, first_frame, audio, ratio, last_frame) if resume is None else None
+    body = video_request_body(model, prompt, duration, resolution, first_frame, audio, ratio, last_frame, references) if resume is None else None
     log = logging.getLogger(__name__)
     try:
         async with client_session(max_wait + 120) as session:

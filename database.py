@@ -2891,7 +2891,7 @@ class Database:
     async def scrub_job_inputs(self, job_id):
         """The input photos of a finished job are deleted from storage: forget their keys in the job row too."""
         async with self.engine.begin() as conn:
-            await query(conn, "UPDATE generation_jobs SET params = params - 'inputs' WHERE id=CAST(:i AS UUID) AND params ? 'inputs' AND status IN ('succeeded','failed')", i=str(job_id))
+            await query(conn, "UPDATE generation_jobs SET params = params - 'inputs' - 'refs' WHERE id=CAST(:i AS UUID) AND (params ? 'inputs' OR params ? 'refs') AND status IN ('succeeded','failed')", i=str(job_id))
 
     async def telegram_challenge_pending(self, code_hmac):
         """Is there a live, unconfirmed website challenge for this code? (lets the bot recognise a bare 6-digit message)"""
