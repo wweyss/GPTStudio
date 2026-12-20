@@ -1156,7 +1156,7 @@ dialog.lbox .pact{display:flex;flex-wrap:wrap;gap:6px}dialog.lbox .pact .btn{pad
 
 /* ===== UI polish: focus, logo, glass sidebar, full-bleed sections, studio start ===== */
 *:focus:not(:focus-visible){outline:none}
-main:focus,main:focus-visible,#view:focus{outline:none}
+main:focus,main:focus-visible,#view:focus,#view:focus-visible{outline:none!important;box-shadow:none!important}
 .lshow.bgblur,.lshow.bgblur:focus,.lshow.bgblur:focus-visible,.ustage:focus,.ustage:focus-visible{outline:none!important;box-shadow:none!important}
 :is(button,a,[role=tab],[role=button],summary,input,select,textarea,[tabindex]):focus-visible{outline:2px solid rgba(var(--ac),.55);outline-offset:2px}
 header.top .logo{margin-left:2px;transition:filter .25s ease}.logo:hover{transform:none}.logo:hover,.logo:focus-visible{outline:none;filter:drop-shadow(0 0 12px rgba(var(--ac),.55))}
