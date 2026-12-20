@@ -2752,7 +2752,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    // compact strip of reference tiles above the prompt: only the slots the selected model really takes (`inputs` of the catalog); images[] = [first frame, last frame]
    const SLOTS=[{id:'start_frame',label:'Первый кадр',full:'Первый кадр'},{id:'end_frame',label:'Последний кадр',full:'Последний кадр'}];
    const ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/></svg>';
-   const up=el('div',{className:'uup uframe vslots',role:'group','aria-label':'Кадры видео'});const fb=el('button',{type:'button',className:'uplus',hidden:true,'aria-label':'Кадры видео'});plusB=fb;
+   const up=el('div',{className:'uup uframe vslots',role:'group','aria-label':'Кадры видео'});const fb=el('button',{type:'button',className:'uplus',title:'Первый и последний кадр','aria-label':'Кадры видео','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
    const ins=()=>((currentModel(k)||{}).inputs||[]);const pick=(i)=>{const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp'});fi.onchange=()=>{const f=fi.files[0];if(!f)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');return}say('');d.files[i]=f;draw()};fi.click()};
    const draw=()=>{up.textContent='';const have=ins();
     if(!have.includes('end_frame')&&d.files.length>1){d.endHold=d.files[1];d.files=d.files.slice(0,1)}
@@ -2762,8 +2762,9 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
      if(f){const u=URL.createObjectURL(f);const im=el('img',{src:u,alt:sl.full});im.onload=()=>URL.revokeObjectURL(u);const x=el('span',{className:'vx',textContent:'×',role:'button','aria-label':'Убрать: '+sl.full});x.onclick=(e)=>{e.stopPropagation();d.files.splice(i,i===0?2:1);draw()};t.append(im,x)}
      else{t.append(el('span',{className:'vi',innerHTML:ICON}),el('small',{textContent:sl.label}));t.onclick=()=>pick(i)}
      up.append(t)});
-    up.hidden=!have.length;fb.classList.toggle('on',d.files.length>0);ctx.warn();vpills.forEach(x=>x.refresh())};
+    const open=!!have.length&&(!!d.vopen||d.files.length>0);up.hidden=!open;fb.hidden=!have.length;fb.setAttribute('aria-expanded',String(open));fb.classList.toggle('on',d.files.length>0);ctx.warn();vpills.forEach(x=>x.refresh())};
    comp.addEventListener('gs-accepted',()=>{draw()});
+   fb.onclick=()=>{d.vopen=!(d.vopen||d.files.length>0);draw()};
    head.push(up);ctx.onModel=draw;draw();
    durP=durationPill(d,k,()=>{upd();durP.refresh();mp.refresh()});const vr=videoResPill(d,()=>{upd();durP.refresh();mp.refresh()}),va=audioPill(d,()=>upd()),vrp=videoRatioPill(d);vpills=[vr,va,vrp];pills.append(vrp,durP,vr,va);}
   if(k==='music'){
