@@ -1919,16 +1919,18 @@ document.addEventListener('mousedown',e=>{
 <script>(function(){var b=document.getElementById('gs-boot'),v=document.getElementById('gs-boot-video'),t1,t2,mo,vid=false,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function kill(){clearTimeout(t1);clearTimeout(t2);if(mo)mo.disconnect();try{v.pause()}catch(e){}vid=false;b.hidden=true;b.classList.add('off')}
 function hide(){if(vid||b.hidden||b.classList.contains('off'))return;if(mo)mo.disconnect();clearTimeout(t1);b.classList.add('off');t2=setTimeout(function(){b.hidden=true;try{v.pause()}catch(e){}},240)}
-function endVid(){if(!vid)return;vid=false;hide()}
+var rdy=false;function endVid(){if(!vid)return;vid=false;hide()}
+function vend(){if(rdy)endVid();else vend.d=1}
+function ready(){rdy=true;if(vid&&!vend.d)return;endVid();hide()}
 function start(){b.hidden=false;b.classList.remove('off');clearTimeout(t1);clearTimeout(t2);t1=setTimeout(hide,750);
 var first=!reduce;try{if(sessionStorage.getItem('gs_boot_played'))first=false}catch(e){}
 if(first){vid=true;clearTimeout(t1);t1=setTimeout(function(){if(!b.classList.contains('vid'))endVid()},1200);try{sessionStorage.setItem('gs_boot_played','1')}catch(e){}
-v.addEventListener('playing',function(){clearTimeout(t1);b.classList.add('vid');t1=setTimeout(endVid,5400)},{once:true});
-v.addEventListener('ended',endVid,{once:true});v.addEventListener('error',function(){b.classList.remove('vid');endVid()},{once:true});
+v.addEventListener('playing',function(){clearTimeout(t1);b.classList.add('vid');t1=setTimeout(endVid,8000)},{once:true});
+v.addEventListener('ended',vend,{once:true});v.addEventListener('error',function(){b.classList.remove('vid');endVid()},{once:true});
 ['pointerdown','keydown'].forEach(function(n){document.addEventListener(n,endVid,true)});
 v.muted=true;v.src=v.dataset.src;try{var q=v.play();if(q&&q.catch)q.catch(function(){b.classList.remove('vid');endVid()})}catch(e){}}
-if(document.body.dataset.activeView!=='boot'){hide();return}
-mo=new MutationObserver(function(){if(document.body.dataset.activeView!=='boot')hide()});mo.observe(document.body,{attributes:true,attributeFilter:['data-active-view']})}
+if(document.body.dataset.activeView!=='boot'){ready();return}
+mo=new MutationObserver(function(){if(document.body.dataset.activeView!=='boot')ready()});mo.observe(document.body,{attributes:true,attributeFilter:['data-active-view']})}
 window.addEventListener('pagehide',kill);
 window.addEventListener('pageshow',function(e){if(e.persisted)kill()});
 start()})();</script>
