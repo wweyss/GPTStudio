@@ -17,7 +17,7 @@ with sync_playwright() as pw:
             if url.netloc != "local.test":
                 return route.abort()
             path = url.path.lstrip("/")
-            mapped = {"": name + ".html", "app": "app.html", "themes.css": "themes.css",
+            mapped = {"": name + ".html", "app": "app.html", "studio": "app.html", "themes.css": "themes.css",
                       "favicon.svg": "favicon.svg", "gs-library.js": "docs/gs-library.js",
                       "gs-mobile.js": "docs/gs-mobile.js", "gs-studio.js": "docs/gs-studio.js",
                       "gs-music.js": "docs/gs-music.js", "gs-music.css": "docs/gs-music.css"}
@@ -29,7 +29,7 @@ with sync_playwright() as pw:
 
         page.route("**/*", respond)
         page.add_init_script("sessionStorage.setItem('gs_adblock_hint_closed','1');localStorage.setItem('gs_theme','default')")
-        page.goto("https://local.test/" + ("app#profile" if name == "app" else ""))
+        page.goto("https://local.test/" + ("studio#profile" if name == "app" else ""))
         selector = ".brand .mark .lgsvg" if name == "index" else "header .lg-mark .lgsvg"
         page.locator(selector).first.wait_for()
         if name == "index":
