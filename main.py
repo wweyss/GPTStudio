@@ -1090,18 +1090,20 @@ async def run_edit(message, uid: int, action: str, photos, instruction: str = ""
                    lambda: edit_image(ai_config, q.model, system, photos), deliver, prompt=instruction)
 
 
-async def video_for(model, prompt, duration, resolution, first_frame=None, **provider):
+async def video_for(model, prompt, duration, resolution, first_frame=None, last_frame=None, **provider):
     ratio = provider.pop("ratio", None)   # 16:9 / 9:16 / 1:1 of a text-to-video request (a start frame defines the shape; never changes the price)
     """fal.ai models (Kling) go through the fal Queue API; everything else through OpenRouter.
     provider: on_request / resume (persisted provider request id; see fal_client.run)."""
     to_disk = provider.pop("to_disk", False)  # only the fal client streams to disk; OpenRouter videos stay in memory
     if fal_client.is_kling4(model):  # Kling 4.0 (fal.ai, silent): its own endpoints, resolution and integer duration
         provider.pop("audio", None)
-        return await fal_client.generate_kling4(prompt, duration, resolution or "720p", first_frame, ratio=ratio or (None if first_frame else "16:9"), to_disk=to_disk, **provider)
+        return await fal_client.generate_kling4(prompt, duration, resolution or "720p", first_frame, last_frame=last_frame, ratio=ratio or (None if first_frame else "16:9"), to_disk=to_disk, **provider)
+    if last_frame is not None and model not in {s.model for s in mc.CATALOG if s.kind == "video" and "end_frame" in s.inputs}:
+        raise AIError("Эта модель не поддерживает последний кадр.")   # never silently dropped: the user asked for it
     if mc.is_fal_model(model):
         provider.pop("audio", None)  # Kling on fal.ai is silent
         return await fal_client.generate_kling(prompt, duration, first_frame, ratio=ratio or (None if first_frame else "16:9"), to_disk=to_disk, **provider)
-    return await generate_video(ai_config, prompt, model, duration, resolution, first_frame, ratio=ratio, **provider)
+    return await generate_video(ai_config, prompt, model, duration, resolution, first_frame, ratio=ratio, **({"last_frame": last_frame} if last_frame is not None else {}), **provider)
 
 
 async def run_video(message: types.Message, uid: int, key: str, prompt: str, studio: bool = False,
@@ -2260,7 +2262,7 @@ class WebBackend:
     async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None, to_disk=False):
         return await fal_client.generate_voice(mode, text, voice, sample, on_request=on_request, resume=resume, to_disk=to_disk)
 
-    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False, ratio=None):
+    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False, ratio=None, last_frame=None):
         sound = {"audio": True} if audio else {}
 
         async def kie_call(slot, task=None):  # text-to-video only; a start frame stays with the native provider
@@ -2272,7 +2274,7 @@ class WebBackend:
             return fal_client.FalVideo(data, api_usd=paid[0] if paid else None)
         only = self._kie_slot(model, duration, resolution)
         if only:   # a Kie-only model: text-to-video, one provider, no fallback; a saved task id (kie:...) is polled again, never recreated
-            if first_frame is not None:
+            if first_frame is not None or last_frame is not None:
                 raise AIError("Эта модель создаёт видео только по тексту.")
             saved_id = str(resume) if resume else ""
             result = await kie_call(only, saved_id[len(kie_client.TASK_PREFIX):] if saved_id.startswith(kie_client.TASK_PREFIX) else None)
@@ -2284,7 +2286,7 @@ class WebBackend:
             if not (slot and kie_client.media_route(slot)):
                 raise AIError("Сервис временно недоступен.")
             return await kie_call(slot, saved[len(kie_client.TASK_PREFIX):])
-        return await self._routed("video", model, lambda: video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, ratio=ratio, **sound),
+        return await self._routed("video", model, lambda: video_for(model, prompt, duration, resolution, first_frame, last_frame, on_request=on_request, resume=resume, to_disk=to_disk, ratio=ratio, **sound),
                                   kie_call, first_frame is None and resume is None, duration)
 
     async def music(self, prompt, lyrics, duration=None, on_request=None, resume=None, to_disk=False, model="minimax_music", cover_url=None):

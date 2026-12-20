@@ -258,7 +258,7 @@ def file_url(payload, key):
 
 STORAGE_INITIATE = "https://rest.alpha.fal.ai/storage/upload/initiate"
 STORAGE_HOSTS = ("fal.media", "fal.run", "fal.ai")
-URL_FIELDS = ("image_url", "start_image_url", "first_frame_image", "tail_image_url")   # str fields that carry a reference photo
+URL_FIELDS = ("image_url", "start_image_url", "first_frame_image", "tail_image_url", "end_image_url")   # str fields that carry a reference photo
 URL_LIST_FIELDS = ("image_urls",)                                                       # list fields that carry reference photos
 _EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
@@ -425,7 +425,7 @@ def is_kling4(model) -> bool:
     return isinstance(model, str) and model.startswith("kling/v4/")
 
 
-def kling4_request(prompt: str, duration: int, resolution: str = "720p", first_frame=None, ratio: str = "16:9"):
+def kling4_request(prompt: str, duration: int, resolution: str = "720p", first_frame=None, ratio: str = "16:9", last_frame=None):
     """-> (endpoint, body) per the fal OpenAPI schema: text-to-video {prompt, duration (int 3-30), resolution, aspect_ratio};
     image-to-video {start_image_url, prompt, duration, resolution} (the output follows the frame; no aspect_ratio / audio fields)."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
@@ -435,19 +435,26 @@ def kling4_request(prompt: str, duration: int, resolution: str = "720p", first_f
     if resolution not in KLING4_RESOLUTIONS:
         raise AIError("Неподдерживаемое разрешение видео.")
     body = {"prompt": prompt.strip(), "duration": duration, "resolution": resolution}
+    if last_frame and not first_frame:
+        raise AIError("Последний кадр требует первый кадр.")
     if first_frame:
         data, mime = first_frame
         if mime not in IMAGE_MIMES or not data:
             raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
         body["start_image_url"] = _ref_data_uri(data, mime)
+        if last_frame:   # fal kling/v4/image-to-video `end_image_url`
+            end, end_mime = last_frame
+            if end_mime not in IMAGE_MIMES or not end:
+                raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+            body["end_image_url"] = _ref_data_uri(end, end_mime)
         body["prompt"] += _ratio_hint(ratio)   # no aspect_ratio in the image-to-video schema (fal OpenAPI, 2026-12-19): framing hint only
         return KLING4_I2V, body
     body["aspect_ratio"] = ratio if ratio in ("16:9", "9:16", "1:1") else "16:9"
     return KLING4_T2V, body
 
 
-async def generate_kling4(prompt: str, duration: int = 5, resolution: str = "720p", first_frame=None, ratio: str = "16:9", **kw) -> FalVideo:
-    endpoint, body = kling4_request(prompt, duration, resolution, first_frame, ratio)
+async def generate_kling4(prompt: str, duration: int = 5, resolution: str = "720p", first_frame=None, ratio: str = "16:9", last_frame=None, **kw) -> FalVideo:
+    endpoint, body = kling4_request(prompt, duration, resolution, first_frame, ratio, last_frame)
     data, _ = await run(endpoint, body, "video", "видео", **kw)
     return FalVideo(data)
 
