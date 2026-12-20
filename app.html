@@ -765,7 +765,7 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 .enhtog .enhmain,.enhtog .enhcaret{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer;padding:6px 8px 6px 12px;border-radius:999px 0 0 999px}
 .enhtog .enhmain:hover,.enhtog .enhcaret:hover{background:rgba(255,255,255,.1)}
 .enhtog .enhmain svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}.enhtog .coin{width:14px;height:14px}
-.enhtog .enhcaret{padding:6px 10px 6px 8px;border-radius:0 999px 999px 0;border-left:1px solid rgba(255,255,255,.12);font-size:11px}
+.enhtog .enhmain{padding:6px 6px 6px 10px}.enhtog .enhcaret{padding:6px 10px 6px 6px;border-radius:0 999px 999px 0;border-left:1px solid rgba(255,255,255,.12);font-size:11px}
 .enhmenu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:60;min-width:200px;max-width:calc(100vw - 32px);padding:6px;border-radius:18px;background:rgba(13,15,22,.94);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.1);box-shadow:0 24px 64px rgba(0,0,0,.58);display:flex;flex-direction:column;gap:2px}
 .enhmenu[hidden]{display:none}
 .enhmenu button{display:flex;align-items:center;gap:6px;width:100%;border:0;background:transparent;color:var(--text);font:inherit;font-size:14px;text-align:left;padding:9px 12px;border-radius:12px;cursor:pointer;white-space:nowrap}
@@ -1847,7 +1847,7 @@ body .ustage>.ustop.ustop,.gs-lite .ustage>.ustop.ustop{background:transparent;-
 .mc,.lcard,.lcell,.lgrid>*,.prjcard,.twall,.twall *,#side,#side *,.umodes,.umodes *,.ubgseg,.ubgseg *,.lfil,.lfil *,.ushow,.ushow *,.ustog,.chips button,.cat,.tag,.rolepill,.gqpanel,.gqpanel *{-webkit-user-select:none;user-select:none}
 input,textarea,[contenteditable],.msg .mbody,.msg .mbody *,.mdesc,.gterm,.gterm *,.ltxt,.lp,.enhres,.enhres *{-webkit-user-select:text;user-select:text}
 body .selbar{border-radius:999px;padding:4px 6px;background:rgba(14,16,22,.82);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border:1px solid rgba(255,255,255,.14)}
-.ucomp-bar .rolepill:not(.on),.ucomp-bar .rolepill:not(.on):hover,.ucomp-bar .rolepill:not(.on):focus-visible{height:auto;min-height:0;border:0;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0}.ucomp-bar .rolepill:not(.on)>.ibtn:first-child,.ucomp-bar .rolepill:not(.on)>.ibtn:first-child:hover{height:34px;padding:0 12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04)}
+.ucomp-bar .rolepill:not(.on),.ucomp-bar .rolepill:not(.on):hover,.ucomp-bar .rolepill:not(.on):focus-visible{height:auto;min-height:0;border:0;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0}.ucomp-bar .rolepill:not(.on)>.ibtn:first-child,.ucomp-bar .rolepill:not(.on)>.ibtn:first-child:hover{box-sizing:border-box;height:var(--pill-h);padding:0 12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.065);font-weight:600}
 .lib-stage .lnav{top:50%;bottom:auto;height:min(60%,360px);transform:translateY(-50%)}@media (hover:hover){.lib-stage .lnav:hover{transform:translateY(-50%) scale(1.06)}}
 .topupdlg .pktasks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 12px}.topupdlg .pktask{flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;padding:8px 12px;border-radius:14px;text-align:left}.topupdlg .pktask[aria-pressed=true]{border-color:rgba(var(--ac),.35);background:rgba(var(--cu),.16);color:var(--copper2)}.topupdlg .pkpop{font-size:11px;color:var(--copper2)}.topupdlg .pkeq{font-size:12px;color:var(--muted);line-height:1.3}.topupdlg .pkb .pkeq{white-space:normal}
 </style>
@@ -1872,11 +1872,11 @@ body .lcell.lselmode :is(.ltxt,.lp,.pt){-webkit-user-select:none;user-select:non
 /* Consistent toolbar geometry without styling the expanded menus or submit action. */
 .ucomp-bar{--pill-h:36px}
 @media(max-width:899px){.ucomp-bar{--pill-h:44px}}
-.ucomp .ucomp-bar :is(.uplus:not(.locked),.ushow-tg,.upills>.pp2>.ibtn,.upills>.ibtn,.enhtog,.uright>.mpick>.mpbtn,.umic:not(.rec)){
+.ucomp .ucomp-bar :is(.uplus:not(.locked),.ushow-tg,.upills>.pp2>.ibtn,.upills>.ibtn:not(.rolepill),.enhtog,.uright>.mpick>.mpbtn,.umic:not(.rec)){
  box-sizing:border-box;height:var(--pill-h);min-height:var(--pill-h);border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.065);color:var(--text);box-shadow:none}
 .ucomp .ucomp-bar :is(.uplus,.umic){width:var(--pill-h);min-width:var(--pill-h);padding:0}
 .ucomp .ucomp-bar :is(.ushow-tg,.upills>.pp2>.ibtn,.upills>.ibtn,.uright>.mpick>.mpbtn,.enhmain){font-size:13px;font-weight:600;line-height:1.2}
-.ucomp .ucomp-bar :is(.ushow-tg,.upills>.pp2>.ibtn,.upills>.ibtn,.uright>.mpick>.mpbtn){padding:0 12px;gap:6px}
+.ucomp .ucomp-bar :is(.ushow-tg,.upills>.pp2>.ibtn,.upills>.ibtn:not(.rolepill),.uright>.mpick>.mpbtn){padding:0 12px;gap:6px}
 .ucomp .ucomp-bar :is(.ushow-tg,.uplus,.ibtn,.mpbtn,.enhtog):is(.on,[aria-expanded=true]),.ucomp .ucomp-bar .enhtog.open{border-color:rgba(var(--ac),.55);background:rgba(var(--ac),.14)}
 @media(hover:hover){.ucomp .ucomp-bar :is(.ushow-tg,.uplus:not(.locked),.upills>.pp2>.ibtn,.mpbtn,.umic:not(.rec),.enhtog):hover{border-color:rgba(var(--ac),.55)}}
 /* Shift+click guard: UI is not selectable; text surfaces re-enable it; no focus ring on mouse focus */
@@ -2527,7 +2527,7 @@ function enhanceBtn(k,ta,d,note,upd){d.enhMode=d.enhMode==='creative'?'creative'
   caret=el('button',{type:'button',className:'enhcaret','aria-haspopup':'menu','aria-expanded':'false','aria-label':'Режим улучшения',textContent:'▾'}),
   menu=el('div',{className:'enhmenu',role:'menu','aria-label':'Режим улучшения',hidden:true});
  const price=v=>Number(state.enhancePrices[v])>0?Number(state.enhancePrices[v]):0;
- const paint=()=>{main.textContent='';main.append(ico('spark'),'Улучшить'+(price(d.enhMode)?' · '+price(d.enhMode)+' ':''));if(price(d.enhMode))main.append(coin());
+ const paint=()=>{main.textContent='';main.append(ico('spark'));main.title='Улучшить промпт'+(price(d.enhMode)?' · '+price(d.enhMode)+' 🪙':'');
   menu.textContent='';[['fast','Быстро'],['creative','Креативно']].forEach(([v,t])=>{const b=el('button',{type:'button',role:'menuitemradio','aria-checked':String(d.enhMode===v),className:d.enhMode===v?'sel':'',title:v==='fast'?'Самая выгодная быстрая нейросеть на сегодня: точная детализация':'Claude Sonnet 5.5: художественное переосмысление'},t+(price(v)?' · '+price(v)+' ':''),price(v)?coin():null);
    b.onclick=()=>{d.enhMode=v;setOpen(false);paint();upd()};menu.append(b)})};
  const setOpen=o=>{menu.hidden=!o;wrap.classList.toggle('open',o);caret.setAttribute('aria-expanded',String(o))};
