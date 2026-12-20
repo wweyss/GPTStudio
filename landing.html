@@ -449,17 +449,17 @@ input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
 .tlb-x{position:absolute;top:14px;right:14px;z-index:3;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,20,26,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;font-size:16px;cursor:pointer;display:grid;place-items:center;transition:all .2s}.tlb-x:hover,.tlb-x:focus-visible{background:rgba(255,255,255,.2)}
 @media (max-width:820px){.tlb{padding:10px;place-items:end center}.tlb-card{grid-template-columns:1fr;overflow-y:auto;max-height:calc(100dvh - 20px);border-radius:24px}.tlb-media img,.tlb-media video{max-height:52dvh}.tlb-media .tlb-ph,.tlb-ba{max-height:52dvh}.tlb-info{overflow:visible;padding:18px 16px 18px}.tlb-x{top:10px;right:10px}}
 @media (prefers-reduced-motion:reduce){.tlb,.tlb-card,.tlb-pr,.tlb-b{transition:none}}
-body.lv-out{opacity:0;transition:opacity .28s ease}
 /* «Вселенная идей»: the ~1.0s click-triggered warp into /app (no scroll animation: the wall stays full-bleed 100vw) */
 .unihead,.uniscene,#trends{background:transparent}.unihead{text-align:center;margin:0 auto 24px;max-width:720px}.unihead h2{margin:0 0 10px}.unihead .lead{margin:0 auto 18px;color:var(--muted)}
 .unijump{min-height:48px;padding:12px 26px;font-size:16px;border-radius:999px;text-decoration:none;box-shadow:0 10px 30px rgba(var(--ac),.35)}
 .universe-portal-overlay{position:fixed;inset:0;z-index:99999;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,rgba(var(--ac),.35) 0,rgba(var(--cu),.12) 30%,var(--bg) 75%);will-change:opacity}
-body.is-transitioning .universe-portal-overlay{animation:portalfade 240ms cubic-bezier(.4,0,.2,1) forwards}
+body.is-transitioning .universe-portal-overlay{animation:portalfade 240ms cubic-bezier(.4,0,.2,1) 180ms forwards}
 body.is-transitioning .unijump{animation:portalglow 240ms cubic-bezier(.22,1,.36,1) forwards}
 @keyframes portalfade{to{opacity:1}}
+.uniscene{perspective:1100px}.uni-core{position:fixed;left:50%;top:50%;width:min(70vmin,620px);aspect-ratio:1;margin:calc(min(70vmin,620px)/-2) 0 0 calc(min(70vmin,620px)/-2);z-index:100000;pointer-events:none;opacity:0;border-radius:50%;background:radial-gradient(circle,#fff 0,rgba(var(--ac-hi-rgb,255,184,127),.85) 8%,rgba(var(--ac),.45) 28%,transparent 62%);will-change:transform,opacity}.uni-core::before,.uni-core::after{content:"";position:absolute;left:-60%;right:-60%;top:calc(50% - 1px);height:2px;background:linear-gradient(90deg,transparent,rgba(var(--ac),.9),transparent)}.uni-core::after{transform:rotate(90deg)}
 @keyframes portalglow{50%{transform:scale(1.06);box-shadow:0 0 32px rgba(var(--ac),.8)}to{transform:scale(1.03)}}
 @media (max-width:768px){.unijump{width:100%;justify-content:center}}
-@media (prefers-reduced-motion:reduce){body.is-transitioning .universe-portal-overlay,body.is-transitioning .unijump{animation:none}body.is-transitioning .universe-portal-overlay{opacity:1}}
+@media (prefers-reduced-motion:reduce){body.is-transitioning .universe-portal-overlay,body.is-transitioning .unijump{animation:none}.uni-core{display:none}body.is-transitioning .universe-portal-overlay{opacity:1}}
 
 /* thin dark-glass scrollbars everywhere (6px, transparent track); Firefox gets the standard thin variant */
 *::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-track{background:transparent}
@@ -964,13 +964,18 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
   if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}
   location.href=go}})();
 // ---- «Вселенная идей»: click-triggered warp transition
-function warpTo(to){if(location.port==='8765')to=to.replace(/^\/app(?=[#?]|$)/,'app.html');const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;if(!document.querySelector('.universe-portal-overlay')){const w=document.createElement('div');w.className='universe-portal-overlay';w.setAttribute('aria-hidden','true');document.body.append(w)}
+function warpTo(to){if(location.port==='8765')to=to.replace(/^\/app(?=[#?]|$)/,'app.html');const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;if(window._warpOn)return;if(!document.querySelector('.universe-portal-overlay')){const w=document.createElement('div');w.className='universe-portal-overlay';w.setAttribute('aria-hidden','true');document.body.append(w)}
  window._warpOn=true;cancelAnimationFrame(window._warpRaf||0);window._warpRaf=requestAnimationFrame(()=>{if(window._warpOn)document.body.classList.add('is-transitioning')});clearTimeout(window._warpT);
- // 0–240ms button pulse + opacity crossfade, then hand off to the studio (it reveals over the next 240ms)
- window._warpT=setTimeout(()=>{try{sessionStorage.setItem('gs_portal_warp',String(Date.now()))}catch(e){}location.href=to},rm?80:240)}
+ // 0–180ms columns part left/right with depth, 180–420ms starlight core expands, ~420ms hand-off to the studio (it converges over ~330ms)
+ if(!rm){const flow=document.getElementById('trends-flow'),cols=flow?[...flow.querySelectorAll('.tcol')]:[];
+  if(cols.length){const mid=(cols.length-1)/2,ease='cubic-bezier(.22,1,.36,1)';cols.forEach((c,i)=>{const k=(i-mid)/(mid||1),side=k<0?-1:1,a=Math.abs(k);c.style.willChange='transform,opacity';
+   c.animate([{transform:'translate3d(0,0,0) scale(1)',opacity:1},{transform:`translate3d(${side*(18+a*34)}vw,0,${-120-a*160}px) scale(${(.92-a*.12).toFixed(2)})`,opacity:.55}],{duration:180,easing:ease,fill:'forwards'}).finished.then(()=>{if(window._warpOn)c.animate([{opacity:.55},{opacity:0}],{duration:240,fill:'forwards'})}).catch(()=>{})})}
+  const core=document.createElement('div');core.className='uni-core';core.setAttribute('aria-hidden','true');document.body.append(core);
+  core.animate([{opacity:0,transform:'scale(.1)'},{opacity:1,transform:'scale(.7)',offset:.5},{opacity:1,transform:'scale(2.4)'}],{duration:240,delay:180,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'})}
+ window._warpT=setTimeout(()=>{try{sessionStorage.setItem('gs_portal_warp',String(Date.now()))}catch(e){}location.href=to},rm?80:420)}
 // Back / bfcache restore (and pagehide): cancel the pending frame, drop the transition state and overlay so no frozen haze remains
-function warpReset(){cancelAnimationFrame(window._warpRaf||0);window._warpRaf=0;window._warpOn=false;clearTimeout(window._warpT);const b=document.body;b.classList.remove('is-transitioning','lv-out');b.style.removeProperty('overflow');document.documentElement.style.removeProperty('overflow');
- document.querySelectorAll('.universe-portal-overlay').forEach(w=>w.remove())}
+function warpReset(){cancelAnimationFrame(window._warpRaf||0);window._warpRaf=0;window._warpOn=false;clearTimeout(window._warpT);const b=document.body;b.classList.remove('is-transitioning');b.style.removeProperty('overflow');document.documentElement.style.removeProperty('overflow');
+ document.querySelectorAll('.universe-portal-overlay,.uni-core').forEach(w=>w.remove());document.querySelectorAll('#trends-flow .tcol').forEach(c=>{c.getAnimations().forEach(a=>a.cancel());c.style.removeProperty('will-change')})}
 window.addEventListener('pagehide',warpReset);
 window.addEventListener('pageshow',e=>{warpReset();if(e.persisted){try{sessionStorage.removeItem('gs_portal_warp')}catch(x){}}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')warpReset()});
