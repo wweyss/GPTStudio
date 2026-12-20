@@ -171,6 +171,10 @@ def format_alert(it):
     return "\n".join(lines)
 
 
+MAX_ALERTS = 6      # per poll cycle
+SEND_DELAY = 1.2     # seconds between Telegram sends
+
+
 async def _get(session, url, as_json=False):
     async with session.get(url, proxy=_proxy(), timeout=aiohttp.ClientTimeout(total=25), headers={"User-Agent": "Mozilla/5.0 GPTStudioRadar"}) as r:
         if r.status != 200:
@@ -204,6 +208,18 @@ async def collect(session, state):
     return items, models
 
 
+async def _deliver(notify, text):
+    """Send once; on Telegram flood control wait the requested time and retry once."""
+    try:
+        await notify(text)
+    except Exception as e:
+        wait = getattr(e, "retry_after", None)
+        if type(e).__name__ != "TelegramRetryAfter" or wait is None:
+            raise
+        await asyncio.sleep(min(float(wait), 60) + 0.5)
+        await notify(text)
+
+
 async def run_once(notify, *, session=None, path=None, fetch=collect):
     """One poll. Returns number of alerts sent. First run only seeds the baseline."""
     state = load_state(path)
@@ -222,14 +238,20 @@ async def run_once(notify, *, session=None, path=None, fetch=collect):
         state["seen"] += [i["key"] for i in items if i["key"] not in state["seen"]]
         fresh = []
     sent = 0
-    for it in fresh:
+    batch, backlog = fresh[:MAX_ALERTS], fresh[MAX_ALERTS:]
+    for it in batch:
+        if sent:
+            await asyncio.sleep(SEND_DELAY)
         try:
-            await notify(format_alert(it))
+            await _deliver(notify, format_alert(it))
         except Exception:
             log.warning("radar: alert not delivered", exc_info=True)
             continue  # stays unseen: retried next poll
         state["seen"].append(it["key"])
         sent += 1
+    if backlog:  # older backlog (e.g. a newly added feed/channel): mark seen, don't flood
+        log.info("radar: %d items over the per-cycle cap marked seen", len(backlog))
+        state["seen"] += [i["key"] for i in backlog if i["key"] not in state["seen"]]
     if models:
         state["models"] = {k: {"kind": v["kind"]} for k, v in models.items()}
     save_state(state, path)

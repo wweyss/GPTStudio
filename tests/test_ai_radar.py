@@ -63,6 +63,41 @@ class RadarTests(unittest.TestCase):
             self.assertEqual(run(), 0)   # no repeats
         self.assertEqual(len(sent), 1)
 
+    def test_cap_throttle_and_retry_after(self):
+        from unittest import mock
+        sent, sleeps = [], []
+
+        class RetryAfter(Exception):
+            retry_after = 3
+        RetryAfter.__name__ = "TelegramRetryAfter"
+        flaked = []
+
+        async def notify(t):
+            if not flaked:
+                flaked.append(1)
+                raise RetryAfter()
+            sent.append(t)
+
+        async def fake_sleep(s):
+            sleeps.append(s)
+
+        items = [{"key": f"url:{i}", "title": f"Model {i} released", "url": f"https://x/{i}", "badge": "RSS"} for i in range(10)]
+
+        async def fetch(session, st):
+            return items, {}
+
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "s.json")
+            r.save_state({"models": {}, "seen": ["url:old"]}, path)
+            with mock.patch.object(r.asyncio, "sleep", fake_sleep):
+                n = asyncio.run(r.run_once(notify, session=object(), path=path, fetch=fetch))
+                again = asyncio.run(r.run_once(notify, session=object(), path=path, fetch=fetch))
+        self.assertEqual(n, r.MAX_ALERTS)
+        self.assertEqual(len(sent), r.MAX_ALERTS)
+        self.assertEqual(again, 0)  # backlog beyond the cap was marked seen
+        self.assertEqual(sleeps.count(r.SEND_DELAY), r.MAX_ALERTS - 1)
+        self.assertIn(3.5, sleeps)  # retry-after honoured once
+
     def test_enabled_flag(self):
         old = dict(os.environ)
         try:
