@@ -107,6 +107,8 @@ def cost(job):
 
 
 def plan(todo, rate):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     import models_catalog as mc
     for key in (IMAGE, EDIT, VIDEO):
         spec = mc.ALL[key]
