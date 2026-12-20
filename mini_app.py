@@ -490,9 +490,9 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
                 raise FormError("Неподдерживаемый параметр.")
             out["count"] = parse_small_int(fields, "count", range(1, MAX_IMAGE_COUNT + 1))
         return out
-    if docs and not (browser and action == "text_request"):
+    if docs and action != "text_request":
         raise FormError("Файлы можно прикреплять только к текстовому запросу.")
-    text_files = browser and action == "text_request"
+    text_files = action == "text_request"   # Studio and Mini App: photos for vision models, documents for any text model
     if text_files and len(images) + len(docs) > MAX_FORM_IMAGES:
         raise FormError("Можно прикрепить не больше 4 файлов.")
     video_frame = (browser and action == "generate" and len(images) == 1
@@ -544,7 +544,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
             from attachments import doc_ext
             if any(doc_ext(name) is None for name, _ in docs):
                 raise FormError("Можно прикреплять фото и файлы .txt, .md, .csv, .json, .py, .js, .html, .pdf, .docx.")
-            out["docs"] = [(name, data) for name, data in docs]
+            from attachments import safe_name
+            out["docs"] = [(safe_name(name), data) for name, data in docs]   # only a sanitised base name travels further
         return out
     if fields.get("model") in voice_specs:  # Голос: text to read aloud (+ a preset speaker, or a reference sample for cloning)
         spec = voice_specs[fields["model"]]
@@ -977,6 +978,13 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
         try:
             form = validate_form(fields, images, browser=browser, docs=docs, samples=samples)
+            if not browser and form["action"] == "text_request" and form.get("images"):
+                import asyncio
+                from anti_abuse import shrink_image, ImageRejected
+                try:   # real signature, size and pixel limits before anything is billed (same as the Studio path)
+                    form["images"] = [await asyncio.to_thread(shrink_image, raw) for raw, _ in form["images"]]
+                except ImageRejected as error:
+                    raise FormError(str(error)) from error
             if not browser and form["action"] == "generate" and images:
                 import asyncio
                 from anti_abuse import shrink_image, ImageRejected

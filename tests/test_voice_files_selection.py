@@ -107,8 +107,7 @@ class FormTests(unittest.TestCase):
             self.check("gpt4o", docs=[("a.exe", b"x")])
         with self.assertRaises(mini_app.FormError):
             self.check("gpt4o", [PNG] * 3, [("a.txt", b"x")] * 2)  # five attachments
-        with self.assertRaises(mini_app.FormError):
-            self.check("gpt4o", docs=[("a.txt", b"x")], browser=False)  # Mini App never takes files
+        self.assertEqual(self.check("gpt4o", docs=[("a.txt", b"x")], browser=False)["docs"], [("a.txt", b"x")])  # the Mini App takes files too (PR #156)
 
 
 class FluxTests(unittest.TestCase):

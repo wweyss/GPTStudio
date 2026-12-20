@@ -53,6 +53,16 @@ class RatioAndReferenceTests(unittest.TestCase):
                 with self.assertRaises(mini_app.FormError):
                     mini_app.validate_form(fields(), [b"not an image"], browser=browser)
 
+    def test_miniapp_text_attachments_are_accepted_by_the_form(self):
+        # The delivery path (main.web_submit -> handle_text -> billing -> provider) is covered by tests/test_miniapp_text_attachments.py.
+        model = next(s.key for s in mc.TEXT_BY_KEY.values() if s.vision)
+        request = fields(action="text_request", model=model)
+        for images, docs in (([PNG], []), ([], [("notes.txt", b"hello")])):
+            with self.subTest(images=bool(images), docs=bool(docs)):
+                for browser in (False, True):
+                    out = mini_app.validate_form(request, images, browser=browser, docs=docs)
+                    self.assertTrue(out.get("images") or out.get("docs"))
+
     def test_qwen_is_priced_and_listed(self):
         for key in ("qwen3", "qwen_max"):
             self.assertEqual(mc.ALL[key].brand, "qwen")

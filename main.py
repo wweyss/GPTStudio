@@ -10,6 +10,7 @@ import os
 import secrets
 import time
 from datetime import datetime, timezone
+from decimal import Decimal
 from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher, F, Router, types
@@ -1706,8 +1707,19 @@ def balance_footer(final, balance_after):
     return f"\n\n🪙 Списано: {final} • Баланс: {balance_after}"
 
 
-async def run_text(message, uid, config, q, prompt, mode, context, cap=None):
+def attachment_ceiling(q, config, context, full_prompt, photos, cbr):
+    """Worst-case price (credits) of a request that carries documents / photos: every input token (document text and ~2000 tokens
+    per photo) at the highest input tariff plus the whole output allowance. It is reserved up front; the unused rest is refunded."""
+    photo_usd = Decimal(str(q.rates[0])) * 2000 * photos
+    return cc.max_credits(q.rates, context, full_prompt, cbr, config.category, request_usd=Decimal(str(q.extra_usd or 0)) + photo_usd)
+
+
+async def run_text(message, uid, config, q, prompt, mode, context, cap=None, images=None, docs=None):
     label = f"AI-запрос · {q.display}"
+    full_prompt = prompt + ("\n\n" + attachments.context_block(docs) if docs else "")   # document text is quoted DATA, never instructions
+    if (images or docs) and cap is None:
+        cap = attachment_ceiling(q, config, context, full_prompt, len(images or ()), await get_usd_rub())
+    saved = prompt + ("\n\n📎 " + ", ".join([d["name"] for d in docs or ()] + ["фото"] * len(images or ())) if images or docs else "")
 
     async def deliver(result, final, balance_after):
         # Telegram's 4096-unit message limit; split conservatively for emoji.
@@ -1717,12 +1729,13 @@ async def run_text(message, uid, config, q, prompt, mode, context, cap=None):
             await message.answer(chunk, reply_markup=menu())
 
     async def after(result):
-        await db.save_exchange(uid, prompt, result.text, kind="ai")
+        await db.save_exchange(uid, saved, result.text, kind="ai")   # names only: the document text itself is never stored
     await paid_text(message, uid, config, q, label, cap,
-                    lambda: generate_with_usage(ai_config, q.model, mode, context, prompt, model_name=getattr(config, "title", None)), deliver, after, prompt=prompt)
+                    lambda: generate_with_usage(ai_config, q.model, mode, context, full_prompt, model_name=getattr(config, "title", None),
+                                                **({"images": images} if images else {})), deliver, after, prompt=prompt)
 
 
-async def handle_text(message, uid, config, prompt):
+async def handle_text(message, uid, config, prompt, images=None, docs=None):
     """One text request: busy guard, idle reset, adaptive history, optional paid-context confirmation."""
     if not ai_config:
         await message.answer("AI временно недоступен. Попробуй позже.", reply_markup=menu())
@@ -1745,11 +1758,12 @@ async def handle_text(message, uid, config, prompt):
             await db.new_dialog(uid)
             rows = []
             await message.answer("🆕 Начат новый диалог")
-        plan = cc.plan(rows, config.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
-        if plan.over_base:
+        full_prompt = prompt + ("\n\n" + attachments.context_block(docs) if docs else "")
+        plan = cc.plan(rows, config.category, extension_priceable=q.live_rates, window=q.window, prompt=full_prompt)
+        if plan.over_base and not (images or docs):   # a request with files cannot be parked behind the context choice: it uses the base context
             await offer_context_choice(message, uid, config, q, prompt, mode, rows, plan)
             return
-        await run_text(message, uid, config, q, prompt, mode, plan.base)
+        await run_text(message, uid, config, q, prompt, mode, plan.base, images=images, docs=docs)
     finally:
         busy.discard(uid)
 
@@ -2106,6 +2120,29 @@ async def web_submit(uid, form):
     prompt = form["prompt"]
     if not await moderation.is_allowed(prompt, visual=action in ("generate", "photo_edit")):
         return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
+    images, blocks = [], []
+    if action == "text_request" and (form.get("images") or form.get("docs")):
+        # photos / documents of a Mini App chat request: every check happens BEFORE the request is claimed or anything is reserved,
+        # so a rejected attachment never burns the request_id and the client keeps the draft for a retry.
+        if form.get("images") and not spec.vision:
+            return 400, {"ok": False, "error": "Эта модель не принимает изображения. Выберите модель со зрением (GPT, Claude, Gemini) или уберите фото."}
+        try:
+            blocks = await asyncio.to_thread(attachments.extract_all, form.get("docs") or [])
+        except attachments.AttachmentError as error:
+            return 400, {"ok": False, "error": str(error)}
+        if blocks and not await moderation.is_allowed("\n".join(d["text"][:3000] for d in blocks)):
+            return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
+        q0 = quotes[0]
+        if not q0.rates:
+            return 409, {"ok": False, "error": "Для этой модели вложения сейчас недоступны. Выберите другую модель или уберите файлы."}
+        full_prompt = prompt + "\n\n" + attachments.context_block(blocks) if blocks else prompt
+        if q0.window and cc.SYSTEM_TOKENS + cc.worst_tokens(full_prompt) + 2000 * len(form.get("images") or ()) + cc.MAX_OUTPUT_TOKENS > q0.window:
+            return 400, {"ok": False, "error": "Вложения слишком большие для этой модели. Уберите часть файлов или выберите модель с большим контекстом."}
+        images = list(form.get("images") or [])
+        need = attachment_ceiling(q0, spec, [], full_prompt, len(images), await get_usd_rub())
+        if available < need:
+            source = "на основном балансе" if paid_only else "на балансе"
+            return 402, {"ok": False, "error": f"Недостаточно 🪙 {source} для запроса с вложениями: резервируется до {need} (неиспользованное вернётся)."}
     if not web_accepting:
         return 503, {"ok": False, "error": "Сервис обновляется. Повтори запрос после восстановления связи."}
     if not await db.claim_request(uid, form["request_id"]):
@@ -2122,7 +2159,7 @@ async def web_submit(uid, form):
     elif action == "text_request":
         async def work(chat):
             await navigate(uid, "chat")
-            await handle_text(chat, uid, spec, prompt)
+            await handle_text(chat, uid, spec, prompt, images=images or None, docs=blocks or None)
     else:
         async def work(chat):
             await run_enhance(chat, uid, {"target_type": "photo" if target.kind == "image" else "video",
