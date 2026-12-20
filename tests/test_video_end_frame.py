@@ -18,7 +18,7 @@ def spec(key):
 
 class Capabilities(unittest.TestCase):
     def test_flags(self):
-        self.assertEqual(spec("seedance_flash").inputs, ("start_frame", "end_frame"))
+        self.assertEqual(spec("seedance_flash").inputs, ("start_frame", "end_frame", *mc.REF_MEDIA_SLOTS))   # + reference media: see test_video_references
         self.assertEqual(spec("kling4_5").inputs, ("start_frame", "end_frame"))
         self.assertEqual(spec("runway45").inputs, ("start_frame",))
         self.assertEqual(spec("grok_video_lite").inputs, ("start_frame",))

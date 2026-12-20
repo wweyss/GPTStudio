@@ -9,6 +9,7 @@ import copy
 import dataclasses
 import datetime
 import hashlib
+import math
 import inspect
 import json
 import logging
@@ -91,7 +92,7 @@ REFUND_RETRIES, REFUND_RETRY_DELAY = 3, 0.2  # a failed-job refund that hits a d
 STITCH_TIMEOUT = 300  # extra time for ffmpeg frame extraction / concatenation of a long video
 
 
-def fingerprint(form, image_hashes=(), doc_hashes=()):
+def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
     keys = ("action", "model", "prompt", "edit_tier", "edit_preset")
     body = {k: form.get(k) for k in keys}
     if form.get("lyrics"):
@@ -108,6 +109,8 @@ def fingerprint(form, image_hashes=(), doc_hashes=()):
     body["images"] = list(image_hashes)
     if doc_hashes:
         body["docs"] = list(doc_hashes)
+    if ref_hashes:
+        body["refs"] = dict(ref_hashes)   # video reference media: role -> sha256
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -321,6 +324,8 @@ class WebJobs:
         if form["action"] == "generate" and getattr(spec, "kind", None) in ("image", "video") and len(form.get("images") or []) > (len(spec.inputs) if spec.kind == "video" else mc.ref_limit(spec)):
             limit_refs = len(spec.inputs) if spec.kind == "video" else mc.ref_limit(spec)  # the audited per-model limit (models_catalog.ref_limit): nothing is stored or billed
             return 400, {"ok": False, "error": f"Эта модель принимает не больше {limit_refs} фото." if limit_refs else "Эта модель не принимает фото."}
+        if form.get("refs") and (getattr(spec, "kind", None) != "video" or any(name not in spec.inputs for name in form["refs"])):
+            return 400, {"ok": False, "error": "Эта модель не принимает такой референс."}   # the catalog `inputs` is the one source of truth; nothing is stored or billed
         resolution = form.get("resolution") or ""
         if resolution:   # a resolution tier exists only for the image models that sell it, never with another tariff or provider swap
             if form["action"] != "generate" or getattr(spec, "kind", None) != "image" or resolution not in getattr(spec, "resolutions", ()) or not mc.tier_route_ready(spec):
@@ -353,7 +358,8 @@ class WebJobs:
         voice = getattr(spec, "kind", None) == "voice"
         paid_refs = len(form.get("images") or []) if getattr(spec, "ref_input_usd", 0) else 0  # per-photo provider fee (Seedream 5.5)
         tier = {"resolution": resolution} if resolution else {}
-        q = await self._quote(spec, uid, voice, prompt, paid_refs, tier)
+        ref_seconds = self._ref_seconds((form.get("refs") or {}).get("ref_video"))
+        q = await self._quote(spec, uid, voice, prompt, paid_refs, tier, ref_seconds)
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
         total = q.credits * units
@@ -389,13 +395,23 @@ class WebJobs:
         sample = form.get("sample")  # voice cloning: the reference recording (already validated: real MP3 / WAV, size, length)
         if sample:
             images = [*images, tuple(sample)]
+        refs, ref_hashes = [], {}
+        for slot, (data, mime, seconds) in (form.get("refs") or {}).items():   # reference media of a video: validated by the form; the photo is shrunk like any input
+            if slot == "ref_image":
+                try:
+                    data, mime = await asyncio.to_thread(aa.shrink_image, data)
+                except aa.ImageRejected as error:
+                    self._drop_inputs(refs)
+                    return 400, {"ok": False, "error": str(error)}
+            ref_hashes[slot] = hashlib.sha256(data).hexdigest()
+            refs.append({"key": self.storage.save(data, mime), "mime": mime, "role": slot, **({"seconds": seconds} if seconds else {})})
         hashes = [hashlib.sha256(data).hexdigest() for data, _ in images]
         doc_hashes = [hashlib.sha256(d["text"].encode()).hexdigest() for d in doc_blocks]
         keys = [{"key": self.storage.save(data, mime), "mime": mime} for data, mime in images]
         lane = "heavy" if units > 1 or getattr(spec, "kind", None) in ("video", "music", "voice") else "fast"
-        job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes, doc_hashes),
+        job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes, doc_hashes, ref_hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {"inputs": keys, "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "resolution": resolution or None,
+               "params": {"inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "resolution": resolution or None,
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "cover": True if form.get("sample") and getattr(spec, "kind", None) == "music" else None,
                           "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
@@ -411,7 +427,7 @@ class WebJobs:
         if trial_candidate:
             trial = await self._claim_trial(uid, form)
             if isinstance(trial, tuple):
-                self._drop_inputs(keys)
+                self._drop_inputs(keys + refs)
                 return trial
         if trial:
             job["params"]["trial"] = True
@@ -419,12 +435,12 @@ class WebJobs:
         try:
             state, row = await self.db.create_job(uid, job, total, self.label(spec, form), paid_only=paid_only, budget=budget, **({"trial": True} if trial else {}))
         except Exception:
-            self._drop_inputs(keys)
+            self._drop_inputs(keys + refs)
             if trial:
                 await self.db.release_trial(uid)
             raise
         if state != "created":
-            self._drop_inputs(keys)
+            self._drop_inputs(keys + refs)
             if trial and state != "existing":
                 await self.db.release_trial(uid)
         if state == "funds":
@@ -446,9 +462,16 @@ class WebJobs:
             self._enqueue(row)
         return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
 
-    async def _quote(self, spec, uid, voice, prompt, paid_refs, tier):
+    @staticmethod
+    def _ref_seconds(ref):
+        """Whole seconds (rounded up) of a reference VIDEO: the provider bills them as input; 0 without one."""
+        return math.ceil(ref[2]) if ref and ref[2] else 0
+
+    async def _quote(self, spec, uid, voice, prompt, paid_refs, tier, ref_seconds=0):
         """The price of one unit: voice per character, photos billed per reference, an image tier; `uid` selects the price-test arm when the backend takes it."""
         kw = {"chars": len(prompt.strip())} if voice else {"refs": paid_refs, **tier} if paid_refs else dict(tier)
+        if ref_seconds:
+            kw["ref_seconds"] = ref_seconds   # input-video seconds of a reference clip (priced before the margin)
         parameters = inspect.signature(self.backend.quote).parameters
         if "uid" in parameters or any(p.kind is p.VAR_KEYWORD for p in parameters.values()):
             kw["uid"] = uid
@@ -593,7 +616,7 @@ class WebJobs:
                 params = job["params"] if isinstance(job.get("params"), dict) else {}
                 try:
                     self._cleanup_inputs(params)
-                    if params.get("inputs"):
+                    if params.get("inputs") or params.get("refs"):
                         await self.db.scrub_job_inputs(job["id"])
                 except Exception:
                     log.warning("job inputs were not scrubbed", exc_info=True)
@@ -608,7 +631,8 @@ class WebJobs:
         try:
             paid_refs = len(params.get("inputs") or []) if getattr(spec, "ref_input_usd", 0) else 0
             tier = {"resolution": params["resolution"]} if params.get("resolution") else {}
-            q = await self._quote(spec, job["user_id"], getattr(spec, "kind", None) == "voice", job.get("prompt") or "", paid_refs, tier)
+            ref_seconds = math.ceil(sum(r.get("seconds") or 0 for r in params.get("refs") or [] if r.get("role") == "ref_video"))
+            q = await self._quote(spec, job["user_id"], getattr(spec, "kind", None) == "voice", job.get("prompt") or "", paid_refs, tier, ref_seconds)
             pinned = params.get("quote") or {}
             keep = self._resumable(job) or await self._has_subjobs(job)
             if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
@@ -810,6 +834,9 @@ class WebJobs:
         extra = {"first_frame": frames[0]} if frames else {}
         if len(frames) > 1:
             extra["last_frame"] = frames[1]
+        refs = self._reference_links(params)
+        if refs:
+            extra["references"] = refs
         if params.get("ratio") in ("16:9", "9:16", "1:1"):   # also with a start frame (a 4:3 photo for 9:16 Reels); the saved prompt is never changed
             extra["ratio"] = params["ratio"]
         units = mc.video_units(spec, params.get("duration")) or 1
@@ -820,6 +847,24 @@ class WebJobs:
                                on_request=self._remember(job), resume=job.get("provider_task_id") or None, **sound, **extra)
         reported = getattr(out, "api_usd", None)
         return self._media(out.data, "video/mp4", out.filename, q, reported, await self.actual_credits(spec, q, reported))
+
+    def _reference_links(self, params):
+        """[(role, value)] of a video's reference media for the provider: the photo as bytes (data URL), a clip / recording as a signed 15-minute
+        link (the file is deleted when the job ends). A vanished file or a missing signing secret fails the job: the reservation goes back."""
+        out = []
+        for item in params.get("refs") or []:
+            role = item.get("role")
+            if role == "ref_image":
+                data = self.storage.read(item["key"])
+                if data is None:
+                    raise AIError("Референс недоступен.")
+                out.append((role, (data, item["mime"])))
+            elif role in ("ref_video", "ref_audio"):
+                link = signed_input.url(item["key"])
+                if not link:
+                    raise AIError("Сервис временно недоступен.")
+                out.append((role, link))
+        return out
 
     def _remember(self, job):
         return lambda rid: self.db.set_provider_task(job["id"], rid)
@@ -1112,7 +1157,7 @@ class WebJobs:
             log.warning("before-reference copy skipped", exc_info=True)
 
     def _cleanup_inputs(self, params):
-        self._drop_inputs(params.get("inputs", []))
+        self._drop_inputs([*params.get("inputs", []), *params.get("refs", [])])
 
     async def _notify_done(self, job, label):
         """«Generation finished» row for the notification bell (idempotent per job); never allowed to affect the settlement."""

@@ -293,6 +293,7 @@ MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (M
 COVER_SECONDS = (3.0, 120.0)
 MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
 WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
+REF_LIMITS = {"ref_image": MAX_IMAGE_FILE, "ref_video": 20 * 1024 * 1024, "ref_audio": 10 * 1024 * 1024}   # reference media of a video request (bytes per file)
 VIDEO_RATIOS = ("16:9", "9:16", "1:1")
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
@@ -308,9 +309,10 @@ class FormError(ValueError):
     """A request problem that is safe to show to the client."""
 
 
-async def read_form(reader, docs=None, samples=None):
+async def read_form(reader, docs=None, samples=None, refs=None):
     """Stream a multipart body into ({field: str}, [image bytes]); every limit is enforced while reading.
-    Documents (`files[]`) are collected as (file name, bytes) into the optional `docs` list, a voice sample (`sample`) into `samples`."""
+    Documents (`files[]`) are collected as (file name, bytes) into the optional `docs` list, a voice sample (`sample`) into `samples`.
+    Video reference media (`ref_image` / `ref_video` / `ref_audio`, one file each) go into the optional `refs` {name: bytes}."""
     fields, images, total = {}, [], 0
     while True:
         part = await reader.next()
@@ -319,7 +321,8 @@ async def read_form(reader, docs=None, samples=None):
         name = part.name
         is_doc = name == "files[]" and docs is not None
         is_sample = name == "sample" and samples is not None
-        limit = (MAX_DOC_FILE if is_doc else MAX_COVER_SAMPLE if is_sample
+        is_ref = name in REF_LIMITS and refs is not None
+        limit = (MAX_DOC_FILE if is_doc else REF_LIMITS[name] if is_ref else MAX_COVER_SAMPLE if is_sample
                  else MAX_IMAGE_FILE if name in ("images[]", "images") else FIELD_LIMITS.get(name))
         if limit is None or (name in fields):
             raise FormError("Неизвестное поле запроса.")
@@ -332,7 +335,12 @@ async def read_form(reader, docs=None, samples=None):
             total += len(chunk)
             if len(data) > limit or total > MAX_UPLOAD:
                 raise FormError("Слишком большой запрос (до 25 МБ, фото до 10 МБ).")
-        if is_sample:
+        if is_ref:
+            if name in refs:
+                raise FormError("Неизвестное поле запроса.")
+            if data:
+                refs[name] = bytes(data)
+        elif is_sample:
             if samples:
                 raise FormError("Загрузите один образец голоса.")
             if data:
@@ -426,6 +434,79 @@ def mp3_seconds(data):
     return None
 
 
+MP4_BRANDS = (b"isom", b"iso2", b"iso4", b"iso5", b"iso6", b"mp41", b"mp42", b"avc1", b"M4V ")
+
+
+def mp4_seconds(data):
+    """Length of an MP4 from its real structure (`ftyp` brand + `moov/mvhd` duration / timescale) or None when it is not a readable MP4."""
+    import struct
+    if len(data) < 16 or data[4:8] != b"ftyp" or data[8:12] not in MP4_BRANDS:
+        return None
+
+    def boxes(start, end):
+        pos = start
+        while pos + 8 <= end:
+            size, kind = struct.unpack(">I4s", data[pos:pos + 8])
+            head = 8
+            if size == 1 and pos + 16 <= end:
+                size, head = struct.unpack(">Q", data[pos + 8:pos + 16])[0], 16
+            elif size == 0:
+                size = end - pos
+            if size < head or pos + size > end:
+                return
+            yield kind, pos + head, pos + size
+            pos += size
+
+    for kind, begin, finish in boxes(0, len(data)):
+        if kind != b"moov":
+            continue
+        for sub, b2, e2 in boxes(begin, finish):
+            if sub != b"mvhd" or e2 - b2 < 20:
+                continue
+            if data[b2] == 1 and e2 - b2 >= 32:
+                scale, length = struct.unpack(">IQ", data[b2 + 20:b2 + 32])
+            else:
+                scale, length = struct.unpack(">II", data[b2 + 12:b2 + 20])
+            return length / scale if scale else None
+    return None
+
+
+def check_reference_media(name, data, low, high):
+    """(bytes, mime, seconds-or-None) of one video reference file or FormError: a photo by its signature, an MP4 / MP3 / WAV by its real container
+    and a length of low..high seconds (read from the file itself, never from the browser)."""
+    from ai_provider import sniff_image_mime
+    if name == "ref_image":
+        mime = sniff_image_mime(data)
+        if not mime:
+            raise FormError("Референс-картинка: JPG, PNG или WEBP.")
+        return bytes(data), mime, None
+    if name == "ref_video":
+        seconds = mp4_seconds(data)
+        if seconds is None:
+            raise FormError("Референс-видео: файл MP4 (H.264).")
+        label, mime = "Референс-видео", "video/mp4"
+    else:
+        mime = sniff_audio_mime(data)
+        if mime is None:
+            raise FormError("Референс-аудио: файл MP3 или WAV.")
+        label = "Референс-аудио"
+        if mime == "audio/wav":
+            import io
+            import wave
+            try:
+                with wave.open(io.BytesIO(data)) as handle:
+                    seconds = handle.getnframes() / float(handle.getframerate() or 1)
+            except (wave.Error, EOFError, ZeroDivisionError):
+                raise FormError("Референс-аудио: не удалось прочитать WAV-файл.") from None
+        else:
+            seconds = mp3_seconds(data)
+            if seconds is None:
+                raise FormError("Референс-аудио: не удалось прочитать MP3-файл.")
+    if not low <= seconds <= high:
+        raise FormError(f"{label}: длительность от {low} до {high} секунд.")
+    return bytes(data), mime, seconds
+
+
 def check_cover_sample(data):
     """(bytes, mime) of a vocal demo for Suno Upload & Cover or FormError: real MP3 / WAV, 16 KB..20 MB, 3 s..2 min (a WAV from its header, an MP3 from its bitrate)."""
     mime = sniff_audio_mime(data)
@@ -450,7 +531,7 @@ def check_cover_sample(data):
     return bytes(data), mime
 
 
-def validate_form(fields, images, *, browser=False, docs=(), samples=()):
+def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=None):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     Both modes accept text_request; browser mode refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
@@ -505,6 +586,20 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
             raise FormError("Эта модель не поддерживает последний кадр.")
         if video_units(vspec, int(fields["duration"]) if str(fields.get("duration", "")).isdigit() else None) != 1:
             raise FormError("Последний кадр доступен только для видео 5 или 10 секунд.")
+    if refs:   # reference media of a video request: only a model whose catalog `inputs` lists the slot, one 5/10 s clip, never together with start / end frames
+        spec = video_specs.get(fields.get("model")) if browser and action == "generate" else None
+        if spec is None:
+            raise FormError("Неподдерживаемый параметр.")
+        for name in refs:
+            if name not in spec.inputs:
+                raise FormError("Эта модель не принимает такой референс.")
+        if images:
+            raise FormError("Референсы нельзя сочетать с первым и последним кадром.")
+        if "ref_audio" in refs and "ref_image" not in refs and "ref_video" not in refs:
+            raise FormError("Референс-аудио нужно сочетать с картинкой или видео.")
+        from models_catalog import REF_VIDEO_SECONDS, video_units
+        if video_units(spec, int(fields["duration"]) if str(fields.get("duration", "")).isdigit() else None) != 1:
+            raise FormError("Референсы доступны только для видео 5 или 10 секунд.")
     image_refs = (action == "generate" and 1 <= len(images) <= MAX_FORM_IMAGES
                   and fields.get("model") in {s.key for s in IMAGE_ALL if s.ref_image})
     if image_refs and not browser:
@@ -597,6 +692,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
                 out["sample"] = check_cover_sample(samples[0])
         elif "lyrics" in fields:
             raise FormError("Текст песни доступен только для музыки.")
+        if refs:
+            out["refs"] = {name: check_reference_media(name, data, *REF_VIDEO_SECONDS) for name, data in refs.items()}
         if video_frame:
             mimes = [sniff_image_mime(data) for data in images]
             if not all(mimes):
@@ -957,8 +1054,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         if not request.content_type.startswith("multipart/"):
             return reply(415, {"ok": False, "error": "Некорректный запрос."})
         try:
-            docs, samples = [], []
-            fields, images = await read_form(await request.multipart(), docs, samples)
+            docs, samples, refs = [], [], {}
+            fields, images = await read_form(await request.multipart(), docs, samples, refs)
         except FormError as error:
             return reply(400, {"ok": False, "error": str(error)})
         except (ValueError, AssertionError, KeyError):
@@ -985,7 +1082,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             except (ValueError, TypeError, UnicodeError):
                 return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
         try:
-            form = validate_form(fields, images, browser=browser, docs=docs, samples=samples)
+            form = validate_form(fields, images, browser=browser, docs=docs, samples=samples, refs=refs)
             if not browser and form["action"] == "text_request" and form.get("images"):
                 import asyncio
                 from anti_abuse import shrink_image, ImageRejected
