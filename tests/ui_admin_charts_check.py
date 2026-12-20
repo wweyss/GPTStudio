@@ -65,7 +65,7 @@ def run(args):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-            page.goto(base + "/app?adm=1#admin")
+            page.goto(base + "/studio?adm=1#admin")
             page.wait_for_selector(".vseg-b[data-id=fin]", timeout=8000)
             page.click(".vseg-b[data-id=fin]")
             page.wait_for_selector(".admch svg", timeout=5000)

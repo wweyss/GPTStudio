@@ -42,7 +42,7 @@ def main():
                 page.wait_for_timeout(400)
                 if page.locator("#ddm2 .mgfam").count() < 4 or page.locator("#ddm2 .mgchip").count() < 10:
                     fails.append(f"{label}: mega menu not grouped ({page.locator('#ddm2 .mgfam').count()})")
-                if page.locator("#ddm2 .mgall").get_attribute("href") != "/app?tab=models":
+                if page.locator("#ddm2 .mgall").get_attribute("href") != "/studio?tab=models":
                     fails.append(f"{label}: bad all-link")
                 if shots:
                     page.screenshot(path=os.path.join(shots, f"landing-{label}-mega.png"))

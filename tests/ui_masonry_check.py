@@ -65,7 +65,7 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             # ---- app: masonry
-            page.goto(root + "/app#trends")
+            page.goto(root + "/studio#trends")
             page.wait_for_selector(".tmas .tmc")
             page.wait_for_timeout(700)
             lefts = {round(x) for x in page.eval_on_selector_all(".tmc", "els => els.map(e => e.getBoundingClientRect().left)")}
@@ -162,7 +162,7 @@ def main():
             if shots:
                 page2.screenshot(path=os.path.join(shots, f"lightbox-landing-{label}.png"))
             page2.click(".tlb .tlb-b:has-text('Повторить генерацию')")
-            page2.wait_for_url("**/app#trends?open=*", timeout=4000)
+            page2.wait_for_url("**/studio#trends?open=*", timeout=4000)
             page2.wait_for_selector(".tlb.on", timeout=4000)
             if errors:
                 fails.append(f"{label}: page errors {errors[:2]}")

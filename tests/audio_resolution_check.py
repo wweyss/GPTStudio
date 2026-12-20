@@ -71,7 +71,7 @@ def main():
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
         # --- resolution pill
-        pg.goto(base + "/app#images")
+        pg.goto(base + "/studio#images")
         pg.wait_for_selector("#st-price")
         pg.wait_for_timeout(300)
         pg.locator('.pp2[title="Количество фото"] > .ibtn').click()
@@ -92,7 +92,7 @@ def main():
         pg.wait_for_timeout(300)
         check("no pill for a model without tiers", pg.locator('.pp2[title="Разрешение"]').is_hidden() or pg.locator('.pp2[title="Разрешение"]').count() == 0)
         # --- «Музыка и голос»
-        pg.goto(base + "/app#audio")
+        pg.goto(base + "/studio#audio")
         pg.wait_for_selector(".plrow")
         pg.wait_for_timeout(1500)
         check("playlist shows 2 Suno tracks + 1 voice row", pg.locator(".plrow").count() == 3)
@@ -123,7 +123,7 @@ def main():
         mob.add_init_script(u.SKIP_TOUR)
         mp = mob.new_page()
         mp.on("pageerror", lambda e: errors.append(str(e)))
-        mp.goto(base + "/app#audio")
+        mp.goto(base + "/studio#audio")
         mp.wait_for_selector(".plrow")
         mp.locator(".plrow").first.click()
         mp.wait_for_timeout(300)

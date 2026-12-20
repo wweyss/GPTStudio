@@ -22,7 +22,7 @@ def main():
     with sync_playwright() as pw:
         br = pw.chromium.launch(channel=args.channel or None)
         pg = br.new_page()
-        pg.goto(base + "/app#chat")
+        pg.goto(base + "/studio#chat")
         pg.wait_for_selector("#st-go")
         pg.wait_for_timeout(400)
         bal = lambda: pg.evaluate("document.getElementById('balance').textContent")

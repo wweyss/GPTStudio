@@ -39,4 +39,4 @@ def notice_text(rid, *, source, updated=False, attachment=False):
     heading = "Дополнение к обращению" if updated else "Новое обращение"
     return (f"💬 {heading} №{int(rid)}\nИсточник: {source}"
             + ("\n📎 Есть скриншот" if attachment else "")
-            + "\n\nGPT Studio → Админка → Поддержка\nhttps://gptstudioai.ru/app")
+            + "\n\nGPT Studio → Админка → Поддержка\nhttps://gptstudioai.ru/studio")

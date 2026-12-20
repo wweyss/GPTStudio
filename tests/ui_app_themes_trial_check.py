@@ -77,7 +77,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("#")[0]
         bare = path.split("?")[0]
-        if bare in ("/", "/app", "/app.html"):
+        if bare in ("/", "/studio", "/app.html"):
             return self.send(200, open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8")
         if bare in ("/themes.css", "/favicon.svg"):
             return self.send(200, open(os.path.join(ROOT, bare.lstrip("/")), "rb").read(), "text/css" if bare.endswith(".css") else "image/svg+xml")
@@ -155,7 +155,7 @@ def run(args):
 
             # ---- themes + analytics + sidebar + referral + Telegram bonus (unlinked account, trial off)
             reset()
-            goto(base + "/app#profile")
+            goto(base + "/studio#profile")
             page.wait_for_selector(".thsw button", timeout=8000)
             if page.evaluate("() => document.documentElement.getAttribute('data-theme')") != "default":
                 fail("default theme attribute")
@@ -204,7 +204,7 @@ def run(args):
             page.keyboard.press("Escape")
             # linked account: no badge anywhere
             STATE["linked"] = True
-            goto(base + "/app#profile")
+            goto(base + "/studio#profile")
             page.wait_for_selector(".thsw button")
             page.click("#pchip")
             if page.locator(".tgb").count():
@@ -212,7 +212,7 @@ def run(args):
             page.keyboard.press("Escape")
             STATE["linked"] = False
             # ?theme= and auto split
-            goto(base + "/app?theme=indigo#profile")
+            goto(base + "/studio?theme=indigo#profile")
             page.wait_for_selector(".thsw button")
             if page.evaluate("() => document.documentElement.getAttribute('data-theme')") != "indigo":
                 fail("?theme=indigo")
@@ -220,7 +220,7 @@ def run(args):
             ctx2.add_init_script(SKIP_TOUR)
             p2 = ctx2.new_page()
             STATE["auto_split"] = True
-            p2.goto(base + "/app#profile")
+            p2.goto(base + "/studio#profile")
             p2.wait_for_selector(".thsw button")
             p2.wait_for_timeout(400)
             if p2.evaluate("() => localStorage.getItem('gs_theme')") not in ("default", "burgundy", "emerald", "sapphire", "ruby", "orchid", "indigo", "platinum", "titanium", "crimson", "aqua", "amethyst"):
@@ -229,7 +229,7 @@ def run(args):
             STATE["auto_split"] = False
 
             # ---- sidebar
-            goto(base + "/app#images")
+            goto(base + "/studio#images")
             page.wait_for_selector(".ustage")
             side = page.evaluate("() => { const a=document.getElementById('side'); return {w:a.getBoundingClientRect().width, t:a.innerText, l:[...a.querySelectorAll('.lb')].map(x=>x.textContent)} }")
             if "❓" in side["t"] or "FAQ" in side["t"] or "Вопросы и ответы" not in side["l"]:
@@ -262,7 +262,7 @@ def run(args):
 
             # ---- empty library: seamless cloud + glass plate
             reset()
-            goto(base + "/app#library")
+            goto(base + "/studio#library")
             page.wait_for_selector(".lempty .lcc", timeout=8000)
             page.wait_for_timeout(900)
             page.add_style_tag(content='.lcloud,.lcloud .lcc{pointer-events:auto!important}.lempty-card{pointer-events:none!important}')
@@ -279,7 +279,7 @@ def run(args):
 
             # ---- music: player in the library
             STATE["history"] = "music"
-            goto(base + "/app#library")
+            goto(base + "/studio#library")
             page.wait_for_selector(".aplr", timeout=8000)
             if page.locator(".aplr").count() != 2 or page.locator(".aplr .ap-cover img").count() != 1:
                 fail("library players / cover image count")
@@ -297,7 +297,7 @@ def run(args):
 
             # ---- music tab
             reset()
-            goto(base + "/app#music")
+            goto(base + "/studio#music")
             page.wait_for_selector(".mus", timeout=8000)
             if page.locator(".ucomp-bar .pdur, .ucomp-bar [title='Длительность']").count():
                 fail("music keeps a duration pill")
@@ -335,7 +335,7 @@ def run(args):
 
             # ---- ACE-Step in the music picker (lyrics cap 2000, no duration)
             reset()
-            goto(base + "/app#music")
+            goto(base + "/studio#music")
             page.wait_for_selector(".mus", timeout=8000)
             page.click(".mseg-b:has-text('Свой текст')")
             page.click("#st-model")
@@ -352,7 +352,7 @@ def run(args):
 
             # ---- Studio start: blurred showcase + glass card, 4 navigation buttons, toggle, «Текст» pill
             reset()
-            goto(base + "/app#studio")
+            goto(base + "/studio#studio")
             page.evaluate("() => { try{['gs.st.bgoff','gs.st.chat','gs.st.gen','gs.st.bg'].forEach(k=>localStorage.removeItem(k))}catch(e){}; route() }")
             page.wait_for_selector(".uwel:not([hidden])", timeout=8000)
             page.wait_for_selector(".lshow.bgblur:not([hidden]) .tmc", timeout=8000)
@@ -387,7 +387,7 @@ def run(args):
                 fail("GPT-Studio hyphen in UI")
 
             # ---- «Нейросети»: one exact price, version chip recomputes, NEW only on <=3 cards, brand icons present
-            goto(base + "/app#models")
+            goto(base + "/studio#models")
             page.wait_for_selector(".fcard", timeout=8000)
             cards = page.evaluate("""() => [...document.querySelectorAll('.fcard')].map(c => ({new:c.querySelectorAll('.mbi.new').length, foot:c.querySelector('.mfoot').innerText, ic:(()=>{const r=c.querySelector('.pv svg').getBoundingClientRect();return r.width*r.height})()}))""")
             if sum(c["new"] for c in cards) > 3:
@@ -397,7 +397,7 @@ def run(args):
             snap("models")
             noscroll("models")
             # ---- snow default on, simplified mode switch in the profile
-            goto(base + "/app#profile")
+            goto(base + "/studio#profile")
             page.wait_for_selector(".thsw button", timeout=8000)
             if page.evaluate("() => document.body.getAttribute('data-snow')") != "on":
                 fail("snow must be on by default")
@@ -408,7 +408,7 @@ def run(args):
 
             # ---- trial + watermark
             reset(trial=True, balance=0)
-            goto(base + "/app#images")
+            goto(base + "/studio#images")
             page.wait_for_selector(".trialhint", timeout=8000)
             txt = page.locator(".trialhint").inner_text()
             if "1 бесплатная пробная генерация" not in txt or "FLUX" not in txt or "водяным знаком" not in txt:
@@ -418,7 +418,7 @@ def run(args):
             snap("trial")
             noscroll("trial")
             reset(trial=True, balance=0, history="wm")
-            goto(base + "/app#library")
+            goto(base + "/studio#library")
             page.wait_for_selector(".lcell .lwm", timeout=8000)
             snap("library-watermark")
             page.locator(".lcell").first.click(position={"x": 20, "y": 20})

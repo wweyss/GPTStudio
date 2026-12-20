@@ -239,7 +239,7 @@ background:linear-gradient(135deg,var(--copper),var(--copper2))}}.go:hover,.go:f
 <script>(function(){{var D={data};document.getElementById('go').onclick=function(){{
 try{{if(D.ref){{localStorage.setItem('gs_ref',D.ref);document.cookie='gs_ref='+D.ref+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}}}catch(e){{}}
 try{{sessionStorage.setItem('gs.hero',JSON.stringify({{mode:D.mode,model:D.model,prompt:D.prompt}}))}}catch(e){{}}
-location.href='/app?from=hero#'+D.section}}}})();</script></body></html>"""
+location.href='/studio?from=hero#'+D.section}}}})();</script></body></html>"""
 
 
 def _public_error(stored):
@@ -457,7 +457,7 @@ class WebPlatform(AdminMixin):
         if intent["provider"] != provider or intent["package_key"] != package.key or intent["status"] != "pending":
             return reply(409, {"ok": False, "error": "Этот платёж уже обработан. Обновите страницу."})
         title = f"GPT Studio: {package.credits} монеток ({package.name})"
-        return_url = f"{self.public_base()}/app?pay=return"
+        return_url = f"{self.public_base()}/studio?pay=return"
         try:
             if provider == "yookassa":
                 email = body.get("email") if isinstance(body.get("email"), str) else ""
@@ -799,7 +799,7 @@ class WebPlatform(AdminMixin):
         if link:
             uid, _ = await self.session(request)
             if uid is None:
-                return web.HTTPFound("/app?auth=failed", headers=NO_STORE)
+                return web.HTTPFound("/studio?auth=failed", headers=NO_STORE)
         state, (verifier, challenge) = wa.new_token(), wa.pkce_pair()
         blob = base64.urlsafe_b64encode(json.dumps({"s": state, "v": verifier, "l": uid}).encode()).decode()
         url = YANDEX_AUTHORIZE + "?" + urlencode({
@@ -819,7 +819,7 @@ class WebPlatform(AdminMixin):
             return blocked
         raw = request.cookies.get(wa.OAUTH_COOKIE, "")
         blob, _, sig = raw.partition(".")
-        fail = web.HTTPFound("/app?auth=failed", headers=NO_STORE)
+        fail = web.HTTPFound("/studio?auth=failed", headers=NO_STORE)
         fail.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/yandex")
         try:
             if not hmac.compare_digest(_sign(self.config, blob), sig):
@@ -834,14 +834,14 @@ class WebPlatform(AdminMixin):
                 if cur is None or cur != saved["l"]:
                     return fail
                 result = await self.db.link_identity(cur, "yandex", str(profile["id"]))
-                done = web.HTTPFound("/app?link=" + ("ok" if result in ("linked", "already") else result), headers=NO_STORE)
+                done = web.HTTPFound("/studio?link=" + ("ok" if result in ("linked", "already") else result), headers=NO_STORE)
                 done.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/yandex")
                 return done
             uid = await self.db.login_identity("yandex", str(profile["id"]), profile.get("name") or None, referrer_id=self.ref_cookie(request), **self.marketing_login_options(request))
         except Exception:
             log.warning("yandex login failed")
             return fail
-        response = web.HTTPFound("/app", headers=NO_STORE)
+        response = web.HTTPFound("/studio", headers=NO_STORE)
         response.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/yandex")  # state is single-use
         await self.start_session(uid, response)
         return response
@@ -856,7 +856,7 @@ class WebPlatform(AdminMixin):
         if link:
             uid, _ = await self.session(request)
             if uid is None:
-                return web.HTTPFound("/app?auth=failed", headers=NO_STORE)
+                return web.HTTPFound("/studio?auth=failed", headers=NO_STORE)
         state, (verifier, challenge) = wa.new_token(), wa.pkce_pair()
         blob = base64.urlsafe_b64encode(json.dumps({"s": state, "v": verifier, "l": uid}).encode()).decode()
         url = GOOGLE_AUTHORIZE + "?" + urlencode({
@@ -877,7 +877,7 @@ class WebPlatform(AdminMixin):
             return blocked
         raw = request.cookies.get(wa.OAUTH_COOKIE, "")
         blob, _, sig = raw.partition(".")
-        fail = web.HTTPFound("/app?auth=failed", headers=NO_STORE)
+        fail = web.HTTPFound("/studio?auth=failed", headers=NO_STORE)
         fail.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/google")
         try:
             if not self.config.methods()["google"] or not hmac.compare_digest(_sign(self.config, blob), sig):
@@ -892,7 +892,7 @@ class WebPlatform(AdminMixin):
                 if cur is None or cur != saved["l"]:
                     return fail
                 result = await self.db.link_identity(cur, "google", str(profile["id"]))
-                done = web.HTTPFound("/app?link=" + ("ok" if result in ("linked", "already") else result), headers=NO_STORE)
+                done = web.HTTPFound("/studio?link=" + ("ok" if result in ("linked", "already") else result), headers=NO_STORE)
                 done.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/google")
                 return done
             email = profile.get("email") if profile.get("email_verified") is True else None  # merge only on a confirmed address
@@ -900,7 +900,7 @@ class WebPlatform(AdminMixin):
         except Exception:
             log.warning("google login failed")
             return fail
-        response = web.HTTPFound("/app", headers=NO_STORE)
+        response = web.HTTPFound("/studio", headers=NO_STORE)
         response.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/google")
         await self.start_session(uid, response)
         return response

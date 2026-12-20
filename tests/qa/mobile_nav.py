@@ -53,7 +53,7 @@ with sync_playwright() as pw:
             for dest in ('trends','library','studio','models'):
                 page.locator('#side-toggle').tap()
                 page.locator(f'#side a[data-k="{dest}"]').tap()
-                page.wait_for_url('**/app#'+dest)
+                page.wait_for_url('**/studio#'+dest)
                 page.locator(f'#side a[data-k="{dest}"].active').wait_for(state='attached')
                 assert not page.locator('body').evaluate("b=>b.classList.contains('drawer')")
             # Regression coverage for the studio background picker moved into
@@ -106,7 +106,7 @@ with sync_playwright() as pw:
             assert not errors
             page.locator('#pchip').tap()
             page.locator('#ppop .pm-card').tap()
-            page.wait_for_url('**/app#profile')
+            page.wait_for_url('**/studio#profile')
             page.close()
             continue
         if name=='landing':
@@ -116,7 +116,7 @@ with sync_playwright() as pw:
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             page.locator('#pchip').tap()
             page.locator('#ppop .pm-card').tap()
-            page.wait_for_url('**/app#profile')
+            page.wait_for_url('**/studio#profile')
             assert not errors
             page.close()
             continue

@@ -87,10 +87,10 @@
     ]
     const targets = [
       '/',
-      '/app#trends',
-      '/app#studio',
-      '/app#library',
-      '/app#profile',
+      '/studio#trends',
+      '/studio#studio',
+      '/studio#library',
+      '/studio#profile',
     ]
     function mark() {
       const hash = location.hash.slice(1).split('?')[0]
@@ -421,7 +421,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
  <textarea rows="2" aria-label="Запрос"></textarea><button type="button" class="go">Создать</button>
  <div class="note" role="status"></div></div>
  <div class="feed" hidden><div class="row"><strong>Идеи</strong><select aria-label="Сортировка идей"><option>Подборка</option><option>По названию</option><option>По нейросети</option></select><button class="flow" type="button"></button></div>
- <div class="ribbon"><div class="belt"></div></div>${mini ? '' : '<a style="display:inline-flex;align-items:center;min-height:44px;color:var(--ac-hi,#ff91b3);text-decoration:none" href="/app#trends">Все идеи →</a>'}</div></div>`
+ <div class="ribbon"><div class="belt"></div></div>${mini ? '' : '<a style="display:inline-flex;align-items:center;min-height:44px;color:var(--ac-hi,#ff91b3);text-decoration:none" href="/studio#trends">Все идеи →</a>'}</div></div>`
   if (mini) {
     const snow = document.getElementById('ny-snow-btn'),
       header = document.querySelector('.header')
@@ -486,7 +486,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
             sessionStorage.setItem('gs.trend', JSON.stringify(t))
           } catch {}
           const url =
-            '/app#trends?open=' + encodeURIComponent(t.id) + '&act=' + act
+            '/studio#trends?open=' + encodeURIComponent(t.id) + '&act=' + act
           if (window.gsAuth && !window.gsAuth.user) {
             window.closeTrendLightbox(true)
             window.gsAuth.open(url)

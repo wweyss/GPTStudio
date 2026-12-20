@@ -67,8 +67,8 @@ class Handler(base_check.Handler):
             self.send_response(404)
             self.end_headers()
             return
-        if path == "/app":
-            self.path = "/app"
+        if path == "/studio":
+            self.path = "/studio"
         super().do_GET()
 
 
@@ -84,7 +84,7 @@ def check_app(browser, base, label, size, failures, shots):
 
     # --- library: empty state centred, capsule hidden
     STATE["history"] = []
-    page.goto(base + "/app#library")
+    page.goto(base + "/studio#library")
     page.wait_for_selector(".lempty-card", timeout=5000)
     page.wait_for_timeout(300)
     r = page.evaluate("""() => { const c = document.querySelector('.lempty-card').getBoundingClientRect(), p = document.querySelector('.lib').getBoundingClientRect();
@@ -99,7 +99,7 @@ def check_app(browser, base, label, size, failures, shots):
     # populated library: timestamp
     STATE["history"] = [{"id": "00000000-0000-0000-0000-000000000009", "action": "generate", "model": "flux", "prompt": "кот", "status": "succeeded", "credits": 5,
                          "refunded": False, "created_at": "2026-01-01T10:07:00+00:00", "files": [{"index": 0, "mime": "image/png", "name": "a.png"}], "text": None, "error": None}]
-    page.goto(base + "/app#library")
+    page.goto(base + "/studio#library")
     page.reload()
     page.wait_for_selector(".lcell .ltime", timeout=5000)
     if not page.inner_text(".lcell .ltime").count(":") == 1 or len(page.inner_text(".lcell .ltime")) != 5:
@@ -110,7 +110,7 @@ def check_app(browser, base, label, size, failures, shots):
 
     # --- chat: thinking pill states, length popover, bubble time
     for key, mode, text in (("sonnet55", "toggleable", "🧠 Размышления ▾"), ("r1", "always_on", "🧠 Всегда думает"), ("gpt4o", "none", "🧠 Размышления недоступны")):
-        page.goto(base + "/app#chat")
+        page.goto(base + "/studio#chat")
         page.wait_for_selector(".ucomposer")
         page.evaluate("k => { draftOf('chat').model = k; route() }", key)
         page.wait_for_timeout(500)
@@ -150,7 +150,7 @@ def check_app(browser, base, label, size, failures, shots):
         failures.append(f"{tag}: bubble time {html}")
 
     # --- error plate
-    page.goto(base + "/app#chat")
+    page.goto(base + "/studio#chat")
     page.wait_for_selector(".ucomposer")
     geo = page.evaluate("""() => { const host = document.createElement('div'); host.style.cssText = 'position:fixed;inset:60px 10px auto 10px;z-index:5'; document.body.append(host);
         host.append(canvas({id: 'x', status: 'failed', error: 'Сбой', refunded: true, model: 'flux', action: 'generate', prompt: 'кот'}));
@@ -174,7 +174,7 @@ def check_app(browser, base, label, size, failures, shots):
     page.keyboard.press("Escape")
 
     # --- admin needs_review
-    page.goto(base + "/app#admin")
+    page.goto(base + "/studio#admin")
     page.wait_for_selector(".vseg-b")
     page.click(".vseg-b:has-text('needs_review')")
     page.wait_for_selector(".admrow .btn", timeout=4000)

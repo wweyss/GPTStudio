@@ -80,7 +80,7 @@ def run(args):
 
             # 1. Studio start: one seamless masonry, shader, glass capsule
             MODE["history"] = "empty"
-            page.goto(base + f"/app?n={next(seq)}#images", wait_until="domcontentloaded")
+            page.goto(base + f"/studio?n={next(seq)}#images", wait_until="domcontentloaded")
             page.wait_for_selector(".smas .tmc", timeout=8000)
             page.wait_for_timeout(500)
             if page.locator(".lsgrid").count():
@@ -107,7 +107,7 @@ def run(args):
 
             # 2. generation in progress: compact plate, trends stay scrollable and openable
             MODE["history"] = "running"
-            page.goto(base + f"/app?n={next(seq)}#images", wait_until="domcontentloaded")
+            page.goto(base + f"/studio?n={next(seq)}#images", wait_until="domcontentloaded")
             page.wait_for_selector(".cvgen", timeout=8000)
             txt = page.inner_text(".cvgen")
             if "Генерируем в Nano Banana Pro" not in txt or "В Библиотеку" not in txt:
@@ -134,7 +134,7 @@ def run(args):
             page.wait_for_function("() => location.hash === '#library'")
 
             # 3. Trends: same masonry + shader, chrome on a card
-            page.goto(base + f"/app?n={next(seq)}#trends", wait_until="domcontentloaded")
+            page.goto(base + f"/studio?n={next(seq)}#trends", wait_until="domcontentloaded")
             page.wait_for_selector(".tmas .tmc")
             page.wait_for_timeout(400)
             if css(".tmas", "paddingBottom") != "160px" or page.evaluate("() => document.querySelector('.tmas').offsetHeight") < h:
@@ -168,7 +168,7 @@ def run(args):
 
             # 4. Library
             MODE["history"] = "two"
-            page.goto(base + f"/app?n={next(seq)}#library", wait_until="domcontentloaded")
+            page.goto(base + f"/studio?n={next(seq)}#library", wait_until="domcontentloaded")
             page.wait_for_selector(".lcell")
             if page.locator(".ltab").all_inner_texts() != ["Библиотека", "Корзина"]:
                 fail("library tabs")
@@ -200,14 +200,14 @@ def run(args):
                 fail("library card chrome")
             shot("library")
             MODE["history"] = "empty"
-            page.goto(base + f"/app?n={next(seq)}#library", wait_until="domcontentloaded")
+            page.goto(base + f"/studio?n={next(seq)}#library", wait_until="domcontentloaded")
             page.wait_for_selector(".lempty")
             if "Здесь хранятся все ваши генерации — создайте первую генерацию, и она появится в библиотеке" not in page.inner_text(".lempty") or page.locator(".lempty .btn").count() != 2:
                 fail("library empty state")
             shot("library-empty")
 
             # 5. FAQ replaces «+ Пополнить»
-            page.goto(base + f"/app?n={next(seq)}#faq", wait_until="domcontentloaded")
+            page.goto(base + f"/studio?n={next(seq)}#faq", wait_until="domcontentloaded")
             page.wait_for_selector(".faqi")
             if page.locator("#side a[data-k=wallet]").count() or "Пополнить" in page.inner_text("#side"):
                 fail("«+ Пополнить» is still in the sidebar")
@@ -223,7 +223,7 @@ def run(args):
             # 6. admin complaints tab
             REPORTS[:] = [{"id": 7, "user_id": 42, "account": "alice", "job_id": JOB, "model": "Nano Banana Pro", "error": "HTTP 503: upstream unavailable", "prompt": "cat in space",
                            "created_at": "2026-12-15T10:00:00+00:00"}]
-            page.goto(base + f"/app?n={next(seq)}#admin", wait_until="domcontentloaded")
+            page.goto(base + f"/studio?n={next(seq)}#admin", wait_until="domcontentloaded")
             page.wait_for_selector(".vseg-b[data-id=reports]")
             page.wait_for_function("() => document.querySelector('.vseg-b[data-id=reports]').textContent.includes('(1)')")
             page.click(".vseg-b[data-id=reports]")

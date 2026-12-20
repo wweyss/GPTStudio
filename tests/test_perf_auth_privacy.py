@@ -90,7 +90,7 @@ class ZeroExposureTests(PanelCase):
             text = open(os.path.join(ROOT, name), encoding="utf-8").read().lower()
             for marker in ("admin", "админ", "panel-bundle", "admform", "admlist", "🔥"):
                 self.assertNotIn(marker, text, f"{name}: {marker}")
-        served = await (await self.client.get("/app")).text()
+        served = await (await self.client.get("/studio")).text()
         self.assertNotIn("admin", served.lower())
 
     async def test_admin_support_list_and_limits_roundtrip(self):

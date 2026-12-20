@@ -47,7 +47,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("#")[0]
-        if path.split("?")[0] in ("/", "/app", "/app.html"):
+        if path.split("?")[0] in ("/", "/studio", "/app.html"):
             return self.send(200, open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8")
         if path.split("?")[0] in ("/landing", "/landing.html"):
             return self.send(200, open(os.path.join(ROOT, "landing.html"), "rb").read(), "text/html; charset=utf-8")
@@ -126,7 +126,7 @@ def run(args):
 
             # ---- 1. a regular user: nothing of the admin panel anywhere, 404 for the bundle, #admin falls back to the Studio
             STATE.update(admin=False, history=False)
-            page.goto(base + "/app#images")
+            page.goto(base + "/studio#images")
             page.wait_for_selector(".ustage", timeout=8000)
             html = page.evaluate("() => document.documentElement.outerHTML.toLowerCase()")
             for marker in ("admin", "админ", "panel-bundle", "admform"):
@@ -143,7 +143,7 @@ def run(args):
                 fail(tag, "a trace of the admin route remained in the DOM")
 
             # ---- 2. calm Studio start
-            page.goto(base + "/app#images")
+            page.goto(base + "/studio#images")
             page.evaluate("() => { try{['gs.st.bgoff','gs.st.gen','gs.st.bg'].forEach(k=>localStorage.removeItem(k))}catch(e){}; route() }")
             page.wait_for_selector(".uwel:not([hidden])", timeout=5000)
             if not page.locator(".lshow").count():
@@ -159,7 +159,7 @@ def run(args):
             page.evaluate("() => { localStorage.removeItem('gs.st.bg'); route() }")
 
             # ---- 3. paste of a screenshot becomes a photo reference
-            page.goto(base + "/app#images")
+            page.goto(base + "/studio#images")
             page.wait_for_selector("#st-prompt", timeout=5000)
             pasted = page.evaluate("""() => { const ta=document.getElementById('st-prompt'); const dt=new DataTransfer();
               dt.items.add(new File([new Uint8Array([137,80,78,71])],'shot.png',{type:'image/png'}));
@@ -171,7 +171,7 @@ def run(args):
                 fail(tag, "the reference memo is not shown after adding a photo")
 
             # ---- 4. Trends: dense masonry, no card text, curtain only here, repeat only in the viewer
-            page.goto(base + "/app#trends")
+            page.goto(base + "/studio#trends")
             page.wait_for_selector(".tmc", timeout=8000)
             n = page.locator(".tmc").count()
             if n <= 4:
@@ -214,7 +214,7 @@ def run(args):
             page.wait_for_timeout(500)
 
             # ---- 5. empty library: dense layered cloud of 50-100 blurred cards behind the plate
-            page.goto(base + "/app#library")
+            page.goto(base + "/studio#library")
             page.wait_for_selector(".lcloud .lcc", timeout=8000)
             page.wait_for_timeout(500)
             cards = page.locator(".lcloud .lcc").count()
@@ -229,7 +229,7 @@ def run(args):
 
             # ---- 6. login window: methods without VPN first, no «Скоро», Telegram below with the code / QR dialog
             STATE["admin"] = False
-            page.goto(base + "/app#images")
+            page.goto(base + "/studio#images")
             page.evaluate("() => { state.user = null; document.getElementById('login-btn').hidden = false; openAuth() }")
             page.wait_for_selector("#auth[open]", timeout=4000)
             order = page.evaluate("() => ['ya-btn','g-btn','em-btn','tg-btn'].map(id => document.getElementById(id).getBoundingClientRect().top)")
@@ -250,7 +250,7 @@ def run(args):
 
             # ---- 7. an administrator: the bundle is fetched after the server check and mounts the panel
             STATE["admin"] = True
-            page.goto(base + "/app?adm=1#admin")
+            page.goto(base + "/studio?adm=1#admin")
             page.wait_for_selector(".vseg-b", timeout=8000)
             tabs = page.locator(".vseg-b").all_inner_texts()
             for want in ("Пользовательские публикации", "Заявки из форм", "Лимиты и бюджет", "Расходы и маржа"):

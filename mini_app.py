@@ -772,6 +772,10 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     async def workspace(request):
         return page("app.html", own_csp)
 
+    async def legacy_app(request):
+        # old /app links (bookmarks, shared URLs, e-mails) keep working; query is kept, the #fragment is kept by the browser
+        raise web.HTTPMovedPermanently("/studio" + (("?" + request.query_string) if request.query_string else ""), headers={"Cache-Control": "no-store"})
+
     async def glossary(request):
         return page("glossary.html", own_csp)
 
@@ -1113,7 +1117,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     app.router.add_get("/index.html", index)
     app.router.add_get("/miniapp", miniapp)
     if web_on:
-        app.router.add_get("/app", workspace)
+        app.router.add_get("/studio", workspace)
+        app.router.add_get("/app", legacy_app)
         app.router.add_get("/legal/{name}", legal)
         app.router.add_get("/paysupport", legal)
         app.router.add_get("/glossary", glossary)

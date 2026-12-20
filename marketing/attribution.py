@@ -84,7 +84,7 @@ class AttributionStore:
         return result.scalar_one_or_none() is not None
 
     async def claim_registration_browser_history(self, conn, *, user_id, browser_id):
-        """Preserve first touch across landing -> /app -> OAuth/email registration.
+        """Preserve first touch across landing -> /studio -> OAuth/email registration.
 
         Call ONLY inside the verified account-creation flow, for its newly
         created account, not for arbitrary signed-in sessions or old accounts.

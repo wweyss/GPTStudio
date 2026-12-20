@@ -77,13 +77,13 @@ def run(args):
                 if not page.evaluate("() => !!document.querySelector('header .lg-mark svg.lgsvg')"):
                     fail(tag, "landing logo mark missing")
                 page.screenshot(path=os.path.join(shots, f"landing-{theme}-{tag}.png"))
-                page.goto(f"{root}/app?theme={theme}#library")
+                page.goto(f"{root}/studio?theme={theme}#library")
                 page.wait_for_selector(".lcell", timeout=8000)
                 bgs.add(page.evaluate("() => getComputedStyle(document.body).backgroundColor"))
                 page.screenshot(path=os.path.join(shots, f"library-{theme}-{tag}.png"))
             if len(bgs) != 8:
                 fail(tag, f"cabinet backgrounds {bgs}")
-            page.goto(f"{root}/app?theme=emerald#library")
+            page.goto(f"{root}/studio?theme=emerald#library")
             page.wait_for_selector(".lcell.lpend", timeout=8000)
             # logo: 28 px mark in the sidebar (desktop) / header (mobile)
             box = page.evaluate("() => { const s = document.querySelector(w => 0) ; return 0 }") if False else None
@@ -143,7 +143,7 @@ def run(args):
                 fail(tag, "zoom does not close on Esc")
             page.keyboard.press("Escape")
             # templates
-            page.goto(f"{root}/app?theme=sapphire#prompts")
+            page.goto(f"{root}/studio?theme=sapphire#prompts")
             page.wait_for_selector(".pcard")
             page.click(".puse")
             labels = page.eval_on_selector_all(".umenu:not(.cmenu) button", "els => els.map(e => e.textContent)")

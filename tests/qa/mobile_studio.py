@@ -63,7 +63,7 @@ with sync_playwright() as pw:
             tap('#studio-tabs [data-tool=video]')
         else:
             page.evaluate("location.hash='video'")
-            page.wait_for_url('**/app#video')
+            page.wait_for_url('**/studio#video')
         tap('.gs-options:visible')
         if mini:
             tap('[data-dur="20"]')

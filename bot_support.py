@@ -90,7 +90,7 @@ def card_text(ctx, source, updated=False):
     lines += ["", "Сообщение пользователя:", redact(ctx.get("text"))[:1200]]
     if ctx.get("has_attachment"):
         lines.append("📎 Скриншот доступен в CRM.")
-    lines += ["", "Ответьте на эту карточку, чтобы отправить сообщение пользователю.", "GPT Studio → Админка → Поддержка", "https://gptstudioai.ru/app"]
+    lines += ["", "Ответьте на эту карточку, чтобы отправить сообщение пользователю.", "GPT Studio → Админка → Поддержка", "https://gptstudioai.ru/studio"]
     return "\n".join(lines)
 
 

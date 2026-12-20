@@ -72,7 +72,7 @@ def main():
             shot = (lambda name: pg.screenshot(path=os.path.join(args.shots, f"{name}-{tag}.png"))) if args.shots else (lambda name: None)
 
             # ---- 1. photo editor: no duplicate pill row, neutral «Сценарий ▾», glass popover
-            pg.goto(base + "/app#editor")
+            pg.goto(base + "/studio#editor")
             pg.wait_for_selector(".ucomposer .ucomp-bar")
             pg.wait_for_timeout(400)
             check(pg.locator(".uchips, .uchip").count() == 0, f"{tag}: the duplicate scenario pill row must be gone")
@@ -100,7 +100,7 @@ def main():
             # ---- 2. new models are offered
             wanted = {"images": ["GPT Image 2.6 Flash", "GPT Image 2"], "video": ["Veo 3.1", "Veo 3.1 Fast", "Runway Gen-4.5"], "chat": ["Perplexity Sonar", "Perplexity Sonar Pro"]}
             for mode, models in wanted.items():
-                pg.goto(base + "/app#" + mode)
+                pg.goto(base + "/studio#" + mode)
                 pg.wait_for_selector(".ucomposer #st-model")
                 pg.wait_for_timeout(300)
                 names = pg.evaluate("k => state.catalog.filter(i => i.kind === k && !i.unavailable && !i.soon).map(i => i.name)", {"images": "image", "video": "video", "chat": "text"}[mode])
@@ -113,7 +113,7 @@ def main():
                     pg.keyboard.press("Escape")
 
             # ---- 3. pre-launch plate: photos that the model cannot use
-            pg.goto(base + "/app#images")
+            pg.goto(base + "/studio#images")
             pg.wait_for_selector(".ucomposer .ucomp-bar")
             pg.evaluate("""b64 => { const d = draftOf('images'); const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
                 d.model = 'flux'; d.files = [new File([a], 'p.png', {type: 'image/png'})]; route(); }""", PNG_B64)
@@ -126,7 +126,7 @@ def main():
             check(now["m"] == "banana_pro" and now["n"] == 1, f"{tag}: the plate switches to a suitable model and keeps the photo {now}")
             check(pg.locator(".refwarn:not([hidden])").count() == 0, f"{tag}: no plate once the model fits")
 
-            pg.goto(base + "/app#video")
+            pg.goto(base + "/studio#video")
             pg.wait_for_selector(".ucomposer .ucomp-bar")
             pg.evaluate("""b64 => { const d = draftOf('video'); const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
                 d.model = 'veo31_fast'; d.files = [new File([a], 'p.png', {type: 'image/png'})]; route(); }""", PNG_B64)
@@ -138,7 +138,7 @@ def main():
             check(pg.evaluate("() => draftOf('video').model") == "seedance_flash", f"{tag}: Veo -> Seedance 2.5 Flash")
 
             # ---- 4. error plate: «Попробовать в другой модели →» keeps the prompt and the photos
-            pg.goto(base + "/app#video")
+            pg.goto(base + "/studio#video")
             pg.wait_for_selector(".ucomposer .ucomp-bar")
             pg.evaluate("""b64 => { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
                 rememberSent('job-1', {files: [new File([a], 'p.png', {type: 'image/png'})], preset: '', ratio: '', count: 1});

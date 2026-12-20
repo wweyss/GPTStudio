@@ -157,7 +157,7 @@ test('QA-05: handoff to studio preserves draft and selected count', async () => 
   assert.strictEqual(t.posts[0].body.get('prompt'),'QA draft');
   assert.strictEqual(t.posts[0].body.get('count'),'4');
   assert.strictEqual(t.posts[0].body.get('model'),'flux');
-  assert.strictEqual(dest,'https://gptstudioai.ru/app#images?handoff=abcdefghijklmnopqrstuv');
+  assert.strictEqual(dest,'https://gptstudioai.ru/studio#images?handoff=abcdefghijklmnopqrstuv');
 });
 
 test('QA-07: image aspect ratio is sent in direct generation', async () => {

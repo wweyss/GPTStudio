@@ -35,7 +35,7 @@ def main():
                 page = ctx.new_page()
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
-                page.goto(f"{url}/app#{route}", wait_until="domcontentloaded")
+                page.goto(f"{url}/studio#{route}", wait_until="domcontentloaded")
                 page.wait_for_selector(".ushow", state="attached", timeout=15000)
                 page.wait_for_timeout(300)
                 tag = f"{route}@{w}x{h}"
