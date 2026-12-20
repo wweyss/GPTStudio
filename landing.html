@@ -1170,7 +1170,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   a.innerHTML=(PROVIDER_ICONS[k]||PROVIDER_ICONS.default);const x=document.createElement('span');x.textContent=t;a.append(x);li.append(a);U.append(li)})})();
 // ---- login modal (same endpoints as /studio)
 (()=>{const $=id=>document.getElementById(id);let csrf='',methods={},tgTimer=0,opener=null,codeSent=false,goTo='/studio';
- window.gsAuth={user:null,open(t){goTo=t||'/studio';return openAuth()}};
+ window.gsAuth={user:null,open(t){goTo=t||'/studio';if(window.gsAuth.user){location.href=goTo;return}return openAuth()}};
  async function api(path,o={}){const h={};if(o.method==='POST'){h['Content-Type']='application/json';if(csrf)h['X-CSRF-Token']=csrf}
   const r=await fetch(path,{credentials:'same-origin',...o,headers:h});let d={};try{d=await r.json()}catch(e){}return {status:r.status,...d}}
  function setLabel(t){const l=$('tg-label');if(l.textContent===t)return;l.classList.add('sw');setTimeout(()=>{l.textContent=t;l.classList.remove('sw')},200)}
