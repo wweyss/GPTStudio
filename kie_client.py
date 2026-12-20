@@ -271,7 +271,9 @@ async def _json_request(sess, method, path, **kw):
         _note_rejection(method, path, code, payload.get("msg"))
         if code == 402:   # insufficient Kie credits: our balance problem, never the user's request
             raise AIError("Сервис временно недоступен. Попробуйте позже.")
-        raise AIError("Сервис отклонил запрос.")
+        error = AIError("Сервис отклонил запрос.")
+        error.status, error.raw = code, _safe_msg(payload.get("msg"))   # lets an image caller drop an optional field the schema rejects
+        raise error
     return payload.get("data")
 
 
@@ -349,7 +351,17 @@ async def run_media(catalog_key, payload, label, *, deadline=MEDIA_DEADLINE, int
             if resume and TASK_ID.fullmatch(str(resume)):
                 task = str(resume)
             else:
-                task = await create_task(sess, model_id, payload)
+                payload = dict(payload)
+                for attempt in range(fal_client.MAX_FIELD_DROPS + 1):
+                    try:
+                        task = await create_task(sess, model_id, payload)
+                        break
+                    except AIError as exc:   # validation rejection of an IMAGE task (nothing was created): retry without the named optional field
+                        dropped = fal_client.drop_rejected_field(payload, getattr(exc, "raw", "")) if (
+                            label == "изображение" and getattr(exc, "status", None) in (400, 422) and attempt < fal_client.MAX_FIELD_DROPS) else None
+                        if not dropped:
+                            raise
+                        log.warning("kie %s rejected optional field %r: retrying without it", catalog_key, dropped)
                 if on_request is not None:
                     await on_request(task)
             urls = await wait_task(sess, task, deadline, interval, slot_key=catalog_key)

@@ -84,7 +84,7 @@ async def _submit(session, endpoint, body):
                 detail = await _body_text(response, 600)   # 422 = validation ("Field required: reference_audio_url" ...) / content_policy_violation
                 log.warning("fal submit HTTP %s endpoint=%s: %s", response.status, endpoint, detail)
                 # the provider's reason goes to `raw` (classifier -> refund notice); never shown to users as-is
-                raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"fal submit HTTP {response.status}: {detail}")
+                raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"fal submit HTTP {response.status}: {detail}", response.status)
             job = await response.json()
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось запустить генерацию. Попробуйте позже.") from None  # never connected: nothing was sent
@@ -110,10 +110,31 @@ async def _body_text(response, limit=300) -> str:
         return ""
 
 
-def _raw_error(message, raw):
+def _raw_error(message, raw, status=None):
     error = AIError(message)
     error.raw = _tech(raw)
+    error.status = status   # HTTP / API code of a validation rejection (422); None for other failures
     return error
+
+
+# Optional image fields a provider may reject on a schema it does not list; a rejection (nothing was queued, so nothing was charged) is retried
+# without the named field. Never droppable: prompt, image_urls / image_url, image_size (it fixes the billed tier of Seedream / FLUX.1).
+IMAGE_OPTIONAL = ("aspect_ratio", "output_format", "enable_safety_checker", "num_images", "strength", "resolution")
+MAX_FIELD_DROPS = 2
+
+
+def drop_rejected_field(body: dict, raw, optional=IMAGE_OPTIONAL) -> str | None:
+    """A validation error (422) that NAMES an optional field: remove that one field from `body` and return its name; None when nothing safe
+    can be dropped. `resolution` is dropped only at the base 1K tier (the provider default): a dearer tier that was priced and reserved must
+    never be silently served at another tier, so that rejection still fails and refunds."""
+    text = str(raw or "").lower()
+    for name in optional:
+        if name in body and re.search(rf"(?<![a-z_]){name}(?![a-z_])", text):
+            if name == "resolution" and str(body[name]).lower() != "1k":
+                return None
+            body.pop(name)
+            return name
+    return None
 
 
 async def _wait(session, status_url, deadline, interval):
@@ -352,7 +373,17 @@ async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadlin
                 status_url, result_url = _fallback_urls(endpoint, request_id)
             else:
                 body = await externalize_references(body, session)  # photos go to fal.storage first (free, no job yet)
-                request_id, status_url, result_url = await with_retry(lambda: _submit(session, endpoint, body), attempts=3)
+                body = dict(body)
+                for attempt in range(MAX_FIELD_DROPS + 1):
+                    try:
+                        request_id, status_url, result_url = await with_retry(lambda: _submit(session, endpoint, dict(body)), attempts=3)
+                        break
+                    except AIError as exc:   # a 422 naming an optional image field: nothing was queued, retry once per field without it
+                        dropped = drop_rejected_field(body, getattr(exc, "raw", "")) if (
+                            output_key == "images" and getattr(exc, "status", None) == 422 and attempt < MAX_FIELD_DROPS) else None
+                        if not dropped:
+                            raise
+                        log.warning("fal %s rejected optional field %r: retrying without it", endpoint, dropped)
                 if on_request is not None:
                     await on_request(request_id)
             await _wait(session, status_url, deadline, interval)
