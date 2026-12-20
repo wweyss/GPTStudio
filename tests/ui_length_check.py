@@ -268,7 +268,7 @@ def main():
         for w, h in ((1920, 1080), (1366, 768), (390, 844)):
             tag = f"{w}x{h}"
             ctx = br.new_context(viewport={"width": w, "height": h})
-            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")  # the first-visit tour is not under test
+            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1')}catch(e){}")  # the first-visit tour is not under test
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))

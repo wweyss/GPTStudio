@@ -22,7 +22,7 @@ with sync_playwright() as pw:
    r.abort()
   t.route('**/*',route)
   t.set_default_timeout(2200)
-  t.add_init_script("sessionStorage.setItem('gs_adblock_hint_closed','1');localStorage.setItem('gs_theme','burgundy')")
+  t.add_init_script("sessionStorage.setItem('gs_adblock_hint_closed','1');localStorage.setItem('gs_cookie_ok','1');localStorage.setItem('gs_theme','burgundy')")
   t.goto('https://local.test/')
   h=t.locator('gs-mobile')
   print(file,errors,h.count())

@@ -28,7 +28,7 @@ with sync_playwright() as pw:
             return route.abort()
 
         page.route("**/*", respond)
-        page.add_init_script("sessionStorage.setItem('gs_adblock_hint_closed','1');localStorage.setItem('gs_theme','default')")
+        page.add_init_script("sessionStorage.setItem('gs_adblock_hint_closed','1');localStorage.setItem('gs_cookie_ok','1');localStorage.setItem('gs_theme','default')")
         page.goto("https://local.test/" + ("studio#profile" if name == "app" else ""))
         selector = ".brand .mark .lgsvg" if name == "index" else "header .lg-mark .lgsvg"
         page.locator(selector).first.wait_for()

@@ -23,7 +23,7 @@ PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000002000000020802000000f
 MP4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
 CARDS = {}   # id -> admin card (mock database)
 STATE = {"review": True, "nid": 0}
-SKIP_TOUR = "try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}"
+SKIP_TOUR = "try{localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1')}catch(e){}"
 
 
 def catalog():

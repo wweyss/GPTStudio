@@ -20,7 +20,7 @@ sys.path.insert(0, HERE)
 from ui_admin_trends_check import PNG, catalog  # noqa: E402
 
 STATE = {"admin": False, "history": False}
-SKIP_TOUR = "try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}"
+SKIP_TOUR = "try{localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1')}catch(e){}"
 
 
 def feed():

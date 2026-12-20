@@ -60,7 +60,7 @@ def main():
         browser = pw.chromium.launch(channel=args.channel or None)
         for label, size in (("1920", (1920, 1080)), ("1366", (1366, 768)), ("390", (390, 844))):
             ctx = browser.new_context(viewport={"width": size[0], "height": size[1]})
-            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")  # the first-visit tour is not under test
+            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1')}catch(e){}")  # the first-visit tour is not under test
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))

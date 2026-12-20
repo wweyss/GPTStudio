@@ -33,7 +33,7 @@ with sync_playwright() as pw:
                 data.update(items=items,c=[[x['key'],x['price'],0] for x in items])
             route.fulfill(json=data)
         page.route('**/*',respond)
-        page.add_init_script("localStorage.setItem('gptstudio_onboarding_done','1');sessionStorage.setItem('gs_adblock_hint_closed','1');localStorage.setItem('gs_theme','burgundy')")
+        page.add_init_script("localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1');sessionStorage.setItem('gs_adblock_hint_closed','1');localStorage.setItem('gs_theme','burgundy')")
         page.goto('https://local.test/'+('miniapp' if mini else 'studio#images'))
         loc=page.locator
         def tap(s):
