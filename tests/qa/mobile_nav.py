@@ -56,6 +56,41 @@ with sync_playwright() as pw:
                 page.wait_for_url('**/app#'+dest)
                 page.locator(f'#side a[data-k="{dest}"].active').wait_for(state='attached')
                 assert not page.locator('body').evaluate("b=>b.classList.contains('drawer')")
+            # Regression coverage for the studio background picker moved into
+            # the header in PR #150. Direct hashes mimic normal mode navigation.
+            page.evaluate("localStorage.setItem('gs.st.gen','1'); localStorage.setItem('gs.st.bg','trends'); location.hash='images'")
+            header = page.locator('#studio-mode-header')
+            header.wait_for(state='visible')
+            assert header.locator('.ubgseg').count() == 1
+            for w in (320,390,899,900,1280):
+                page.set_viewport_size({'width':w,'height':844})
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                assert header.evaluate("""h=>{
+                    const r=h.getBoundingClientRect(), l=document.querySelector('.top .logo').getBoundingClientRect(),
+                          a=document.querySelector('.top .acct').getBoundingClientRect();
+                    return r.width>0 && r.left>=l.right-1 && (!a.width || r.right<=a.left+1);
+                }""")
+            page.set_viewport_size({'width':390,'height':844})
+            header.get_by_role('button',name='Чистый фон').click()
+            header.get_by_role('button',name='Чистый фон',pressed=True).wait_for()
+            header.get_by_role('button',name='Идеи').click()
+            header.get_by_role('button',name='Идеи',pressed=True).wait_for()
+            # Simulate the existing feed visibility transition without payment
+            # or calling any real generation endpoint.
+            feed=page.locator('#st-feed')
+            feed.evaluate("f=>{f.append(document.createElement('div'));f.hidden=false}")
+            header.wait_for(state='hidden')
+            feed.evaluate("f=>{f.replaceChildren();f.hidden=true}")
+            header.wait_for(state='visible')
+            page.evaluate("location.hash='chat'")
+            header.wait_for(state='hidden')
+            assert header.locator('.ubgseg').count()==0
+            page.evaluate("location.hash='video'")
+            header.wait_for(state='visible')
+            assert header.locator('.ubgseg').count()==1
+            page.evaluate("location.hash='models'")
+            header.wait_for(state='hidden')
+            page.locator('.gbody input[type=search]').wait_for()
             page.locator('.gbody input[type=search]').fill('Banana')
             assert page.locator('.fcard').count()==1
             assert 'Nano Banana' in page.locator('.fcard').inner_text()
