@@ -1887,6 +1887,11 @@ body .lcell.lselmode :is(.ltxt,.lp,.pt){-webkit-user-select:none;user-select:non
 .ucomp .ucomp-bar :is(.ushow-tg,.upills>.pp2>.ibtn,.upills>.ibtn,.uright>.mpick>.mpbtn){padding:0 12px;gap:6px}
 .ucomp .ucomp-bar :is(.ushow-tg,.uplus,.ibtn,.mpbtn,.enhtog):is(.on,[aria-expanded=true]),.ucomp .ucomp-bar .enhtog.open{border-color:rgba(var(--ac),.55);background:rgba(var(--ac),.14)}
 @media(hover:hover){.ucomp .ucomp-bar :is(.ushow-tg,.uplus:not(.locked),.upills>.pp2>.ibtn,.mpbtn,.umic:not(.rec),.enhtog):hover{border-color:rgba(var(--ac),.55)}}
+/* Shift+click guard: UI is not selectable; text surfaces re-enable it; no focus ring on mouse focus */
+html,body{-webkit-user-select:none;user-select:none}
+.msg .mbody,.msg .mbody *,pre,pre *,code,input,textarea,[contenteditable="true"],.pfull,.mdesc,.ltxt,.lp,.gterm,.gterm *,.enhres,.enhres *{-webkit-user-select:text;user-select:text}
+.msg .mbody button,.msg .mbody [role=button]{-webkit-user-select:none;user-select:none}
+*:focus:not(:focus-visible){outline:none!important}
 </style>
 <script>
 document.addEventListener('mousedown',e=>{
@@ -4498,5 +4503,7 @@ window.gsPkIcon=i=>{const u='pk'+(++n),g=(id,a,b,c)=>'<linearGradient id="'+u+id
   return W(0,'<circle cx="32" cy="32" r="20" fill="url(#'+u+'a)" opacity=".5" filter="url(#'+u+'f)"/>'+f+'<path d="M32 4 39 22 58 24 43 36 49 57 32 46 15 57 21 36 6 24 25 22z" fill="none" stroke="#fff" stroke-opacity=".5" stroke-linejoin="round"/><circle cx="32" cy="31" r="5" fill="#fff" opacity=".85"/>')}
  if(i===4)return W(0,'<circle cx="32" cy="33" r="20" fill="url(#'+u+'a)" opacity=".5" filter="url(#'+u+'f)"/><path d="M32 6 40 24 58 32 40 40 32 58 24 40 6 32 24 24z" fill="url(#'+u+'a)"/><path d="M32 6 40 24 32 32 24 24z" fill="url(#'+u+'b)"/><path d="M58 32 40 40 32 32 40 24z" fill="url(#'+u+'c)" opacity=".9"/><path d="M32 58 24 40 32 32 40 40z" fill="url(#'+u+'c)"/><path d="M6 32 24 24 32 32 24 40z" fill="url(#'+u+'b)" opacity=".85"/><path d="M32 6 40 24 58 32 40 40 32 58 24 40 6 32 24 24z" fill="none" stroke="#fff" stroke-opacity=".5" stroke-linejoin="round"/><circle cx="32" cy="32" r="5" fill="#fff" opacity=".85"/>'+hl(28,19,4,1.8,-30)+'<circle cx="53" cy="12" r="2" fill="#fff"/>');
  return W(0,'<circle cx="32" cy="32" r="26" fill="url(#'+u+'a)" opacity=".4" filter="url(#'+u+'f)"/><g stroke="url(#'+u+'b)" stroke-width="1.6" stroke-linecap="round" opacity=".8"><path d="M32 2v6M32 56v6M2 30h6M56 30h6M10 10l4 4M50 50l4 4M54 10l-4 4M10 50l4-4"/></g><path d="M18 18h28l10 12-24 26L8 30z" fill="url(#'+u+'a)"/><path d="M18 18h28l-6 12H24z" fill="url(#'+u+'b)"/><path d="M8 30h16l8 26zM56 30H40L32 56z" fill="url(#'+u+'c)"/><path d="M24 30h16L32 56z" fill="url(#'+u+'a)" opacity=".85"/><path d="M18 18 24 30M46 18 40 30" stroke="#fff" stroke-opacity=".5"/><path d="M18 18h28l10 12-24 26L8 30z" fill="none" stroke="#fff" stroke-opacity=".5" stroke-linejoin="round"/>'+hl(26,22,5,2,-20))};
-const st=document.createElement('style');st.textContent='.pkart{display:block;overflow:visible;filter:drop-shadow(0 0 10px rgba(var(--ac),.5))}';document.head.append(st)})()</script></body>
+const st=document.createElement('style');st.textContent='.pkart{display:block;overflow:visible;filter:drop-shadow(0 0 10px rgba(var(--ac),.5))}';document.head.append(st)})()</script><script>/* drop any selection anchor on mouse-down outside text surfaces, so a later Shift never highlights containers */
+document.addEventListener('mousedown',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable],.msg .mbody,pre,code,.pfull,.mdesc,.ltxt,.lp,.gterm,.enhres'))return;try{var s=window.getSelection&&window.getSelection();if(s&&s.rangeCount)s.removeAllRanges()}catch(x){}},true);</script>
+</body>
 </html>

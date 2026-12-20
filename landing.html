@@ -635,6 +635,11 @@ details.fq.on summary::after{transform:rotate(135deg)}
 :is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus:not(:focus-visible){outline:none;box-shadow:none}
 :is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus-visible{outline:none;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
 summary{outline:none;-webkit-tap-highlight-color:transparent}
+/* Shift+click guard: UI is not selectable; text surfaces re-enable it; no focus ring on mouse focus */
+html,body{-webkit-user-select:none;user-select:none}
+.msg .mbody,.msg .mbody *,pre,pre *,code,input,textarea,[contenteditable="true"],.pfull,.mdesc,.ltxt,.lp,.gterm,.gterm *,.enhres,.enhres *{-webkit-user-select:text;user-select:text}
+.msg .mbody button,.msg .mbody [role=button]{-webkit-user-select:none;user-select:none}
+*:focus:not(:focus-visible){outline:none!important}
 </style>
 <link rel="stylesheet" href="/themes.css?v=20261218-2">
 <link rel="stylesheet" href="/gs-music.css?v=1">
@@ -1499,5 +1504,7 @@ window.addEventListener('DOMContentLoaded',function(){
   document.getElementById('chart-player').append(G.playerCard(eng,{listTitle:'Чарт',onOpen:function(it){eng.play(items.indexOf(it)<0?0:items.indexOf(it))}}).el);
   sec.hidden=false;st.mount()}).catch(function(){})});
 </script>
+<script>/* drop any selection anchor on mouse-down outside text surfaces, so a later Shift never highlights containers */
+document.addEventListener('mousedown',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable],.msg .mbody,pre,code,.pfull,.mdesc,.ltxt,.lp,.gterm,.enhres'))return;try{var s=window.getSelection&&window.getSelection();if(s&&s.rangeCount)s.removeAllRanges()}catch(x){}},true);</script>
 </body>
 </html>
