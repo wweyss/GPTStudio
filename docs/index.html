@@ -156,6 +156,7 @@ html,body{-webkit-user-select:none;user-select:none}
 .msg .mbody,.msg .mbody *,pre,pre *,code,input,textarea,[contenteditable="true"],.pfull,.mdesc,.ltxt,.lp,.gterm,.gterm *,.enhres,.enhres *{-webkit-user-select:text;user-select:text}
 .msg .mbody button,.msg .mbody [role=button]{-webkit-user-select:none;user-select:none}
 *:focus:not(:focus-visible){outline:none!important}
+div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible,aside:focus-visible{outline:none!important}
 </style>
 </head>
 <body>
@@ -615,6 +616,6 @@ fetch('favicon.svg?v=4').then(r=>r.ok?r.text():null).then(t=>{if(t){svg=t;paint(
 new MutationObserver(()=>{clearTimeout(busy);busy=setTimeout(paint,30)}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})})()</script>
 
 <script>/* drop any selection anchor on mouse-down outside text surfaces, so a later Shift never highlights containers */
-document.addEventListener('mousedown',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable],.msg .mbody,pre,code,.pfull,.mdesc,.ltxt,.lp,.gterm,.enhres'))return;try{var s=window.getSelection&&window.getSelection();if(s&&s.rangeCount)s.removeAllRanges()}catch(x){}},true);</script>
+document.addEventListener('mousedown',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable],.msg .mbody,pre,code,.pfull,.mdesc,.ltxt,.lp,.gterm,.enhres'))return;try{var a=document.activeElement;if(a&&a!==document.body&&!a.matches('input,textarea,select,button,a,[contenteditable="true"]'))a.blur()}catch(x){}try{var s=window.getSelection&&window.getSelection();if(s&&s.rangeCount)s.removeAllRanges()}catch(x){}},true);</script>
 </body></html>
 
