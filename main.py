@@ -32,6 +32,7 @@ import music_provider
 import provider_routing
 import openrouter_pricing
 import daily_reports
+import ai_radar
 import openrouter_monitor
 import provider_balances
 import provider_registry
@@ -2362,6 +2363,14 @@ def start_balance_monitor(bot):
     return asyncio.create_task(provider_balances.monitor_loop(notify))
 
 
+def start_ai_radar(bot):
+    """Free release radar (ai_radar.py): off unless AI_RADAR_ENABLED and ADMIN_CHAT_ID are set."""
+    if not ai_radar.enabled():
+        return None
+    target = ai_radar.chat_id()
+    return asyncio.create_task(ai_radar.monitor_loop(lambda text: bot.send_message(target, text, disable_web_page_preview=True)))
+
+
 async def history_cleanup_loop(database, interval=3600):
     """Hourly TTL sweep: soft-hide history older than each user's retention (max 30 days). Never deletes rows."""
     log = logging.getLogger(__name__)
@@ -2421,6 +2430,7 @@ async def main():
             web_bot = bot
             await notify_interrupted(bot, interrupted)
             monitor = start_balance_monitor(bot)
+            radar = start_ai_radar(bot)
             cleanup = asyncio.create_task(history_cleanup_loop(db))
             enhance_pricing = enhance_prices_ref = EnhancePricing(db)
             await enhance_pricing.start()
@@ -2483,8 +2493,10 @@ async def main():
                     reports_task.cancel()
                 if monitor:
                     monitor.cancel()
+                if radar:
+                    radar.cancel()
                 await shutdown_web_service(web_runner, jobs)
-                await asyncio.gather(avatar_sync, cleanup, price_sync, *([monitor] if monitor else []), return_exceptions=True)
+                await asyncio.gather(avatar_sync, cleanup, price_sync, *([monitor] if monitor else []), *([radar] if radar else []), return_exceptions=True)
     finally:
         await db.close()
 
