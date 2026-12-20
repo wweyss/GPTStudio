@@ -57,7 +57,7 @@ def api(path):
     return {"ok": True}
 
 
-SKIP_TOUR = "try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}"  # the first-visit tour is not under test
+SKIP_TOUR = "try{localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1')}catch(e){}"  # the first-visit tour is not under test
 BODIES = []  # multipart bodies the mocked server received
 
 

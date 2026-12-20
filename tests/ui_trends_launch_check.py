@@ -22,7 +22,7 @@ import trend_import as ti  # noqa: E402
 from pricing import fixed_price  # noqa: E402
 
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001249444154789c633cc1c5c5c0c0c0c40006000b3800e03193e22f0000000049454e44ae426082")
-SKIP_TOUR = "try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}"
+SKIP_TOUR = "try{localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1')}catch(e){}"
 CARDS, MEDIA, STATE = [], {}, {"scopes": [], "imports": []}
 
 

@@ -66,7 +66,7 @@ def main():
             tag = f"{w}x{h} "
             mobile = w < 900
             ctx = br.new_context(viewport={"width": w, "height": h}, has_touch=mobile, is_mobile=mobile)
-            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")  # the first-visit tour is not under test
+            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1')}catch(e){}")  # the first-visit tour is not under test
             pg = ctx.new_page()
             errors, urls = [], []
             pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -171,7 +171,7 @@ def main():
             ctx.close()
             # ---- landing
             ctx = br.new_context(viewport={"width": w, "height": h}, has_touch=mobile, is_mobile=mobile)
-            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")  # the first-visit tour is not under test
+            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1')}catch(e){}")  # the first-visit tour is not under test
             pg = ctx.new_page()
             errors = []
             pg.on("pageerror", lambda e: errors.append(str(e)))

@@ -65,7 +65,7 @@ def run(args):
             colors = {}
             for theme in ("default", "burgundy", "emerald", "sapphire", "ruby", "orchid", "indigo", "platinum", "titanium", "crimson", "aqua", "amethyst"):
                 ctx = browser.new_context(viewport={"width": w, "height": h})
-                ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")
+                ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1');localStorage.setItem('gs_cookie_ok','1')}catch(e){}")
                 page = ctx.new_page()
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
