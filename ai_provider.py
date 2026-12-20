@@ -857,7 +857,7 @@ def drop_rejected_ratio(body: dict, raw, ratio) -> bool:
     return True
 
 
-def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None, audio: bool = False, ratio: str | None = None):
+def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None, audio: bool = False, ratio: str | None = None, last_frame=None):
     """OpenRouter POST /api/v1/videos: prompt, duration, resolution, generate_audio (economy default: silent, exactly what was priced),
     frame_images[] for image-to-video and provider.options.<slug> passthrough where the model lists it."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
@@ -872,13 +872,20 @@ def video_request_body(model: str, prompt: str, duration: int = 5, resolution: s
         body["aspect_ratio"] = ratio
     if resolution in VIDEO_RESOLUTIONS:
         body["resolution"] = resolution
-    if first_frame:  # image-to-video: (bytes, mime) of the start frame; without it the clip is text-to-video
-        data, mime = first_frame
+    if last_frame and not first_frame:
+        raise AIError("Последний кадр требует первый кадр.")
+    frames = []
+    for kind, frame in (("first_frame", first_frame), ("last_frame", last_frame)):   # image-to-video: (bytes, mime) per frame; without any the clip is text-to-video
+        if not frame:
+            continue
+        data, mime = frame
         if not data or len(data) > MAX_IMAGE or mime not in ("image/jpeg", "image/png", "image/webp"):
             raise AIError("Фото слишком большое или в неподдерживаемом формате.")
         data, mime = compress_reference(data, mime)
         url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
-        body["frame_images"] = [{"type": "image_url", "image_url": {"url": url}, "frame_type": "first_frame"}]
+        frames.append({"type": "image_url", "image_url": {"url": url}, "frame_type": kind})
+    if frames:
+        body["frame_images"] = frames
         if model.startswith("google/veo"):
             body["provider"] = {"options": VEO_PERSON_OPTIONS}
     return body
@@ -912,11 +919,11 @@ def _usd(payload) -> Decimal | None:
 
 
 async def generate_video(config: AIConfig, prompt: str, model: str, duration: int = 5, resolution: str = "", first_frame=None, *,
-                         poll_interval: float = 5.0, max_wait: float = 1800.0, on_request=None, resume=None, audio: bool = False, ratio: str | None = None) -> VideoResult:
+                         poll_interval: float = 5.0, max_wait: float = 1800.0, on_request=None, resume=None, audio: bool = False, ratio: str | None = None, last_frame=None) -> VideoResult:
     """POST /api/v1/videos, poll until completed, download the MP4.
     on_request(job_id) is awaited as soon as the provider accepted the job (persist it); resume=<job_id> skips the POST and keeps
     polling that job. After a POST whose outcome is unknown (network break, timeout, 502/504) the request is NEVER re-sent: UnknownOutcome."""
-    body = video_request_body(model, prompt, duration, resolution, first_frame, audio, ratio) if resume is None else None
+    body = video_request_body(model, prompt, duration, resolution, first_frame, audio, ratio, last_frame) if resume is None else None
     log = logging.getLogger(__name__)
     try:
         async with client_session(max_wait + 120) as session:

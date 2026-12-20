@@ -76,6 +76,13 @@ class ModelSpec:
         return self.resolution or "720p" if self.kind == "video" else ""
 
     @property
+    def inputs(self) -> tuple:
+        """Reference inputs of a video slot that the configured provider endpoint really takes: start_frame, then end_frame (needs start_frame)."""
+        if self.kind != "video" or ref_limit(self) < 1:
+            return ()
+        return ("start_frame", "end_frame") if self.model in END_FRAME_MODELS else ("start_frame",)
+
+    @property
     def resolutions(self) -> tuple:
         return tuple(tier for tier, _ in self.res_usd)
 
@@ -483,6 +490,13 @@ PRODUCT_PROMPT = 4000  # == anti_abuse.WEB_MEDIA_PROMPT: Nano Banana / Seedream 
 def prompt_cap(spec) -> int:
     """Characters of a prompt this media model accepts (the browser counter and the server check use the same number)."""
     return min(spec.max_prompt or PRODUCT_PROMPT, PRODUCT_PROMPT)
+
+
+# Video models whose provider schema takes a LAST frame (verified 2026-12-20): OpenRouter GET /api/v1/videos/models `supported_frame_images`
+# contains `last_frame`; fal kling/v4/image-to-video has `end_image_url`. Runway, Grok Lite, Kling 2.1 (fal) and every Kie slot have none.
+END_FRAME_MODELS = frozenset({
+    "bytedance/seedance-2.5", "bytedance/seedance-2.5-flash", "alibaba/happywan", "minimax/hailuo-3-max", "x-ai/grok-imagine-video-1.5",
+    "google/veo-3.1", "google/veo-3.1-fast", "google/veo-3.1-lite", "kling/v4/text-to-video"})
 
 
 def ref_limit(spec) -> int:
@@ -995,6 +1009,7 @@ async def storefront() -> list[dict]:
             item["group"], item["seconds"] = spec.group, spec.duration
         if spec.kind == "video":
             item["res"] = spec.resolution or spec.res_label   # quality tier of the slot: the composer's quality pill switches between the slots of a group
+            item["inputs"] = list(spec.inputs)               # reference slots the composer may show (start_frame / end_frame)
             item["audio"] = bool(spec.audio)                  # native sound is part of the price (status pill); `audio_toggle` = the user may switch it off at the same price
             if spec.audio_toggle:
                 item["audio_toggle"] = True

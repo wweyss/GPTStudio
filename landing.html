@@ -449,17 +449,10 @@ input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
 .tlb-x{position:absolute;top:14px;right:14px;z-index:3;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,20,26,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;font-size:16px;cursor:pointer;display:grid;place-items:center;transition:all .2s}.tlb-x:hover,.tlb-x:focus-visible{background:rgba(255,255,255,.2)}
 @media (max-width:820px){.tlb{padding:10px;place-items:end center}.tlb-card{grid-template-columns:1fr;overflow-y:auto;max-height:calc(100dvh - 20px);border-radius:24px}.tlb-media img,.tlb-media video{max-height:52dvh}.tlb-media .tlb-ph,.tlb-ba{max-height:52dvh}.tlb-info{overflow:visible;padding:18px 16px 18px}.tlb-x{top:10px;right:10px}}
 @media (prefers-reduced-motion:reduce){.tlb,.tlb-card,.tlb-pr,.tlb-b{transition:none}}
-body.lv-out{opacity:0;transition:opacity .28s ease}
-/* «Вселенная идей»: the ~1.0s click-triggered warp into /app (no scroll animation: the wall stays full-bleed 100vw) */
+/* «Вселенная идей»: full-bleed 100vw wall; the CTA navigates directly to /app#ideas */
 .unihead,.uniscene,#trends{background:transparent}.unihead{text-align:center;margin:0 auto 24px;max-width:720px}.unihead h2{margin:0 0 10px}.unihead .lead{margin:0 auto 18px;color:var(--muted)}
 .unijump{min-height:48px;padding:12px 26px;font-size:16px;border-radius:999px;text-decoration:none;box-shadow:0 10px 30px rgba(var(--ac),.35)}
-.universe-portal-overlay{position:fixed;inset:0;z-index:99999;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,rgba(var(--ac),.35) 0,rgba(var(--cu),.12) 30%,var(--bg) 75%);will-change:opacity}
-body.is-transitioning .universe-portal-overlay{animation:portalfade 240ms cubic-bezier(.4,0,.2,1) forwards}
-body.is-transitioning .unijump{animation:portalglow 240ms cubic-bezier(.22,1,.36,1) forwards}
-@keyframes portalfade{to{opacity:1}}
-@keyframes portalglow{50%{transform:scale(1.06);box-shadow:0 0 32px rgba(var(--ac),.8)}to{transform:scale(1.03)}}
 @media (max-width:768px){.unijump{width:100%;justify-content:center}}
-@media (prefers-reduced-motion:reduce){body.is-transitioning .universe-portal-overlay,body.is-transitioning .unijump{animation:none}body.is-transitioning .universe-portal-overlay{opacity:1}}
 
 /* thin dark-glass scrollbars everywhere (6px, transparent track); Firefox gets the standard thin variant */
 *::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-track{background:transparent}
@@ -963,24 +956,15 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
   const go='/app?from=hero#'+({text:'chat',image:'images',video:'video',music:'music',edit:'editor'}[mode]);
   if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}
   location.href=go}})();
-// ---- «Вселенная идей»: click-triggered warp transition
-function warpTo(to){if(location.port==='8765')to=to.replace(/^\/app(?=[#?]|$)/,'app.html');const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;if(!document.querySelector('.universe-portal-overlay')){const w=document.createElement('div');w.className='universe-portal-overlay';w.setAttribute('aria-hidden','true');document.body.append(w)}
- window._warpOn=true;cancelAnimationFrame(window._warpRaf||0);window._warpRaf=requestAnimationFrame(()=>{if(window._warpOn)document.body.classList.add('is-transitioning')});clearTimeout(window._warpT);
- // 0–240ms button pulse + opacity crossfade, then hand off to the studio (it reveals over the next 240ms)
- window._warpT=setTimeout(()=>{try{sessionStorage.setItem('gs_portal_warp',String(Date.now()))}catch(e){}location.href=to},rm?80:240)}
-// Back / bfcache restore (and pagehide): cancel the pending frame, drop the transition state and overlay so no frozen haze remains
-function warpReset(){cancelAnimationFrame(window._warpRaf||0);window._warpRaf=0;window._warpOn=false;clearTimeout(window._warpT);const b=document.body;b.classList.remove('is-transitioning','lv-out');b.style.removeProperty('overflow');document.documentElement.style.removeProperty('overflow');
- document.querySelectorAll('.universe-portal-overlay').forEach(w=>w.remove())}
-window.addEventListener('pagehide',warpReset);
-window.addEventListener('pageshow',e=>{warpReset();if(e.persisted){try{sessionStorage.removeItem('gs_portal_warp')}catch(x){}}});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')warpReset()});
+// ---- «Вселенная идей»: direct navigation (no transition)
+function goTo(to){if(location.port==='8765')to=to.replace(/^\/app(?=[#?]|$)/,'app.html');location.href=to}
 // hovering the idea wall eases the columns down (playbackRate) instead of stopping them; sibling cards dim via CSS
 (function(){const flow=document.getElementById('trends-flow');if(!flow||matchMedia('(prefers-reduced-motion: reduce)').matches)return;let cur=1,tgt=1,raf=0;
  const step=()=>{cur+=(tgt-cur)*.1;if(Math.abs(tgt-cur)<.01)cur=tgt;flow.querySelectorAll('.ttrack').forEach(t=>t.getAnimations().forEach(a=>{a.playbackRate=cur}));raf=cur===tgt?0:requestAnimationFrame(step)};
  const to=v=>{tgt=v;if(!raf)raf=requestAnimationFrame(step)};
  flow.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')to(.12)});flow.addEventListener('pointerleave',()=>to(1))})();
 (function(){const jump=document.getElementById('uni-jump');if(!jump)return;
- const to='/app#ideas';jump.onclick=e=>{e.preventDefault();warpTo(to)}})();
+ const to='/app#ideas';jump.onclick=e=>{e.preventDefault();goTo(to)}})();
 // ---- trend lightbox (shared by landing.html and app.html): t = {title,badge,prompt,kind,media_url,before_url,g,mode}; onAct(act,t) with act = apply | repeat
 (function(){let cur=null;
  const h=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
@@ -1064,7 +1048,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   try{sessionStorage.setItem('gs.trend',JSON.stringify(n))}catch(x){}
   const to='/app#trends?open='+encodeURIComponent(n.id)+'&act='+act;
   if(window.gsAuth&&!window.gsAuth.user){window.closeTrendLightbox(true);window.gsAuth.open(to);return}
-  warpTo(to)}
+  goTo(to)}
  function openTrend(t,src){const n=norm(t);window.openTrendLightbox(n,src,(act)=>lbAct(act,n))}
  function go(t){if(t.to==='editor'){const to='/app#editor';if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to;return}
   try{sessionStorage.setItem('gs.hero',JSON.stringify({mode:t.mode,model:t.model,prompt:t.prompt}))}catch(x){}

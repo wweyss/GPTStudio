@@ -318,8 +318,8 @@ class WebJobs:
         model_cap = mc.prompt_cap(spec) if getattr(spec, "kind", None) in ("image", "video", "edit") else None
         if model_cap and len(prompt) > model_cap:  # the model's own limit (e.g. Kling ~2500): nothing is stored or billed
             return 400, {"ok": False, "error": f"Для модели «{spec.title}» запрос — до {model_cap} символов.", "max_prompt": model_cap}
-        if form["action"] == "generate" and getattr(spec, "kind", None) in ("image", "video") and len(form.get("images") or []) > mc.ref_limit(spec):
-            limit_refs = mc.ref_limit(spec)  # the audited per-model limit (models_catalog.ref_limit): nothing is stored or billed
+        if form["action"] == "generate" and getattr(spec, "kind", None) in ("image", "video") and len(form.get("images") or []) > (len(spec.inputs) if spec.kind == "video" else mc.ref_limit(spec)):
+            limit_refs = len(spec.inputs) if spec.kind == "video" else mc.ref_limit(spec)  # the audited per-model limit (models_catalog.ref_limit): nothing is stored or billed
             return 400, {"ok": False, "error": f"Эта модель принимает не больше {limit_refs} фото." if limit_refs else "Эта модель не принимает фото."}
         resolution = form.get("resolution") or ""
         if resolution:   # a resolution tier exists only for the image models that sell it, never with another tariff or provider swap
@@ -806,8 +806,10 @@ class WebJobs:
                 result["stored"]["files"].append({"key": self._store(cover, mime), "mime": mime, "name": "cover.jpg"})
 
     async def _provide_video(self, job, spec, q, params):
-        frames = self._read_inputs(params, "Стартовый кадр недоступен.", 1)
+        frames = self._read_inputs(params, "Стартовый кадр недоступен.", 2)
         extra = {"first_frame": frames[0]} if frames else {}
+        if len(frames) > 1:
+            extra["last_frame"] = frames[1]
         if params.get("ratio") in ("16:9", "9:16", "1:1"):   # also with a start frame (a 4:3 photo for 9:16 Reels); the saved prompt is never changed
             extra["ratio"] = params["ratio"]
         units = mc.video_units(spec, params.get("duration")) or 1

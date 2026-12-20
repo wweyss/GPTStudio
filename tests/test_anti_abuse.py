@@ -232,7 +232,8 @@ class InputLimitTests(GuardedJobCase):
         video = self.base(action="generate", model="wan", prompt="sea")
         self.assertEqual(self.check(video, [REAL_PNG])["images"][0][1], "image/png")
         self.assertNotIn("images", self.check(video))
-        for fields, images, browser in ((video, [REAL_PNG], False), (video, [REAL_PNG, REAL_PNG], True),
+        for fields, images, browser in ((video, [REAL_PNG], False), (self.base(action="generate", model="runway45", prompt="sea"), [REAL_PNG, REAL_PNG], True),   # no end_frame slot on this model
+                                        (video, [REAL_PNG, REAL_PNG, REAL_PNG], True),
                                         (video, [b"GIF89a" + b"0" * 50], True),
                                         (self.base(action="generate", model="flux", prompt="a"), [REAL_PNG], True)):
             with self.assertRaises(mini_app.FormError):

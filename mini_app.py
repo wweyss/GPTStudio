@@ -495,8 +495,16 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
     text_files = action == "text_request"   # Studio and Mini App: photos for vision models, documents for any text model
     if text_files and len(images) + len(docs) > MAX_FORM_IMAGES:
         raise FormError("Можно прикрепить не больше 4 файлов.")
-    video_frame = (browser and action == "generate" and len(images) == 1
-                   and fields.get("model") in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)})
+    video_specs = {s.key: s for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)}
+    video_frame = (browser and action == "generate" and 1 <= len(images) <= 2
+                   and fields.get("model") in video_specs)
+    if video_frame and len(images) == 2:   # images[] = [first frame, last frame]: the slot must exist for this model and the clip must be one segment
+        from models_catalog import video_units
+        vspec = video_specs[fields["model"]]
+        if "end_frame" not in vspec.inputs:
+            raise FormError("Эта модель не поддерживает последний кадр.")
+        if video_units(vspec, int(fields["duration"]) if str(fields.get("duration", "")).isdigit() else None) != 1:
+            raise FormError("Последний кадр доступен только для видео 5 или 10 секунд.")
     image_refs = (action == "generate" and 1 <= len(images) <= MAX_FORM_IMAGES
                   and fields.get("model") in {s.key for s in IMAGE_ALL if s.ref_image})
     if image_refs and not browser:
@@ -590,10 +598,10 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
         elif "lyrics" in fields:
             raise FormError("Текст песни доступен только для музыки.")
         if video_frame:
-            mime = sniff_image_mime(images[0])
-            if not mime:
+            mimes = [sniff_image_mime(data) for data in images]
+            if not all(mimes):
                 raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
-            out["images"] = [(images[0], mime)]
+            out["images"] = list(zip(images, mimes))
         if image_refs:
             mimes = [sniff_image_mime(data) for data in images]
             if not all(mimes):
