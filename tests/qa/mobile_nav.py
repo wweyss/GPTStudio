@@ -13,7 +13,7 @@ with sync_playwright() as pw:
         page.on('pageerror', lambda e: errors.append(str(e)))
         def respond(route):
             path = route.request.url.split('?')[0].removeprefix('https://local.test/')
-            file = {'':name+'.html','gs-library.js':'docs/gs-library.js','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','gs-music.js':'docs/gs-music.js','gs-music.css':'docs/gs-music.css','themes.css':'themes.css','app':'app.html'}.get(path)
+            file = {'':name+'.html','gs-library.js':'docs/gs-library.js','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','gs-music.js':'docs/gs-music.js','gs-music.css':'docs/gs-music.css','themes.css':'themes.css','app':'app.html','studio':'app.html'}.get(path)
             if file:
                 return route.fulfill(path=root/file)
             if not path.startswith('api/'):
@@ -31,7 +31,7 @@ with sync_playwright() as pw:
             route.fulfill(json=data)
         page.route('**/*',respond)
         page.add_init_script("localStorage.setItem('gptstudio_onboarding_done','1');sessionStorage.setItem('gs_adblock_hint_closed','1')")
-        page.goto('https://local.test/'+('app#profile' if name=='app' else ''))
+        page.goto('https://local.test/'+('studio#profile' if name=='app' else ''))
         dock=page.locator('.gs-dock')
         def tap(key):
             button = dock.locator(f'[data-slot="{key}"]')
