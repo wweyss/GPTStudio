@@ -5,7 +5,10 @@ import json
 import logging
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 import aiohttp
 
@@ -21,6 +24,7 @@ KEYWORDS = re.compile(
     r"now available|text[- ]to[- ](?:video|image|speech)|video model|image model|audio model|"
     r"релиз|выш(?:ла|ел)|запуст|новая модель|веса)\b", re.I)
 SEEN_LIMIT = 3000
+MAX_AGE_DAYS = 7
 
 
 def enabled():
@@ -102,6 +106,29 @@ def model_item(mid, info):
             "specs": ", ".join(specs), "url": f"https://openrouter.ai/{mid}"}
 
 
+def parse_date(value):
+    """RFC 822 (pubDate) or ISO 8601 (published/updated/<time datetime>) -> epoch seconds; None if absent/unparseable."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        dt = parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError):
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def is_old(item, now=None):
+    """True only when the item has a known date older than MAX_AGE_DAYS (undated items are kept)."""
+    ts = item.get("ts")
+    return ts is not None and ts < (time.time() if now is None else now) - MAX_AGE_DAYS * 86400
+
+
 def parse_rss(xml_text, badge):
     items = []
     try:
@@ -116,7 +143,9 @@ def parse_rss(xml_text, badge):
         t, link = get("title"), get("link")
         url = (link.get("href") or (link.text or "")) if link is not None else ""
         if t is not None and (t.text or "").strip() and url.strip():
-            items.append({"badge": badge, "title": t.text.strip()[:200], "url": url.strip(), "key": "url:" + url.strip(), "specs": ""})
+            dates = [parse_date(c.text) for n in ("pubDate", "published", "updated") for c in [get(n)] if c is not None]
+            items.append({"badge": badge, "title": t.text.strip()[:200], "url": url.strip(), "key": "url:" + url.strip(), "specs": "",
+                          "ts": next((d for d in dates if d is not None), None)})
     return items
 
 
@@ -140,7 +169,9 @@ def parse_tg_preview(page, channel):
         text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", t.group(1))).split())
         if text:
             url = f"https://t.me/{post}"
-            out.append({"badge": f"TG @{channel}", "title": text[:200], "url": url, "key": "url:" + url, "specs": ""})
+            tm = re.search(r'<time[^>]*datetime="([^"]+)"', body)
+            out.append({"badge": f"TG @{channel}", "title": text[:200], "url": url, "key": "url:" + url, "specs": "",
+                        "ts": parse_date(tm.group(1)) if tm else None})
     return out
 
 
@@ -233,6 +264,10 @@ async def run_once(notify, *, session=None, path=None, fetch=collect):
     first = state["models"] is None and not state["seen"]
     new_ids = diff_models(state["models"], models) if models else []
     cands = [model_item(m, models[m]) for m in new_ids] + items
+    stale = [i for i in cands if is_old(i)]  # older than MAX_AGE_DAYS: mark seen silently, never notify
+    if stale:
+        cands = [i for i in cands if not is_old(i)]
+        state["seen"] += [k for k in dict.fromkeys(i["key"] for i in stale) if k not in state["seen"]]
     fresh = pick(cands, state["seen"])
     if first:  # seed: everything currently published counts as seen
         state["seen"] += [i["key"] for i in items if i["key"] not in state["seen"]]
