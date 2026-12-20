@@ -13,7 +13,7 @@ Nothing here is deployed automatically. Merge and production rollout need the ow
    the supported rollback is "restore the backup". Downgrades are disabled on purpose.
 4. **Env** (see `.env.example`): leave `WEB_PLATFORM_ENABLED=0` until Nginx and secrets are ready. Email needs
    `WEB_SESSION_SECRET`, `EMAIL_OTP_SECRET` (>= 32 chars) and SMTP; Yandex needs the three `YANDEX_*` values.
-5. **Nginx**: proxy `/`, `/app`, `/miniapp`, `/api/` to `127.0.0.1:8080`; do not log query strings of `/api/auth/yandex/callback`
+5. **Nginx**: proxy `/`, `/studio` (`/app` redirects to it), `/miniapp`, `/api/` to `127.0.0.1:8080`; do not log query strings of `/api/auth/yandex/callback`
    and of `/?tok=`/`data=`/`sig=`; keep `client_max_body_size 26m`; send `X-Real-IP $remote_addr` (rate limits use it).
 6. **Telegram**: BotFather menu URL may stay `https://gptstudioai.ru` (landing redirects launches that carry
    `tgWebApp*` in the fragment) — safer is to set it to `https://gptstudioai.ru/miniapp`.

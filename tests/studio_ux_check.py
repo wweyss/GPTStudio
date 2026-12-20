@@ -35,7 +35,7 @@ def main():
         pg = br.new_page(viewport={"width": 1280, "height": 800})
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
-        pg.goto(base + "/app#images")
+        pg.goto(base + "/studio#images")
         pg.wait_for_selector("#st-go")
         # --- picker: tabs only switch the list inside the window
         pg.click("#st-model")
@@ -75,7 +75,7 @@ def main():
         pg.wait_for_selector("#st-go")
         check("video model switches the mode", pg.evaluate("location.hash") == "#video")
         # --- library
-        pg.goto(base + "/app#library")
+        pg.goto(base + "/studio#library")
         pg.wait_for_selector(".lcell")
         check("no history panel in the library", pg.locator(".lib .hpanel").count() == 0)
         check("only two tabs and search icon", pg.locator(".ltab").count() == 2 and pg.locator(".lsrch input").is_visible() and pg.locator(".lpill").count() == 1)
@@ -101,7 +101,7 @@ def main():
         ctx = br.new_context()
         pg = ctx.new_page()
         pg.add_init_script("document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent='.adsbox{display:none!important}';document.head.append(s)})")
-        pg.goto(base + "/app#chat")
+        pg.goto(base + "/studio#chat")
         pg.wait_for_selector("#adb-note", timeout=3000)
         check("ad-block hint appears", "нет рекламы" in pg.inner_text("#adb-note"))
         pg.click("#adb-note button")
@@ -110,7 +110,7 @@ def main():
         check("hint stays closed", pg.locator("#adb-note").count() == 0)
         pg.close()
         pg = br.new_page()
-        pg.goto(base + "/app#chat")
+        pg.goto(base + "/studio#chat")
         pg.wait_for_timeout(600)
         check("no hint without a blocker", pg.locator("#adb-note").count() == 0)
         br.close()

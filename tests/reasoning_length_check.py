@@ -64,7 +64,7 @@ def main():
             pg = br.new_page(viewport={"width": w, "height": h})
             pg.add_init_script(u.SKIP_TOUR)
             shot = (lambda name: pg.screenshot(path=os.path.join(args.shots, f"{name}-{tag}.png"))) if args.shots else (lambda name: None)
-            pg.goto(base + "/app#chat")
+            pg.goto(base + "/studio#chat")
             pg.wait_for_selector(".ucomposer .ucomp-bar", state="attached")
             pg.wait_for_timeout(500)
 

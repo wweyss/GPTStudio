@@ -263,7 +263,7 @@ class AuthTests(PlatformCase):
         r = await self.client.get("/api/auth/yandex/start", allow_redirects=False)
         state = [p.split("=")[1] for p in r.headers["Location"].split("?")[1].split("&") if p.startswith("state=")][0]
         ok = await self.client.get(f"/api/auth/yandex/callback?code=abc&state={state}", allow_redirects=False)
-        self.assertEqual(ok.headers["Location"], "/app")
+        self.assertEqual(ok.headers["Location"], "/studio")
         self.assertEqual(self.db.referrers[self.db.accounts[("yandex", "ya-1")]], 555)
 
     async def test_garbage_referral_cookie_is_ignored(self):
@@ -286,7 +286,7 @@ class AuthTests(PlatformCase):
         location = r.headers["Location"]
         state = [p.split("=")[1] for p in location.split("?")[1].split("&") if p.startswith("state=")][0]
         ok = await self.client.get(f"/api/auth/yandex/callback?code=abc&state={state}", allow_redirects=False)
-        self.assertEqual(ok.headers["Location"], "/app")
+        self.assertEqual(ok.headers["Location"], "/studio")
         self.assertTrue(any(c.startswith(wa.COOKIE) for c in ok.headers.getall("Set-Cookie")))
         self.assertIn(("yandex", "ya-1"), self.db.accounts)
 
@@ -331,7 +331,7 @@ class EmailYandexLinkTests(PlatformCase):
         r = await self.client.get("/api/auth/link/yandex/start", allow_redirects=False)
         state = [p.split("=")[1] for p in r.headers["Location"].split("?")[1].split("&") if p.startswith("state=")][0]
         ok = await self.client.get(f"/api/auth/yandex/callback?code=abc&state={state}", allow_redirects=False)
-        self.assertEqual(ok.headers["Location"], "/app?link=ok")
+        self.assertEqual(ok.headers["Location"], "/studio?link=ok")
         self.assertEqual(self.db.accounts[("yandex", "ya-1")], uid)
         self.assertEqual(self.db.new_accounts, 1)
 
@@ -362,7 +362,7 @@ class EmailYandexLinkTests(PlatformCase):
         r = await self.client.get("/api/auth/link/yandex/start", allow_redirects=False)
         state = [p.split("=")[1] for p in r.headers["Location"].split("?")[1].split("&") if p.startswith("state=")][0]
         ok = await self.client.get(f"/api/auth/yandex/callback?code=abc&state={state}", allow_redirects=False)
-        self.assertEqual(ok.headers["Location"], "/app?link=taken")
+        self.assertEqual(ok.headers["Location"], "/studio?link=taken")
         self.assertEqual(self.db.accounts[("yandex", "ya-1")], 42)
 
     async def test_cooldown_message_and_retry_after(self):
@@ -509,14 +509,14 @@ class RoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await (await client.get("/?data=a&sig=b")).read(), index)
         self.assertEqual(await (await client.get("/miniapp")).read(), index)
         self.assertEqual(await (await client.get("/index.html")).read(), index)
-        app = await client.get("/app")
+        app = await client.get("/studio")
         self.assertEqual(app.status, 200)
         self.assertIn("default-src 'self'", app.headers["Content-Security-Policy"])
 
     async def test_disabled_flag_keeps_old_behaviour(self):
         client = await self.client_for({})
         self.assertEqual(await (await client.get("/")).read(), (ROOT / "index.html").read_bytes())
-        self.assertEqual((await client.get("/app")).status, 404)
+        self.assertEqual((await client.get("/studio")).status, 404)
         self.assertEqual((await client.get("/api/auth/me")).status, 404)
 
     def test_pages_have_landing_redirect_and_no_duplicate_ids(self):
@@ -541,7 +541,7 @@ class PureTests(unittest.TestCase):
 
     def test_origin_check(self):
         self.assertTrue(wa.origin_allowed({"Origin": BASE}, BASE))
-        self.assertTrue(wa.origin_allowed({"Referer": BASE + "/app"}, BASE))
+        self.assertTrue(wa.origin_allowed({"Referer": BASE + "/studio"}, BASE))
         for headers in ({}, {"Origin": "http://gptstudioai.ru"}, {"Origin": "https://gptstudioai.ru.evil.io"}):
             self.assertFalse(wa.origin_allowed(headers, BASE))
         self.assertFalse(wa.origin_allowed({"Origin": BASE}, ""))

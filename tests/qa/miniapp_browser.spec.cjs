@@ -144,7 +144,7 @@ async function studioBoot(page,kind,draft,{denied=false,history=null}={}){
   await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
     if(u.origin!==ORIGIN)return route.abort();
-    if(u.pathname==='/app')return route.fulfill({contentType:'text/html; charset=utf-8',body:appHtml});
+    if(u.pathname==='/studio')return route.fulfill({contentType:'text/html; charset=utf-8',body:appHtml});
     if(u.pathname==='/gs-music.js')return route.fulfill({contentType:'application/javascript',body:musicJs});
     if(u.pathname==='/api/auth/me')return route.fulfill({json:{ok:true,user:{name:'QA',paid:1000,bonus:5,providers:['telegram']},csrf:'qa-csrf'}});
     if(u.pathname==='/api/auth/methods')return route.fulfill({json:{ok:true,methods:{telegram:true}}});
@@ -165,8 +165,8 @@ async function studioBoot(page,kind,draft,{denied=false,history=null}={}){
     if(u.pathname.startsWith('/api/'))return route.fulfill({json:{ok:true,items:[]}});
     return route.fulfill({status:404,body:''});
   });
-  if(history){await page.goto(ORIGIN+'/app#library');return events;}
-  await page.goto(ORIGIN+'/app#'+kind+'?handoff='+locatorId);
+  if(history){await page.goto(ORIGIN+'/studio#library');return events;}
+  await page.goto(ORIGIN+'/studio#'+kind+'?handoff='+locatorId);
   await expect.poll(()=>events.reads.length).toBe(1);
   return events;
 }
@@ -176,7 +176,7 @@ test('QA-05 browser: image draft restores model, prompt and count without auto c
   await expect(page.locator('#st-note')).toContainText('Черновик перенесён');
   expect(await page.evaluate(()=>({model:state.drafts.images.model,count:state.drafts.images.count}))).toEqual({model:'flux',count:4});
   expect(events.reads[0]).toEqual({body:{id:locatorId},csrf:'qa-csrf'});
-  expect(page.url()).toBe(ORIGIN+'/app#images');
+  expect(page.url()).toBe(ORIGIN+'/studio#images');
   expect(events.paid).toEqual([]);
   expect(events.errors).toEqual([]);
 });

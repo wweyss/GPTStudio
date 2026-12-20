@@ -3905,7 +3905,7 @@ function pickFolder(keys,done){const dlg=el('dialog',{className:'pdlg sugdlg','a
  dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal();inp.focus()}
 function trendChrome(t,card){const n=trendNorm(t),real=/^\d+$/.test(String(t.id));
  const use=()=>{if(state.user&&real)api('/api/web/site-trends/'+t.id+'/use',{method:'POST',body:'{}'});trendToStudio(n,(n.refs||0)>0)};
- const share=async()=>{const url=location.origin+'/app#trends?open='+encodeURIComponent(t.id);try{if(navigator.share){await navigator.share({title:t.title,url});return}}catch(e){if(e&&e.name==='AbortError')return}await copyText(url);toast('Ссылка скопирована')};
+ const share=async()=>{const url=location.origin+'/studio#trends?open='+encodeURIComponent(t.id);try{if(navigator.share){await navigator.share({title:t.title,url});return}}catch(e){if(e&&e.name==='AbortError')return}await copyText(url);toast('Ссылка скопирована')};
  const own=t.source==='user'&&t.mine,unown=async()=>{if(!await askConfirm('Снять вашу работу с публикации в Идеях?'))return;const r=await api('/api/history/'+(t.gid||String(t.id).replace(/^u:/,''))+'/unpublish',{method:'POST',body:'{}'});if(r.ok){if(card)card.remove();toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')};
  const staff=PNL.cardMenu&&state.user&&state.user.panel?PNL.cardMenu(t,card):[];
  return{modelKey:t.model,modelName:t.label||t.badge||modelName(t.model)||'Нейросеть',onUse:use,
@@ -4029,7 +4029,7 @@ async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',
   if(cats.length>0){const g2=sec('Категории','tpcat');['',...cats].forEach(c=>{const b=el('button',{type:'button',className:c===cat?'on':'',textContent:c||'Все','aria-pressed':String(c===cat)});b.onclick=()=>{cat=c;label();buildPop();draw()};g2.append(b)})}};
  buildPop();
  draw();
- // opened from the landing: /app#trends?open=<id>&act=apply|repeat (the landing keeps the card in sessionStorage 'gs.trend' for built-in examples)
+ // opened from the landing: /studio#trends?open=<id>&act=apply|repeat (the landing keeps the card in sessionStorage 'gs.trend' for built-in examples)
  const qs=new URLSearchParams(location.hash.split('?')[1]||''),want=qs.get('open');
  if(want){history.replaceState(null,'','#trends');let t=items.find(x=>String(x.id)===want);
   if(!t){try{const j=JSON.parse(sessionStorage.getItem('gs.trend')||'null');if(j&&String(j.id)===want)t=j}catch(e){}}
@@ -4251,7 +4251,7 @@ function bubble(role,text,err,mk,opt){const ai=role!=='user',b=el('div',{classNa
  {const tm=hhmm(opt.at);if(tm)b.append(el('time',{className:'mtime',textContent:tm,dateTime:opt.at||''}))}
  const av=ai?el('span',{className:'mav mono'},...(mk&&modelItem(mk)?[logoBadge(mk).firstChild?logoBadge(mk):'✦']:['✦'])):(state.user?el('span',{className:'mav useri'},avatarEl(state.user)):el('span',{className:'mav',textContent:'Я'}));
  return el('div',{className:'msg '+(ai?'ai':'user')+(err?' err':''),'data-mid':opt.mid||''},av,b)}
-function modeRedirect(){try{const t=new URLSearchParams(location.search).get('tab');if(t==='models'&&!location.hash)history.replaceState(null,'','/app#models');const m=new URLSearchParams(location.search).get('mode');if(m&&!location.hash&&['chat','images','video','music','voice','editor'].includes(m))history.replaceState(null,'','/app#'+m)}catch(e){}}
+function modeRedirect(){try{const t=new URLSearchParams(location.search).get('tab');if(t==='models'&&!location.hash)history.replaceState(null,'','/studio#models');const m=new URLSearchParams(location.search).get('mode');if(m&&!location.hash&&['chat','images','video','music','voice','editor'].includes(m))history.replaceState(null,'','/studio#'+m)}catch(e){}}
 async function route(){$('studio-mode-header').replaceChildren();$('studio-mode-header').hidden=true;libEmbed=false;chatHooks=null;hideSel();{const sc=$('side-chats');if(sc)sc.remove();document.body.classList.remove('inchat')}modeRedirect();stopFeed();stopTg();chatSendFn=null;chatRun++;if(/^#ideas(\?|$)/.test(location.hash))history.replaceState(null,'','#trends'+location.hash.slice(6));let k=(location.hash.slice(1).split('?')[0])||'studio';if(k!==state.rk){state.rk=k;for(const m of ['images','editor'])draftOf(m).showOpen=false}let pjId='';{const m=/^project\/([0-9]{1,18})$/.exec(k);if(m){pjId=m[1];k='project';setActiveProject(pjId)}}const qs=new URLSearchParams(location.hash.split('?')[1]||'');
  state.textStart=(k==='home'||k==='studio'||k==='')&&!uiFlag('gs.st.chat');if(k==='home'||k==='studio')k=state.lastKey||'images';if(k==='history')k='library';
  let wallet=false;if(k==='topup'||k==='wallet'){wallet=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
@@ -4364,12 +4364,12 @@ async function restoreStudioHandoff(){
     files.push(new File([bytes],'frame.'+h.frame.mime.split('/')[1],{type:h.frame.mime}))
   }catch(e){await route();notice('Не удалось восстановить стартовый кадр. Генерация не запущена.');return true}}
   state.drafts[k]={prompt:h.prompt,model:model.key,preset:'',files,count:[1,2,4].includes(h.count)?h.count:1,ratio:RATIOS.some(r=>r[0]===h.ratio)?h.ratio:'1:1',long};
-  history.replaceState(null,'','/app#'+k);await route();notice('Черновик перенесён. Проверь настройки и стоимость перед запуском.');return true
+  history.replaceState(null,'','/studio#'+k);await route();notice('Черновик перенесён. Проверь настройки и стоимость перед запуском.');return true
 }
 async function heroHandoff(){if(await restoreStudioHandoff())return true;let h=null;try{h=JSON.parse(sessionStorage.getItem('gs.hero')||'null');sessionStorage.removeItem('gs.hero')}catch(e){}
  if(!h)h=paramHandoff();
  return launch(h,false)}
-// «/app?model=<key>» (landing mega menu): open the model's section with that model selected; a guest keeps it for after the login
+// «/studio?model=<key>» (landing mega menu): open the model's section with that model selected; a guest keeps it for after the login
 // ---- themes (keys shared with landing.html): default | indigo | luxury; analytics is fire-and-forget and never blocks the UI
 const THEMES=[['default','Классика'],['burgundy','Бургунди'],['emerald','Изумруд'],['sapphire','Сапфир'],['ruby','Рубин'],['orchid','Орхидея'],['indigo','Индиго'],['platinum','Платина'],['titanium','Titanium'],['crimson','Crimson'],['aqua','Aqua'],['amethyst','Amethyst']];const THEME_SW={'default':'#ff9e44','burgundy':'#A8244B','indigo':'#8B5CF6','emerald':'#10B981','sapphire':'#4F8CFF','ruby':'#E8344E','orchid':'#F06BB5','platinum':'#C9D6DF','titanium':'#A5BCD0','crimson':'#E63950','aqua':'#38D6C1','amethyst':'#A38AEB'};
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -4421,7 +4421,7 @@ function audioPlayer(j,o={}){const list=trackList(j),t=(o.a!=null?list.find(x=>x
 function wmBtn(j,close){if(!j||!j.watermarked)return null;return el('button',{type:'button',className:'btn sm wmbtn',textContent:'Скачать без водяного знака',onclick:e=>{e.stopPropagation();document.querySelectorAll('dialog[open]').forEach(d=>{try{d.close()}catch(x){}});if(close)close();location.hash='#wallet'}})}
 function trialOn(){const u=state.user,t=u&&u.trial;return !!(t&&t.available&&((u.paid||0)+(u.bonus||0))<=0)}
 function trialSync(){if(!trialOn())document.querySelectorAll('.trialhint').forEach(n=>n.remove());document.querySelectorAll('form.ucomposer').forEach(form=>form.dispatchEvent(new Event('gs-price-refresh')))}
-function paramHandoff(){try{const key=new URLSearchParams(location.search).get('model');if(!key||key.length>40)return null;const m=state.catalog.find(i=>i.key===key&&!i.unavailable&&!i.soon);if(!m||!HERO_SECTION[m.kind])return null;history.replaceState(null,'','/app');return{mode:m.kind,model:key,prompt:''}}catch(e){return null}}
+function paramHandoff(){try{const key=new URLSearchParams(location.search).get('model');if(!key||key.length>40)return null;const m=state.catalog.find(i=>i.key===key&&!i.unavailable&&!i.soon);if(!m||!HERO_SECTION[m.kind])return null;history.replaceState(null,'','/studio');return{mode:m.kind,model:key,prompt:''}}catch(e){return null}}
 async function launch(h,auto=true){const k=h&&HERO_SECTION[h.mode];if(!k||typeof h.prompt!=='string')return false;
  const ms=studioModels(k);state.drafts[k]={prompt:h.prompt.slice(0,k==='chat'?4000:1500),model:(ms.find(m=>m.key===h.model)||ms[0]||{}).key||'',preset:'',files:[]};
  location.hash='#'+k;await route();if(auto&&k!=='editor'&&h.prompt.trim())await send(k,false);return true}

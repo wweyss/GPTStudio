@@ -71,7 +71,7 @@ def main():
             errors, urls = [], []
             pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.on("request", lambda r: urls.append(r.url))
-            pg.goto(base + "/app#images")
+            pg.goto(base + "/studio#images")
             pg.wait_for_selector("#st-go", state="attached")
             # ---- fonts + touch
             ff = pg.evaluate("getComputedStyle(document.body).fontFamily")
@@ -149,7 +149,7 @@ def main():
             pg.keyboard.press("Escape")
             pg.mouse.click(5, 5)
             # ---- library
-            pg.goto(base + "/app#library")
+            pg.goto(base + "/studio#library")
             pg.wait_for_selector(".lfil")
             check(tag + "library filters", pg.locator(".lfil button").all_inner_texts() == ["Все", "Фото", "Видео", "Музыка", "Новые", "Старые"])
             urls.clear()
@@ -162,7 +162,7 @@ def main():
             pg.click(".ltab:has-text('Корзина')")
             check(tag + "filters hidden in trash", not pg.is_visible(".lfil"))
             # ---- chat width
-            pg.goto(base + "/app#chat")
+            pg.goto(base + "/studio#chat")
             pg.wait_for_selector(".cwrap", state="attached")
             cw = pg.evaluate("(()=>{const s=getComputedStyle(document.querySelector('.cwrap'));return [s.maxWidth,s.paddingLeft,s.marginLeft]})()")
             if w >= 960:

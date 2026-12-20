@@ -69,7 +69,7 @@ class GoogleCase(unittest.IsolatedAsyncioTestCase):
         self.profile["email"] = "new@example.com"
         _, q = await self.start()
         ok = await self.client.get(f"/api/auth/google/callback?code=abc&state={q['state'][0]}", allow_redirects=False)
-        self.assertEqual(ok.headers["Location"], "/app")
+        self.assertEqual(ok.headers["Location"], "/studio")
         self.assertIn(("google", "g-1"), self.db.accounts)
         self.assertTrue(any(c.startswith(wa.COOKIE) for c in ok.headers.getall("Set-Cookie")))
         again = await self.client.get(f"/api/auth/google/callback?code=abc&state={q['state'][0]}", allow_redirects=False)
@@ -110,14 +110,14 @@ class GoogleCase(unittest.IsolatedAsyncioTestCase):
         self.client.session.cookie_jar.update_cookies({wa.COOKIE: token})
         _, q = await self.start("/api/auth/link/google/start")
         ok = await self.client.get(f"/api/auth/google/callback?code=abc&state={q['state'][0]}", allow_redirects=False)
-        self.assertEqual(ok.headers["Location"], "/app?link=ok")
+        self.assertEqual(ok.headers["Location"], "/studio?link=ok")
         self.assertEqual(self.db.accounts[("google", "g-1")], 42)
         self.assertEqual(self.db.new_accounts, 0)
         self.db.accounts[("google", "g-2")] = 99
         self.profile["id"] = "g-2"
         _, q = await self.start("/api/auth/link/google/start")
         taken = await self.client.get(f"/api/auth/google/callback?code=abc&state={q['state'][0]}", allow_redirects=False)
-        self.assertEqual(taken.headers["Location"], "/app?link=taken")
+        self.assertEqual(taken.headers["Location"], "/studio?link=taken")
 
 
 if __name__ == "__main__":

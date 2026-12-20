@@ -64,7 +64,7 @@ BODIES = []  # multipart bodies the mocked server received
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("#")[0]
-        if path in ("/", "/app", "/app.html"):
+        if path in ("/", "/studio", "/app.html"):
             body, kind = open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8"
         elif path.split("?")[0] in ("/gs-music.js", "/gs-music.css", "/themes.css"):
             name = path.split("?")[0][1:]
@@ -119,7 +119,7 @@ def functional(browser, base, failures):
     posts = BODIES
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(base + "/app#images")
+    page.goto(base + "/studio#images")
     page.wait_for_selector("#st-price")
     page.wait_for_timeout(300)
     # header: only the profile menu logs out
@@ -202,7 +202,7 @@ def main():
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(base + "/app#images")
+            page.goto(base + "/studio#images")
             page.wait_for_selector(".ucomposer")
             for key, title in MODES:
                 page.evaluate("k => { location.hash = '#' + k }", key)

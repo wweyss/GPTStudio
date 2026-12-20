@@ -13,7 +13,7 @@ with sync_playwright() as pw:
         page.on('pageerror', lambda e: errors.append(str(e)))
         def respond(route):
             path = route.request.url.split('?')[0].removeprefix('https://local.test/')
-            file = {'':name+'.html','gs-library.js':'docs/gs-library.js','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','gs-music.js':'docs/gs-music.js','gs-music.css':'docs/gs-music.css','themes.css':'themes.css','app':'app.html'}.get(path)
+            file = {'':name+'.html','gs-library.js':'docs/gs-library.js','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','gs-music.js':'docs/gs-music.js','gs-music.css':'docs/gs-music.css','themes.css':'themes.css','app':'app.html','studio':'app.html'}.get(path)
             if file:
                 return route.fulfill(path=root/file)
             if not path.startswith('api/'):
@@ -31,7 +31,7 @@ with sync_playwright() as pw:
             route.fulfill(json=data)
         page.route('**/*',respond)
         page.add_init_script("localStorage.setItem('gptstudio_onboarding_done','1');sessionStorage.setItem('gs_adblock_hint_closed','1')")
-        page.goto('https://local.test/'+('app#profile' if name=='app' else ''))
+        page.goto('https://local.test/'+('studio#profile' if name=='app' else ''))
         dock=page.locator('.gs-dock')
         def tap(key):
             button = dock.locator(f'[data-slot="{key}"]')
@@ -53,7 +53,7 @@ with sync_playwright() as pw:
             for dest in ('trends','library','studio','models'):
                 page.locator('#side-toggle').tap()
                 page.locator(f'#side a[data-k="{dest}"]').tap()
-                page.wait_for_url('**/app#'+dest)
+                page.wait_for_url('**/studio#'+dest)
                 page.locator(f'#side a[data-k="{dest}"].active').wait_for(state='attached')
                 assert not page.locator('body').evaluate("b=>b.classList.contains('drawer')")
             # Regression coverage for the studio background picker moved into
@@ -106,7 +106,7 @@ with sync_playwright() as pw:
             assert not errors
             page.locator('#pchip').tap()
             page.locator('#ppop .pm-card').tap()
-            page.wait_for_url('**/app#profile')
+            page.wait_for_url('**/studio#profile')
             page.close()
             continue
         if name=='landing':
@@ -116,7 +116,7 @@ with sync_playwright() as pw:
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             page.locator('#pchip').tap()
             page.locator('#ppop .pm-card').tap()
-            page.wait_for_url('**/app#profile')
+            page.wait_for_url('**/studio#profile')
             assert not errors
             page.close()
             continue

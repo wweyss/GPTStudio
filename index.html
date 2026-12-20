@@ -497,7 +497,7 @@ function sendText(){const prompt=validText('text-prompt','text-error','Снач�
     return submitWeb({action:'text_request',model:cur.slot,prompt},imgs,{button:$('text-go'),models:[cur.slot],docs}).then(ok=>{if(ok){for(const a of sent)dropAtt(a);textAtt=textAtt.filter(a=>!sent.includes(a));if($('text-prompt').value.trim()===prompt){$('text-prompt').value='';$('text-count').textContent='0 / 3000'}}return ok}).finally(()=>{attLock=false;renderAtt()})}
   if(webReady())return submitWeb({action:'text_request',model:cur.slot,prompt},[],{button:$('text-go'),models:[cur.slot]});send({action:'text_request',model:cur.slot,prompt},{rid:true,button:$('text-go'),done:'Запрос отправлен в чат!',close:true})}
 // Batch photos, long video and a start frame are priced and run by the web studio only; the bot flow keeps its single photo / standard clip.
-let genCount=1,genDur=0,genFrame=null,genRatio="1:1";const STUDIO_URL='https://gptstudioai.ru/app';
+let genCount=1,genDur=0,genFrame=null,genRatio="1:1";const STUDIO_URL='https://gptstudioai.ru/studio';
 function extGen(){return genKind()==='video'?(genDur>0||!!genFrame):genCount>1}
 let handoffBusy=false;
 async function openWebStudio(prompt,cur){

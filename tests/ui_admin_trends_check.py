@@ -69,7 +69,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("#")[0]
-        if path in ("/", "/app", "/app.html"):
+        if path in ("/", "/studio", "/app.html"):
             return self.send(200, open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8")
         if path in ("/landing", "/landing.html"):
             return self.send(200, open(os.path.join(ROOT, "landing.html"), "rb").read(), "text/html; charset=utf-8")
@@ -155,7 +155,7 @@ def run(args):
             page.on("pageerror", lambda e: errors.append(str(e)))
             # 1. needs_review plate
             STATE["review"] = True
-            page.goto(base + "/app#images")
+            page.goto(base + "/studio#images")
             page.wait_for_selector(".cvreview", timeout=5000)
             plate = page.locator(".cvreview")
             box = plate.bounding_box()
@@ -170,7 +170,7 @@ def run(args):
                 failures.append(f"{tag}: support ticket was not sent: {t}")
             STATE["review"] = False
             # 2. Seedream 5.5 price with 1..3 photos
-            page.goto(base + "/app#images")
+            page.goto(base + "/studio#images")
             page.wait_for_selector("#st-price")
             page.evaluate("""() => { const d=state.drafts.images||(state.drafts.images={prompt:'',model:'',preset:'',files:[]}); d.model='seedream55'; route(); }""")
             page.wait_for_timeout(400)
@@ -189,7 +189,7 @@ def run(args):
             if shots:
                 page.screenshot(path=os.path.join(shots, f"{tag}-seedream.png"))
             # 3. capsule indicator slides and the capsule height eases
-            page.goto(base + "/app#chat")
+            page.goto(base + "/studio#chat")
             page.click(".wstart")  # the mode capsule appears together with the composer after «Начать общение»
             page.wait_for_selector(".umodes .uind")
             before = page.evaluate("() => document.querySelector('.uind').getBoundingClientRect().left")
@@ -200,7 +200,7 @@ def run(args):
             after = page.evaluate("() => document.querySelector('.uind').getBoundingClientRect().left")
             if not (before != after and (mid != after)):
                 failures.append(f"{tag}: capsule indicator did not glide ({before}, {mid}, {after})")
-            page.goto(base + "/app#voice")
+            page.goto(base + "/studio#voice")
             page.wait_for_selector(".vseg .vind")
             page.evaluate("() => document.querySelectorAll('.vseg-b')[1].click()")
             page.wait_for_selector(".vseg .vind")

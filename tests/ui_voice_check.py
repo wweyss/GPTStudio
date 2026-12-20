@@ -95,7 +95,7 @@ EXISTING = {"voice": False}
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("#")[0]
-        if path in ("/", "/app", "/app.html"):
+        if path in ("/", "/studio", "/app.html"):
             body, kind = open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8"
         elif path.split("?")[0] in ("/gs-music.js", "/gs-music.css", "/themes.css"):
             name = path.split("?")[0][1:]
@@ -135,7 +135,7 @@ def check_size(browser, base, label, width, height, failures, shots):
     page.on("pageerror", lambda e: errors.append(str(e)))
     fail = lambda msg: failures.append(f"{label}: {msg}")
     EXISTING["voice"] = False
-    page.goto(base + "/app#voice")
+    page.goto(base + "/studio#voice")
     page.wait_for_selector(".ucomp")
     page.wait_for_timeout(500)
     # --- navigation: the sidebar entry and the mode switch order
@@ -219,14 +219,14 @@ def check_size(browser, base, label, width, height, failures, shots):
         page.screenshot(path=os.path.join(shots, f"{label}-voice-clone.png"))
     # --- the library: filter and audio player
     EXISTING["voice"] = True
-    page.goto(base + "/app#library")
+    page.goto(base + "/studio#library")
     page.wait_for_selector(".lfil")
     if "Голос" not in page.inner_text(".lfil"):
         fail("no «Голос» filter in the library")
     page.locator(".lfil button", has_text="Голос").click()
     page.wait_for_selector(".lau audio", state="attached", timeout=3000)
     # --- selectors: every model is reachable, one Sonnet, no 4.6
-    page.goto(base + "/app#images")
+    page.goto(base + "/studio#images")
     page.wait_for_selector("#st-model")
     keys = page.evaluate("state.catalog.filter(i => !i.unavailable && !i.soon).map(i => [i.key, i.name, i.kind])")
     names = [n for _, n, _ in keys]

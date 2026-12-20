@@ -39,7 +39,7 @@ def run(args):
             shot("landing")
             # 2 trends curtain
             g.MODE["history"] = "empty"
-            p.goto(base + f"/app?n={next(n)}#trends", wait_until="domcontentloaded"); p.wait_for_selector(".tmas .tmc", timeout=8000)
+            p.goto(base + f"/studio?n={next(n)}#trends", wait_until="domcontentloaded"); p.wait_for_selector(".tmas .tmc", timeout=8000)
             if not p.locator(".tcmp").count(): f("no before/after card in Trends")
             else:
                 el = p.locator(".tcmp").first; el.scroll_into_view_if_needed(); b = el.bounding_box()
@@ -49,7 +49,7 @@ def run(args):
                 if "Референс" not in el.inner_text() or "Результат" not in el.inner_text(): f("badges missing")
                 shot("trends")
             # 3 studio
-            p.goto(base + f"/app?n={next(n)}#images", wait_until="domcontentloaded"); p.wait_for_selector(".smas .tmc", timeout=8000)
+            p.goto(base + f"/studio?n={next(n)}#images", wait_until="domcontentloaded"); p.wait_for_selector(".smas .tmc", timeout=8000)
             if "Все тренды" in p.inner_text("main") or p.locator(".lshead").count(): f("studio still has the trends header")
             if p.locator(".smas .tcmp").count(): f("studio has heavy curtains")
             top = p.evaluate("() => document.querySelector('.smas').getBoundingClientRect().top - document.querySelector('.smas-wrap').getBoundingClientRect().top")
@@ -61,7 +61,7 @@ def run(args):
                 if p.evaluate("(c) => document.querySelector('.'+c.split(' ')[0]).scrollTop", sc) <= y0: f("studio showcase does not scroll under the capsule")
             shot("studio")
             # 4 library cloud
-            p.goto(base + f"/app?n={next(n)}#library", wait_until="domcontentloaded"); p.wait_for_selector(".lempty .lcc", timeout=8000); p.wait_for_timeout(500)
+            p.goto(base + f"/studio?n={next(n)}#library", wait_until="domcontentloaded"); p.wait_for_selector(".lempty .lcc", timeout=8000); p.wait_for_timeout(500)
             if p.locator(".lempty-act .btn").count() != 2: f("library empty buttons")
             if "translate3d" not in p.evaluate("() => getComputedStyle(document.querySelector('.lcc>div')).animationName") and not p.evaluate("() => document.querySelector('.lcc>div').getAnimations().length"): f("cloud not animated")
             if p.evaluate("() => document.documentElement.scrollWidth > innerWidth + 1"): f("horizontal overflow in library")
@@ -87,7 +87,7 @@ def run(args):
             p.click(".sugcta"); p.wait_for_timeout(400)
             if p.locator("dialog.sugglass").count() or p.evaluate("() => location.hash") != "#images": f("CTA does not open studio")
             g.MODE["history"] = "two"
-            p.goto(base + f"/app?n={next(n)}#library", wait_until="domcontentloaded"); p.wait_for_selector(".lcell", timeout=8000)
+            p.goto(base + f"/studio?n={next(n)}#library", wait_until="domcontentloaded"); p.wait_for_selector(".lcell", timeout=8000)
             if p.locator(".lcloud").count(): f("cloud visible with works")
             if errs: f(f"js errors {errs}")
             ctx.close()

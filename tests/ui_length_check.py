@@ -56,10 +56,10 @@ def overflow(page):
 
 
 def check_fonts(page, base, fails, tag, shots):
-    for path in ("/app#chat", "/landing", "/glossary"):
+    for path in ("/studio#chat", "/landing", "/glossary"):
         page.goto(base + path)
         page.wait_for_timeout(500)
-        if path.startswith("/app"):
+        if path.startswith("/studio"):
             page.evaluate("() => openProfileMenu()")
             page.wait_for_timeout(200)
             page.evaluate("() => { const b = document.querySelector('.fsw-btn'); if (b) b.click(); }")
@@ -85,13 +85,13 @@ def check_fonts(page, base, fails, tag, shots):
                 spacing = page.evaluate("() => { const s = getComputedStyle(document.body); return [s.letterSpacing, s.wordSpacing, s.color]; }")
                 if spacing[0] != "normal" or spacing[1] != "0px" or spacing[2] != "rgb(243, 238, 228)":
                     fails.append(f"{tag} {path}: dyslexia spacing/colour {spacing}")
-                if shots and path.startswith("/app"):
+                if shots and path.startswith("/studio"):
                     page.screenshot(path=os.path.join(shots, f"{tag}-fonts.png"))
         page.evaluate("() => { localStorage.setItem('gs.font','roboto'); document.documentElement.removeAttribute('data-font') }")
 
 
 def check_capsule_and_bonus(page, base, fails, tag, shots):
-    page.goto(base + "/app#chat")
+    page.goto(base + "/studio#chat")
     page.wait_for_selector(".ucomp-bar", state="attached")
     page.evaluate("() => document.querySelector('.ucomposer').classList.remove('introhide')")
     radii = page.evaluate("() => [getComputedStyle(document.querySelector('.ucomp')).borderRadius, getComputedStyle(document.querySelector('.ucomp-bar')).borderRadius]")
@@ -121,7 +121,7 @@ def check_capsule_and_bonus(page, base, fails, tag, shots):
 
 def check_prompts(page, base, fails, tag, shots):
     u.BODIES.clear()
-    page.goto(base + "/app#images")
+    page.goto(base + "/studio#images")
     page.wait_for_selector("#st-prompt")
     n = page.evaluate("() => document.getElementById('st-prompt').maxLength")
     if n != 4000:
@@ -137,11 +137,11 @@ def check_prompts(page, base, fails, tag, shots):
     box = page.evaluate("() => { const t = document.getElementById('st-prompt'); return [t.clientHeight, t.scrollHeight, getComputedStyle(t).overflowY, getComputedStyle(t).maxHeight]; }")
     if box[0] > 220 or box[2] not in ("auto", "scroll") or box[3] != "220px":
         fails.append(f"{tag}: textarea box {box}")
-    page.goto(base + "/app#music")
+    page.goto(base + "/studio#music")
     page.wait_for_selector("#st-prompt")
     if page.evaluate("() => document.getElementById('st-prompt').maxLength") != 500:
         fails.append(f"{tag}: music prompt limit changed")
-    page.goto(base + "/app#editor")
+    page.goto(base + "/studio#editor")
     page.wait_for_selector("#st-prompt")
     if page.evaluate("() => document.getElementById('st-prompt').maxLength") != 4000:
         fails.append(f"{tag}: photo editor prompt limit")
@@ -149,7 +149,7 @@ def check_prompts(page, base, fails, tag, shots):
 
 def check_length(page, base, fails, tag, shots):
     u.BODIES.clear()
-    page.goto(base + "/app#chat")
+    page.goto(base + "/studio#chat")
     page.wait_for_selector("#st-prompt")
     page.evaluate("() => document.querySelector('.ucomposer').classList.remove('introhide')")
     pill = page.locator('.pp2[title="Длина ответа"] > .ibtn')

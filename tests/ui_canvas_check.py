@@ -74,7 +74,7 @@ def main():
             del c.BODIES[:]
             # ---- success canvas
             STATE["status"] = "succeeded"
-            pg.goto(base + "/app#images")
+            pg.goto(base + "/studio#images")
             pg.wait_for_selector("#st-price")
             pg.fill("#st-prompt", "кот")
             pg.click("#st-go")
@@ -123,7 +123,7 @@ def main():
             # ---- error plate
             STATE["status"] = "failed"
             del c.BODIES[:]
-            pg.goto(base + "/app#images")  # a fresh page: the mocked job keeps its id, the dismissed state must not carry over
+            pg.goto(base + "/studio#images")  # a fresh page: the mocked job keeps its id, the dismissed state must not carry over
             pg.reload()
             pg.wait_for_selector("#st-price")
             pg.fill("#st-prompt", "кот")

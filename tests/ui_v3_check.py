@@ -64,7 +64,7 @@ def main():
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(url + "/app#chat")
+            page.goto(url + "/studio#chat")
             page.wait_for_selector(".msg.ai", timeout=5000)
             page.wait_for_timeout(500)
             shot = lambda name: args.shots and page.screenshot(path=os.path.join(args.shots, f"{label}-{name}.png"))

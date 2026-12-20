@@ -79,7 +79,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         path, qs = url.path, urllib.parse.parse_qs(url.query)
-        if path in ("/", "/app", "/app.html"):
+        if path in ("/", "/studio", "/app.html"):
             return self.send(200, open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8")
         if path in ("/landing", "/landing.html"):
             return self.send(200, open(os.path.join(ROOT, "landing.html"), "rb").read(), "text/html; charset=utf-8")
@@ -154,7 +154,7 @@ def run(args):
             fail = lambda msg: failures.append(f"{tag}: {msg}")  # noqa: E731
 
             # 1. Studio start screen: the old emoji stubs are gone, the live pool is there and rotates
-            page.goto(base + "/app#images")
+            page.goto(base + "/studio#images")
             page.wait_for_selector(".lshow .tmas .tmc img", timeout=8000)
             page.wait_for_timeout(900)
             text = page.inner_text("body")
@@ -171,14 +171,14 @@ def run(args):
             shot("studio-start")
 
             # 2. Trends: all cards of the catalog, shuffled on every open, lightbox with the three actions
-            page.goto(base + "/app#trends")
+            page.goto(base + "/studio#trends")
             page.wait_for_selector(".tmc", timeout=8000)
             page.wait_for_timeout(500)
             t1 = page.evaluate("() => [...document.querySelectorAll('.tmc')].map(c => c.getAttribute('aria-label'))")
             if len(t1) != len(CARDS):
                 fail(f"Trends shows {len(t1)} of {len(CARDS)} cards")
-            page.goto(base + "/app#chat")
-            page.goto(base + "/app#trends")
+            page.goto(base + "/studio#chat")
+            page.goto(base + "/studio#trends")
             page.wait_for_selector(".tmc")
             page.evaluate("() => { _tpoolAt = 0 }")
             page.reload()
@@ -212,7 +212,7 @@ def run(args):
                 fail("a template must never carry someone else's photo")
 
             # 3. chat welcome: the mode capsule is hidden until «Начать общение»
-            page.goto(base + "/app#chat")
+            page.goto(base + "/studio#chat")
             page.wait_for_selector(".wstart")
             vis = page.evaluate("() => { const e=document.querySelector('.umodes'); const s=getComputedStyle(e); return s.visibility!=='hidden' && +s.opacity>0 }")
             if vis:
@@ -223,7 +223,7 @@ def run(args):
                 fail(".umodes did not appear after «Начать общение»")
 
             # 4. result canvas: five compact round glass buttons + close + model badge
-            page.goto(base + "/app#images")
+            page.goto(base + "/studio#images")
             page.wait_for_selector("#st-prompt")
             page.evaluate("""() => { const j={id:'00000000-0000-0000-0000-0000000000aa',action:'generate',model:'banana_pro',model_name:'Nano Banana Pro',prompt:'cat',status:'succeeded',files:[{mime:'image/png'}]};
               const w=document.createElement('div');w.id='cvtest';w.style.cssText='position:fixed;inset:60px 60px auto 60px;height:420px;display:flex;justify-content:center;z-index:50';
@@ -270,7 +270,7 @@ def run(args):
                 page.wait_for_timeout(200)
                 return page.inner_text("#st-len"), page.evaluate("() => document.querySelector('#st-prompt').maxLength")
             for model, kind, cap in (("kling_5", "video", 2500), ("veo31", "video", 4000), ("kling_image", "images", 2500), ("banana_pro", "images", 4000), ("seedream55", "images", 4000), ("flux31", "images", 4000)):
-                page.goto(base + f"/app#{kind}")
+                page.goto(base + f"/studio#{kind}")
                 page.wait_for_selector("#st-prompt")
                 txt, ml = counter(model, kind)
                 if f"/ {cap}" not in txt or ml != cap:
@@ -281,7 +281,7 @@ def run(args):
             shot("counter")
 
             # 7. admin: unified catalog
-            page.goto(base + "/app#admin")
+            page.goto(base + "/studio#admin")
             page.wait_for_selector(".admform", timeout=6000)
             page.wait_for_selector(".admrow")
             if "Мои карточки" not in page.inner_text(".vseg-b.on >> nth=1") and not page.locator(".admtools .vseg-b.on:has-text('Мои карточки')").count():

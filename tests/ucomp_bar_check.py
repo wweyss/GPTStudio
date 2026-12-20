@@ -28,7 +28,7 @@ def main():
             for holiday in (False, True):
                 pg = br.new_page(viewport={"width": w, "height": h})
                 pg.add_init_script(u.SKIP_TOUR)
-                pg.goto(base + "/app#chat")
+                pg.goto(base + "/studio#chat")
                 pg.wait_for_selector(".ucomposer .ucomp-bar", state="attached")
                 if holiday:
                     pg.evaluate("document.body.dataset.holiday='new-year'; document.body.classList.add('snow')")
