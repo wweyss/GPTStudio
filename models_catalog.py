@@ -1030,7 +1030,7 @@ def static_meta() -> dict:
             continue  # browser-studio models are not offered in the Telegram Mini App
         meta[spec.key] = {"k": spec.kind, "n": spec.title, "d": spec.desc, "g": spec.glyph, "b": spec.brand,
                           "p": int(spec.paid_only), "bn": int(spec.bonus_ok and not spec.paid_only), "h": spec.hint,
-                          "r": int(spec.recommended), "w": int(spec.is_new)}
+                          "r": int(spec.recommended), "w": int(spec.is_new), **({"v": 1} if spec.vision else {})}
     return meta
 
 

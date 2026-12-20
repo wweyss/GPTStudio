@@ -255,6 +255,65 @@ test('Mini App references: batch handoff preserves photos on rejection', async (
   assert.equal(t.run('genRefs.length'),1);
 });
 
+const textWeb = () => { const t = web({search: '?data=' + b64(profile([['primary', 2, 0], ['gpt4o', 5, 0]]))}); t.run("applyProfile();openModel('gpt4o')"); return t };
+const pick = (t, ...files) => t.els['att-file'].handlers.change({target: {files, value: 'x'}});
+test('Mini App chat attachments: limits, unsupported formats and per-item removal', () => {
+  const t = textWeb();
+  pick(t, fakeFile('a.png'), fakeFile('b.pdf', 10, 'application/pdf'), fakeFile('c.exe', 10, 'application/octet-stream'), fakeFile('big.docx', 6 * 1024 * 1024, ''), fakeFile('huge.png', 11 * 1024 * 1024));
+  assert.deepEqual(t.run('textAtt.map(a=>a.kind+":"+a.file.name)'), ['image:a.png', 'doc:b.pdf']);
+  pick(t, fakeFile('d.txt', 5, 'text/plain'), fakeFile('e.md', 5, ''), fakeFile('f.csv', 5, ''));
+  assert.equal(t.run('textAtt.length'), 4);   // the fifth file is refused
+  t.run('textAtt[1].file.name');
+  const x = t.els['att-prev'].children[1].children.find(c => c.className === 'arm');
+  x.onclick();
+  assert.deepEqual(t.run('textAtt.map(a=>a.file.name)'), ['a.png', 'd.txt', 'e.md']);
+});
+test('Mini App chat attachments: switching to a model without vision keeps files and blocks the send with an explanation', async () => {
+  const t = textWeb();
+  t.els['text-prompt'].value = 'что на фото?';
+  pick(t, fakeFile('a.png'), fakeFile('n.txt', 5, 'text/plain'));
+  t.els['text-select'].value = 'primary'; t.els['text-select'].handlers.change();
+  assert.equal(t.run('textAtt.length'), 2);
+  assert.equal(t.els['att-switch'].hidden, false);
+  assert.ok(/не принимает фото/.test(t.els['att-note'].textContent));
+  await t.run('sendText()');
+  assert.equal(t.posts.length, 0);
+  assert.ok(/не принимает фото/.test(t.els['text-error'].textContent));
+  assert.equal(t.els['text-prompt'].value, 'что на фото?');
+  t.els['text-select'].value = 'gpt4o'; t.els['text-select'].handlers.change();   // back: nothing was lost
+  assert.equal(t.els['att-switch'].hidden, true);
+  assert.equal(t.run('textAtt.length'), 2);
+});
+test('Mini App chat attachments: draft is kept on a server error and cleared only after acceptance', async () => {
+  const t = textWeb();
+  t.els['text-prompt'].value = 'разбери файлы';
+  const a = fakeFile('a.png'), d = fakeFile('n.txt', 5, 'text/plain');
+  pick(t, a, d);
+  let status = 500;   // unknown outcome: the request id must be reused by the retry
+  t.ctx.fetch = async (url, opts) => { t.posts.push({url, body: opts.body}); return {ok: status === 202, status, json: async () => status === 202 ? {ok: true} : {ok: false, error: 'Недостаточно 🪙'}} };
+  assert.equal(await t.run('sendText()'), false);
+  assert.equal(t.run('textAtt.length'), 2);
+  assert.equal(t.els['text-prompt'].value, 'разбери файлы');
+  assert.equal(t.run('attLock'), false);
+  t.run('webSubmitting=false');
+  status = 202;
+  assert.equal(await t.run('sendText()'), true);
+  const body = t.posts[t.posts.length - 1].body;
+  assert.equal(body.get('model'), 'gpt4o');
+  assert.deepEqual(body.getAll('images[]'), [a]);
+  assert.deepEqual(body.getAll('files[]'), [d]);
+  assert.equal(t.posts[0].body.get('request_id'), body.get('request_id'));   // a retry of the same draft reuses its idempotency key
+  assert.equal(t.run('textAtt.length'), 0);
+  assert.equal(t.els['text-prompt'].value, '');
+});
+test('Mini App chat attachments: text without files keeps the old multipart request', async () => {
+  const t = textWeb();
+  t.els['text-prompt'].value = 'привет';
+  assert.equal(await t.run('sendText()'), true);
+  const body = t.posts[0].body;
+  assert.deepEqual([body.getAll('images[]'), body.getAll('files[]')], [[], []]);
+});
+
 (async () => {
   for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
   console.log(n + ' JS tests passed');
