@@ -98,6 +98,40 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(sleeps.count(r.SEND_DELAY), r.MAX_ALERTS - 1)
         self.assertIn(3.5, sleeps)  # retry-after honoured once
 
+    def test_old_items_marked_seen_silently(self):
+        from email.utils import format_datetime
+        from datetime import datetime, timedelta, timezone
+        now = datetime.now(timezone.utc)
+        old, new = now - timedelta(days=r.MAX_AGE_DAYS + 1), now - timedelta(days=1)
+        rss = ("<rss><channel>"
+               f"<item><title>Old model released</title><link>https://x/old</link><pubDate>{format_datetime(old)}</pubDate></item>"
+               f"<item><title>New model released</title><link>https://x/new</link><pubDate>{format_datetime(new)}</pubDate></item>"
+               "</channel></rss>")
+        atom = ("<feed xmlns='http://www.w3.org/2005/Atom'>"
+                f"<entry><title>Old atom released</title><link href='https://x/oa'/><updated>{old.isoformat()}</updated></entry>"
+                f"<entry><title>New atom released</title><link href='https://x/na'/><published>{new.isoformat().replace('+00:00', 'Z')}</published></entry></feed>")
+        tg = (f'<div data-post="c/1"><time datetime="{old.isoformat()}"></time><div class="tgme_widget_message_text">Old tg released</div></div>'
+              f'<div data-post="c/2"><time datetime="{new.isoformat()}"></time><div class="tgme_widget_message_text">New tg released</div></div>')
+        items = r.parse_rss(rss, "x") + r.parse_rss(atom, "x") + r.parse_tg_preview(tg, "c")
+        self.assertEqual([i["title"] for i in items if r.is_old(i)], ["Old model released", "Old atom released", "Old tg released"])
+        sent = []
+
+        async def notify(t):
+            sent.append(t)
+
+        async def fetch(session, st):
+            return items, {}
+
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "s.json")
+            r.save_state({"models": {}, "seen": ["url:base"]}, path)
+            n = asyncio.run(r.run_once(notify, session=object(), path=path, fetch=fetch))
+            seen = r.load_state(path)["seen"]
+        self.assertEqual(n, 3)
+        self.assertTrue(all("Old" not in t for t in sent))
+        for k in ("url:https://x/old", "url:https://x/oa", "url:https://t.me/c/1"):
+            self.assertIn(k, seen)
+
     def test_enabled_flag(self):
         old = dict(os.environ)
         try:
