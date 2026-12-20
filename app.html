@@ -1366,6 +1366,7 @@ dialog.mdlg.pdlg .pfull-bar .btn.main{padding:10px 18px;font-size:15px}
 :is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus:not(:focus-visible){outline:none;box-shadow:none}
 :is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus-visible{outline:none;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
 summary{outline:none;-webkit-tap-highlight-color:transparent}
+@media(max-width:640px){.studio-mode-header{display:none!important}}
 .studio-mode-header{flex:1;min-width:0;display:flex;justify-content:center;align-items:center}.studio-mode-header[hidden]{display:none}.studio-mode-header .ubgseg{max-width:100%;overflow-x:auto;scrollbar-width:none;flex-shrink:1}.studio-mode-header .ubgseg button{white-space:nowrap;flex:none}.top:has(.studio-mode-header:not([hidden])) .acct{margin-left:0}.top:has(.studio-mode-header:not([hidden])) .logo{flex-shrink:0}@media(max-width:420px){.top:has(.studio-mode-header:not([hidden])) .logo .lg-t{display:none}}@media(max-width:360px){.top:has(.studio-mode-header:not([hidden])) .logo{display:none}}@media(max-width:899px){.studio-mode-header .ubgseg button{font-size:11px;padding:5px 7px}.studio-mode-header{justify-content:flex-start}.top:has(.studio-mode-header:not([hidden])){gap:5px}}
 </style>
 <link rel="stylesheet" href="/themes.css?v=20261218-2">
@@ -2886,7 +2887,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  if(k==='chat')textStage(stage,{run,ta,d,say,go,ctx,grow,comp});
  else if(!lib){const feed=el('div',{className:'ufeed',id:'st-feed'});
   if(k==='voice'){stage.append(feed);startFeed(feed,FEED_KIND[k])}
-  else{const sC=uiFlag('gs.st.chat');let gen=uiFlag('gs.st.gen'),bgm=(()=>{try{return localStorage.getItem('gs.st.bg')}catch(e){return null}})();if(!['works','trends','clean'].includes(bgm))bgm=uiFlag('gs.st.bgoff')?'clean':'trends';if(bgm==='works'&&!gen)bgm='trends';
+  else{const sC=uiFlag('gs.st.chat');let gen=uiFlag('gs.st.gen'),bgm=(()=>{try{return localStorage.getItem('gs.st.bg')}catch(e){return null}})();if(!['works','trends','clean'].includes(bgm))bgm=uiFlag('gs.st.bgoff')?'clean':'trends';if(window.matchMedia('(max-width:640px)').matches)bgm='trends';if(bgm==='works'&&!gen)bgm='trends';
    const ls=bgm==='clean'?null:(bgm==='works'?worksShowcase(k):liveShowcase(k));if(ls)ls.classList.add('bgblur');document.body.classList.remove('studiofloat');
    const setBg=m=>{try{localStorage.setItem('gs.st.bg',m)}catch(e){}const a=seg.querySelector('[aria-pressed=true]');if(a)state.pillPrev={l:a.offsetLeft,w:a.offsetWidth};route()};
    const bar=el('div',{className:'ustop',role:'group','aria-label':'Вид студии'});
