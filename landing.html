@@ -899,7 +899,8 @@ function drawGrid(){
 }
 // «Нейросети» mega menu: 4 columns from the live catalog, cheapest price per model, hand-off to /studio?model=<key>
 const FAMS=[[/^Nano Banana/,'Nano Banana'],[/^GPT Image/,'GPT Image'],[/^GPT/,'OpenAI GPT'],[/^Claude/,'Claude'],[/^Gemini/,'Gemini'],[/^Qwen/,'Qwen'],[/^DeepSeek/,'DeepSeek'],[/^Seedream/,'Seedream'],[/^Seedance/,'Seedance'],[/^FLUX/i,'FLUX'],[/^Veo/,'Veo'],[/^(HappyWan|Wan)/,'Wan / HappyWan'],[/^Kling/,'Kling'],[/^Grok Imagine/,'Grok Imagine'],[/^Grok/,'Grok'],[/^Hailuo/,'Hailuo'],[/^MiniMax/,'MiniMax'],[/^ACE-Step/,'ACE-Step']];
-function famOf(i){const n=String(i.name||''),f=FAMS.find(([r])=>r.test(n));return f?f[1]:n.split(' ').slice(0,2).join(' ')}
+const VOICE_FAM={voice_tts:'ElevenLabs',voice_clone:'Chatterbox'};   // voice tools are listed under the neural network that powers them
+function famOf(i){if(VOICE_FAM[i.key])return VOICE_FAM[i.key];const n=String(i.name||''),f=FAMS.find(([r])=>r.test(n));return f?f[1]:n.split(' ').slice(0,2).join(' ')}
 function drawMega(){const box=document.getElementById('ddm2');if(!box)return;box.textContent='';
  const COLS=[['text','Текст'],['image','Картинки'],['video','Видео'],['music','Музыка'],['voice','Голос']],cols=document.createElement('div');cols.className='mgcols';
  COLS.forEach(([kind,title])=>{const col=document.createElement('div');col.className='mgcol';const h=document.createElement('div');h.className='mgh';h.textContent=title;col.append(h);
