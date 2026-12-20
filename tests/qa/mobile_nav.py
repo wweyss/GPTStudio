@@ -60,17 +60,21 @@ with sync_playwright() as pw:
             # the header in PR #150. Direct hashes mimic normal mode navigation.
             page.evaluate("localStorage.setItem('gs.st.gen','1'); localStorage.setItem('gs.st.bg','trends'); location.hash='images'")
             header = page.locator('#studio-mode-header')
+            page.set_viewport_size({'width':1280,'height':844})
             header.wait_for(state='visible')
             assert header.locator('.ubgseg').count() == 1
             for w in (320,390,899,900,1280):
                 page.set_viewport_size({'width':w,'height':844})
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                if w<=640:   # the background switch is hidden on phones (Ideas is forced)
+                    assert header.evaluate('h=>getComputedStyle(h).display')=='none'
+                    continue
                 assert header.evaluate("""h=>{
                     const r=h.getBoundingClientRect(), l=document.querySelector('.top .logo').getBoundingClientRect(),
                           a=document.querySelector('.top .acct').getBoundingClientRect();
                     return r.width>0 && r.left>=l.right-1 && (!a.width || r.right<=a.left+1);
                 }""")
-            page.set_viewport_size({'width':390,'height':844})
+            page.set_viewport_size({'width':1280,'height':844})
             header.get_by_role('button',name='Чистый фон').click()
             header.get_by_role('button',name='Чистый фон',pressed=True).wait_for()
             header.get_by_role('button',name='Идеи').click()
@@ -88,6 +92,7 @@ with sync_playwright() as pw:
             page.evaluate("location.hash='video'")
             header.wait_for(state='visible')
             assert header.locator('.ubgseg').count()==1
+            page.set_viewport_size({'width':390,'height':844})
             page.evaluate("location.hash='models'")
             header.wait_for(state='hidden')
             page.locator('.gbody input[type=search]').wait_for()
