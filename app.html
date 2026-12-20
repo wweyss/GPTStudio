@@ -1885,6 +1885,8 @@ html,body{-webkit-user-select:none;user-select:none}
 .msg .mbody button,.msg .mbody [role=button]{-webkit-user-select:none;user-select:none}
 *:focus:not(:focus-visible){outline:none!important}
 div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible,aside:focus-visible{outline:none!important}
+.uframe .uthumbs img{width:72px;height:72px;border-radius:14px}.uframe .uadd{width:72px;height:72px;gap:2px;padding:4px}.uframe .uadd svg{width:22px;height:22px}.uframe .uadd small{font-size:11px;line-height:1.1;text-align:center}.uframe{padding:8px;margin-bottom:6px}
+@media (max-width:1100px){.ucomp>.ucomp-bar,.ucomp .ucomp-bar{flex-wrap:nowrap;min-width:0}.ucomp .upills{flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ucomp .upills::-webkit-scrollbar{display:none}.ucomp .upills>*{flex:none}.ucomp .uright{flex:none;max-width:none}}
 </style>
 <script>
 document.addEventListener('mousedown',e=>{
@@ -2746,7 +2748,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,'aria-label':'Стартовый кадр'});
    const up=el('div',{className:'uup uframe',hidden:true});const th=el('div',{className:'uthumbs'});
    const fb=el('button',{type:'button',className:'uplus',title:'Стартовый кадр (JPG, PNG, WEBP до 10 МБ)','aria-label':'Стартовый кадр','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
-   const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Кадр'}));
+   const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{innerHTML:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/></svg>'}),el('small',{textContent:'Первый кадр'}));
    const draw=()=>{th.textContent='';const f=d.files[0];if(f){const u=URL.createObjectURL(f);const x=el('button',{type:'button',textContent:'×','aria-label':'Убрать стартовый кадр'});x.onclick=()=>{d.files=[];draw()};const im=el('img',{src:u,alt:'Стартовый кадр'});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,x))}
     addB.hidden=!!f;fb.classList.toggle('on',!!f);if(f)up.hidden=false;ctx.warn();vpills.forEach(x=>x.refresh())};
    fi.onchange=()=>{const f=fi.files[0];fi.value='';if(!f)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');return}say('');d.files=[f];draw()};

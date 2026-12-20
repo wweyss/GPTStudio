@@ -73,7 +73,7 @@ class StudioHandoffSourceTests(unittest.TestCase):
         self.assertNotIn(".slice(", body)
         self.assertIn("d.prompt=t.prompt||''", body)
         landing = (ROOT / "landing.html").read_text(encoding="utf-8")
-        lb = landing[landing.index("function lbAct"):landing.index("warpTo(to)}", landing.index("function lbAct"))]
+        lb = landing[landing.index("function lbAct"):landing.index("goTo(to)}", landing.index("function lbAct"))]
         self.assertNotIn(".slice(", lb)
         self.assertIsNone(re.search(r"prompt=[^&']*encodeURIComponent", lb))   # the prompt travels in sessionStorage, never in the URL
 
