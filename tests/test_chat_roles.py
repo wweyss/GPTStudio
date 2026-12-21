@@ -13,8 +13,8 @@ FORM = {"action": "text_request", "request_id": "r" * 16, "prompt": "hi", "model
 
 class RoleDataTests(unittest.TestCase):
     def test_eight_builtin_roles_with_unique_ids(self):
-        self.assertEqual(len(chat_roles.BUILTIN), 9)
-        self.assertEqual(len({r["id"] for r in chat_roles.BUILTIN}), 9)
+        self.assertEqual(len(chat_roles.BUILTIN), 10)
+        self.assertEqual(len({r["id"] for r in chat_roles.BUILTIN}), 10)
         for r in chat_roles.BUILTIN:
             self.assertTrue(chat_roles.ROLE_ID.fullmatch(r["id"]))
             self.assertLessEqual(len(r["prompt"]), chat_roles.PROMPT_MAX)
