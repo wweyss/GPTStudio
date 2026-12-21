@@ -44,7 +44,6 @@
     if (!a || !ui.status) return;
     ui.dot.className = 'sw-dot ' + (a.online ? 'on' : 'off');
     ui.statusText.textContent = a.label;
-    ui.hours.textContent = 'Часы работы: ' + a.hours;
   }
 
   function bubble(m) {
@@ -93,7 +92,7 @@
     if (!st.authed && !st.contact && ui.contact.value.trim()) body.contact = ui.contact.value.trim();
     call('message', body).then(function (d) {
       st.busy = false; ui.send.disabled = false;
-      if (d.ok) { ui.input.value = ''; flag(true); setStatus(d.availability); if (body.contact) st.contact = body.contact; return load(false); }
+      if (d.ok) { ui.input.value = ''; ui.chips.classList.add('min'); flag(true); setStatus(d.availability); if (body.contact) st.contact = body.contact; return load(false); }
       ui.note.textContent = d.error || 'Не удалось отправить. Попробуйте позже.';
     }).catch(function () { st.busy = false; ui.send.disabled = false; ui.note.textContent = 'Нет связи. Попробуйте позже.'; });
   }
@@ -104,7 +103,7 @@
     b.onclick = function () {
       addMessages([{ author: 'user', text: f.q, local: true }, { author: 'support', text: f.a, local: true }]);
       ui.empty.hidden = true;
-      ui.op.hidden = false;
+      ui.chips.classList.add('min');
     };
     return b;
   }
@@ -129,7 +128,6 @@
     ui.log.append(ui.empty);
     var chips = el('div', 'sw-chips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Частые вопросы');
     ui.chips = chips;
-    ui.op = el('button', 'sw-chip sw-op', 'Написать оператору'); ui.op.type = 'button'; ui.op.hidden = true; ui.op.onclick = function () { ui.input.focus(); };
     ui.contactRow = el('div', 'sw-contact');
     ui.contact = el('input'); ui.contact.type = 'text'; ui.contact.maxLength = 80; ui.contact.autocomplete = 'off';
     ui.contact.placeholder = 'Почта или @telegram — по желанию'; ui.contact.setAttribute('aria-label', 'Как с вами связаться (по желанию)');
@@ -139,10 +137,9 @@
     ui.send = el('button', 'btn main sw-send', 'Отправить'); ui.send.type = 'submit';
     form.append(ui.input, ui.send);
     ui.note = el('div', 'sw-note'); ui.note.setAttribute('role', 'status');
-    ui.hours = el('div', 'sw-hours');
     form.onsubmit = function (e) { e.preventDefault(); send(ui.input.value); };
     ui.input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(ui.input.value); } });
-    p.append(head, ui.log, chips, ui.op, ui.contactRow, form, ui.note, ui.hours);
+    p.append(head, ui.log, chips, ui.contactRow, form, ui.note);
     document.body.append(p);
     ui.panel = p;
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && st.open) close(); });

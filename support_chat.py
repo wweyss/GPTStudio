@@ -1,4 +1,4 @@
-"""Live support chat helpers: operator availability (Vladivostok), instant FAQ answers, visitor cookie hashing. Pure, no I/O."""
+"""Live support chat helpers: operator availability (Moscow), instant FAQ answers, visitor cookie hashing. Pure, no I/O."""
 import hashlib
 import hmac
 import re
@@ -7,12 +7,12 @@ from datetime import datetime, timedelta, timezone
 
 try:
     from zoneinfo import ZoneInfo
-    TZ = ZoneInfo("Asia/Vladivostok")
-except Exception:   # no tz database (e.g. Windows without tzdata): Vladivostok has been a fixed UTC+10 since 2014
-    TZ = timezone(timedelta(hours=10))
+    TZ = ZoneInfo("Europe/Moscow")
+except Exception:   # no tz database (e.g. Windows without tzdata): Moscow has been a fixed UTC+3 since 2014
+    TZ = timezone(timedelta(hours=3))
 
-OPEN_HOUR, CLOSE_HOUR = 10, 22
-HOURS = "10:00–22:00 ВЛД / 03:00–15:00 МСК"
+OPEN_HOUR, CLOSE_HOUR = 5, 17
+HOURS = "05:00–17:00 МСК"
 COOKIE = "gs_sv"
 COOKIE_TTL = 30 * 86400
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{32,64}")
@@ -32,14 +32,14 @@ FAQ = (
 
 
 def availability(now=None):
-    """{'online', 'label', 'hours'}: operators answer 10:00–22:00 Asia/Vladivostok (03:00–15:00 Moscow). Messages are accepted any time."""
+    """{'online', 'label', 'hours'}: operators answer 05:00–17:00 Europe/Moscow. Messages are accepted any time."""
     now = (now or datetime.now(timezone.utc))
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
     local = now.astimezone(TZ)
     online = OPEN_HOUR <= local.hour < CLOSE_HOUR
-    label = ("В сети · отвечаем обычно в течение часа" if online
-             else "Сейчас не в сети · ответим с 10:00 по Владивостоку (03:00 МСК)")
+    label = ("В сети · отвечаем в течение часа" if online
+             else "Не в сети · ответим с 05:00 до 17:00 МСК")
     return {"online": online, "label": label, "hours": HOURS}
 
 
