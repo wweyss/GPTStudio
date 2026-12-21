@@ -854,12 +854,12 @@ class WebJobs:
         out = []
         for item in params.get("refs") or []:
             role = item.get("role")
-            if role == "ref_image" and getattr(spec, "model", None) != mc.MOTION_MODEL:
+            if role == "ref_image" and getattr(spec, "model", None) not in (mc.V2V_MODEL, mc.MOTION_MODEL):
                 data = self.storage.read(item["key"])
                 if data is None:
                     raise AIError("Референс недоступен.")
                 out.append((role, (data, item["mime"])))
-            elif role in ("ref_image", "ref_video", "ref_audio"):   # Motion Control fetches the character photo by link too
+            elif role in ("ref_image", "ref_video", "ref_audio"):   # video-to-video: fal fetches the optional photo by link too
                 link = signed_input.url(item["key"])
                 if not link:
                     raise AIError("Сервис временно недоступен.")

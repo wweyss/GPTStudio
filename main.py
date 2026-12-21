@@ -1096,6 +1096,12 @@ async def video_for(model, prompt, duration, resolution, first_frame=None, last_
     """fal.ai models (Kling) go through the fal Queue API; everything else through OpenRouter.
     provider: on_request / resume (persisted provider request id; see fal_client.run)."""
     to_disk = provider.pop("to_disk", False)  # only the fal client streams to disk; OpenRouter videos stay in memory
+    if model == mc.V2V_MODEL:   # Kling 4.0 Flash video-to-video: the source clip (+ optional photo) as signed links; frames are never accepted, nothing is dropped silently
+        links = dict(references or [])
+        if first_frame is not None or last_frame is not None or not links.get("ref_video") or set(links) - set(mc.V2V_INPUTS):
+            raise AIError("Для видео в видео нужно исходное видео (и, по желанию, референс-картинка).")
+        provider.pop("audio", None)
+        return await fal_client.generate_kling_v2v(prompt, links["ref_video"], links.get("ref_image"), to_disk=to_disk, **provider)
     if references and (model not in mc.REF_MEDIA_RATES or mc.is_fal_model(model)):
         raise AIError("Эта модель не поддерживает референсы.")   # never silently dropped: the user asked for them
     if fal_client.is_kling4(model):  # Kling 4.0 (fal.ai, silent): its own endpoints, resolution and integer duration

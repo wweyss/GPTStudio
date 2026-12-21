@@ -490,6 +490,31 @@ async def generate_kling4(prompt: str, duration: int = 5, resolution: str = "720
     return FalVideo(data)
 
 
+# ------------------------------------------------------------------ Kling 4.0 Flash video-to-video (fal.ai, 2026-12)
+KLING_V2V = "kling/v4/flash/video-to-video"
+
+
+def kling_v2v_request(prompt: str, video_url: str, image_url=None):
+    """-> (endpoint, body): `prompt` (required edit instruction), `video_url` (the source MP4, a signed 15-minute link) and an optional reference photo as
+    `image_urls` (a signed link too). Duration, ratio and audio keep the endpoint defaults (the source's length / shape, audio kept)."""
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
+        raise AIError("Описание должно содержать от 1 до 4000 символов.")
+    if not (isinstance(video_url, str) and video_url.startswith("https://")):
+        raise AIError("Нужно исходное видео.")
+    body = {"prompt": prompt.strip(), "video_url": video_url}
+    if image_url is not None:
+        if not (isinstance(image_url, str) and image_url.startswith("https://")):
+            raise AIError("Референс недоступен.")
+        body["image_urls"] = [image_url]
+    return KLING_V2V, body
+
+
+async def generate_kling_v2v(prompt: str, video_url, image_url=None, **kw) -> FalVideo:
+    endpoint, body = kling_v2v_request(prompt, video_url, image_url)
+    data, _ = await run(endpoint, body, "video", "видео", **kw)
+    return FalVideo(data)
+
+
 # ------------------------------------------------------------------ FLUX.1 [dev]
 FLUX_DEV = "fal-ai/flux/dev"
 FLUX_DEV_I2I = "fal-ai/flux/dev/image-to-image"

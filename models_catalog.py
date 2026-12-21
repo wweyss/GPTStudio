@@ -79,6 +79,8 @@ class ModelSpec:
     @property
     def inputs(self) -> tuple:
         """Reference inputs of a video slot that the configured provider endpoint really takes: start_frame, then end_frame (needs start_frame)."""
+        if self.kind == "video" and self.model == V2V_MODEL:
+            return V2V_INPUTS   # Kling 4.0 Flash video-to-video: the source clip + an optional reference photo, never frames / audio
         if self.kind == "video" and self.model == MOTION_MODEL:
             return MOTION_INPUTS   # Kling 2.6 Motion Control: the character photo + the driving clip, never frames / audio
         if self.kind != "video" or ref_limit(self) < 1:
@@ -412,6 +414,15 @@ VIDEO_WEB = (*VIDEO_WEB,
                                  ("pixverse7_5_1080", "1080p", 5, "0.71"), ("pixverse7_10_1080", "1080p", 10, "1.42"),
                                  ("pixverse7_5_2k", "2K", 5, "1.335"), ("pixverse7_10_2k", "2K", 10, "2.67"))),
 )
+# Added 2026-12-21: Kling 4.0 Flash video-to-video (fal.ai `kling/v4/flash/video-to-video`, operator-verified): `prompt` + `video_url` (source MP4, 3-20 s) +
+# optional `image_urls`; $0.063 per billable source second at 720p. The slot price is that of its nominal 5 s, so the per-second rate is fallback_usd / duration.
+V2V_MODEL = "kling/v4/flash/video-to-video"
+V2V_INPUTS = ("ref_video", "ref_image")
+V2V_SECONDS = (3, 20)
+VIDEO_WEB = (*VIDEO_WEB,
+    ModelSpec("kling4_v2v", "video", V2V_MODEL, "Kling 4.0 Flash (видео в видео)", "video",
+              "Kling 4.0 Flash — измените своё видео по описанию, с референс-картинкой или без", "K", brand="kling", hint="правка видео 3–20 с, 720p",
+              fallback_usd=Decimal("0.315"), duration=5, resolution="720p", provider="fal", group="kling4v2v", web_only=True, is_new=True, max_prompt=2500))
 # Kling 2.6 Motion Control (Kie `kling-2.6/motion-control`, kie.ai/kling-2-6, checked 2026-12-21): `input_urls` = [one character photo], `video_urls` = [one
 # driving clip, MP4, 3-30 s], optional `prompt`, `character_orientation` video|image, `mode` 720p|1080p. Billed ONLY by the driving clip's seconds:
 # $0.03/s at 720p, $0.045/s at 1080p. The slot's `fallback_usd` is the price of its nominal `duration` (5 s), so the per-second rate is fallback_usd / duration.
@@ -533,6 +544,13 @@ def ref_video_usd(spec, usd, seconds) -> Decimal:
     if not rate or not seconds or not usd:
         return Decimal(0)
     return Decimal(usd) / max(1, spec.duration) * rate * seconds
+
+
+def v2v_usd(spec, usd, seconds) -> Decimal:
+    """Provider cost of a video-to-video request: the per-second rate (slot price / nominal duration) x the source clip's whole seconds (rounded up, 3..20).
+    Without a clip (catalog / «from» price) the minimum billable clip is priced."""
+    seconds = max(V2V_SECONDS[0], min(V2V_SECONDS[1], math.ceil(seconds or 0)))
+    return Decimal(usd) / max(1, spec.duration) * seconds
 
 
 def motion_usd(spec, usd, seconds) -> Decimal:
@@ -935,6 +953,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
         usd = live_or_fallback(provider_prices.cached_override_usd(spec), spec.fallback_usd)  # a live tariff moves the price up and down
         if tier_usd is not None:
             usd = max(tier_usd, usd)   # the verified tier tariff; a higher live tariff still wins (never sell below cost)
+        if spec.model == V2V_MODEL:
+            usd = v2v_usd(spec, usd, ref_seconds)   # billed by the source clip, not by a nominal duration
         if spec.model == MOTION_MODEL:
             usd = motion_usd(spec, usd, ref_seconds)   # billed by the driving clip, not by a nominal duration
         usd, old, pct = _promo_usd(spec, usd)
@@ -1015,6 +1035,10 @@ async def storefront() -> list[dict]:
             item["refprices"] = [fixed_price(q.api_usd + ref_surcharge_usd(spec.ref_input_usd, n), cbr, spec.category) for n in range(ref_limit(spec) + 1)]
         if spec.kind == "video" and "ref_video" in spec.inputs:   # exact coins of a request with a reference clip of 0..15 s (index = whole seconds, rounded up)
             item["refsecprices"] = [(await quote(spec, catalog, cbr, media, ref_seconds=n)).credits for n in range(REF_VIDEO_SECONDS[1] + 1)]
+        if spec.model == V2V_MODEL:   # exact coins by the source clip's whole seconds 0..20 (0 -> the 3 s minimum); the studio shows them live
+            item["v2v"] = True
+            item["refsec"] = list(V2V_SECONDS)
+            item["refsecprices"] = [(await quote(spec, catalog, cbr, media, ref_seconds=n)).credits for n in range(V2V_SECONDS[1] + 1)]
         if spec.model == MOTION_MODEL:   # exact coins by the driving clip's whole seconds 0..30 (0 -> the 3 s minimum); the studio shows them live
             item["motion"] = True
             item["refsec"] = list(MOTION_SECONDS)

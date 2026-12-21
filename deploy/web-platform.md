@@ -14,7 +14,7 @@ Nothing here is deployed automatically. Merge and production rollout need the ow
 4. **Env** (see `.env.example`): leave `WEB_PLATFORM_ENABLED=0` until Nginx and secrets are ready. Email needs
    `WEB_SESSION_SECRET`, `EMAIL_OTP_SECRET` (>= 32 chars) and SMTP; Yandex needs the three `YANDEX_*` values.
 5. **Nginx**: proxy `/`, `/studio` (`/app` redirects to it), `/miniapp`, `/api/` to `127.0.0.1:8080`; do not log query strings of `/api/auth/yandex/callback`
-   and of `/?tok=`/`data=`/`sig=`; keep `client_max_body_size 26m`; send `X-Real-IP $remote_addr` (rate limits use it).
+   and of `/?tok=`/`data=`/`sig=`; keep `client_max_body_size 60m` (reference clips up to 50 MB; the app limits other uploads to 25 MB itself); send `X-Real-IP $remote_addr` (rate limits use it).
 6. **Telegram**: BotFather menu URL may stay `https://gptstudioai.ru` (landing redirects launches that carry
    `tgWebApp*` in the fragment) — safer is to set it to `https://gptstudioai.ru/miniapp`.
 7. **Linking conflict**: when a Telegram id already owns another account, `link_telegram` returns `conflict` and changes nothing.

@@ -281,6 +281,7 @@ def init_data_user(init_data):
 
 # ------------------------------------------------------------------ web service (Nginx -> 127.0.0.1:8080)
 MAX_UPLOAD = 25 * 1024 * 1024        # whole multipart body
+MAX_REF_UPLOAD = 60 * 1024 * 1024    # ... of a video request with a reference clip (clip <= 50 MB + a photo; nginx client_max_body_size 60m)
 MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
 MAX_EDIT_FORM_IMAGES = 2
 MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1..2)
@@ -293,7 +294,7 @@ MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (M
 COVER_SECONDS = (3.0, 120.0)
 MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
 WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
-REF_LIMITS = {"ref_image": MAX_IMAGE_FILE, "ref_video": 20 * 1024 * 1024, "ref_audio": 10 * 1024 * 1024}   # reference media of a video request (bytes per file)
+REF_LIMITS = {"ref_image": MAX_IMAGE_FILE, "ref_video": 50 * 1024 * 1024, "ref_audio": 10 * 1024 * 1024}   # reference media of a video request (bytes per file)
 VIDEO_RATIOS = ("16:9", "9:16", "1:1")
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/gs-support.js": "docs/gs-support.js", "/gs-support.css": "docs/gs-support.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
@@ -333,8 +334,8 @@ async def read_form(reader, docs=None, samples=None, refs=None):
                 break
             data.extend(chunk)
             total += len(chunk)
-            if len(data) > limit or total > MAX_UPLOAD:
-                raise FormError("Слишком большой запрос (до 25 МБ, фото до 10 МБ).")
+            if len(data) > limit or total > (MAX_REF_UPLOAD if is_ref and name == "ref_video" or "ref_video" in (refs or {}) else MAX_UPLOAD):
+                raise FormError("Слишком большой запрос (до 25 МБ, с видео-референсом — до 60 МБ, фото до 10 МБ).")
         if is_ref:
             if name in refs:
                 raise FormError("Неизвестное поле запроса.")
@@ -360,6 +361,8 @@ async def read_form(reader, docs=None, samples=None, refs=None):
                 fields[name] = data.decode("utf-8")
             except UnicodeDecodeError:
                 raise FormError("Некорректный запрос.") from None
+    if total > MAX_UPLOAD and "ref_video" not in (refs or {}):   # only a request that carries a reference clip may exceed the normal body limit
+        raise FormError("Слишком большой запрос (до 25 МБ, фото до 10 МБ).")
     return fields, images
 
 
@@ -597,8 +600,11 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
             raise FormError("Референсы нельзя сочетать с первым и последним кадром.")
         if "ref_audio" in refs and "ref_image" not in refs and "ref_video" not in refs:
             raise FormError("Референс-аудио нужно сочетать с картинкой или видео.")
-        from models_catalog import MOTION_MODEL, REF_VIDEO_SECONDS, video_units
-        if spec.model == MOTION_MODEL:   # Kling 2.6 Motion Control: exactly the character photo + the driving clip (3-30 s); its length is the price, not a 5/10 s slot
+        from models_catalog import MOTION_MODEL, REF_VIDEO_SECONDS, V2V_MODEL, video_units
+        if spec.model == V2V_MODEL:   # Kling 4.0 Flash video-to-video: the source clip (3-20 s) is required, the photo optional; the clip's length is the price, not a 5/10 s slot
+            if "ref_video" not in refs or "duration" in fields:
+                raise FormError("Видео в видео: загрузите исходное видео (3–20 секунд).")
+        elif spec.model == MOTION_MODEL:   # Kling 2.6 Motion Control: exactly the character photo + the driving clip (3-30 s); its length is the price
             if set(refs) != {"ref_image", "ref_video"} or "duration" in fields:
                 raise FormError("Motion Control: загрузите фото персонажа и видео с движением.")
         elif video_units(spec, int(fields["duration"]) if str(fields.get("duration", "")).isdigit() else None) != 1:
@@ -671,6 +677,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         return out
     if not 1 <= len(prompt) <= media_max:
         raise FormError(f"Описание должно содержать от 1 до {media_max} символов.")
+    if action == "generate" and not refs and fields.get("model") == "kling4_v2v":
+        raise FormError("Видео в видео: загрузите исходное видео (3–20 секунд).")
     if action == "generate" and not refs and fields.get("model") in ("kling26mc_720", "kling26mc_1080"):
         raise FormError("Motion Control: загрузите фото персонажа и видео с движением.")
     if action == "generate":
@@ -698,8 +706,9 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         elif "lyrics" in fields:
             raise FormError("Текст песни доступен только для музыки.")
         if refs:
-            from models_catalog import MOTION_MODEL, MOTION_SECONDS
-            span = MOTION_SECONDS if video_specs.get(fields.get("model")) and video_specs[fields["model"]].model == MOTION_MODEL else REF_VIDEO_SECONDS
+            from models_catalog import MOTION_MODEL, MOTION_SECONDS, V2V_MODEL, V2V_SECONDS
+            vs = video_specs.get(fields.get("model"))
+            span = V2V_SECONDS if vs and vs.model == V2V_MODEL else MOTION_SECONDS if vs and vs.model == MOTION_MODEL else REF_VIDEO_SECONDS
             out["refs"] = {name: check_reference_media(name, data, *span) for name, data in refs.items()}
         if video_frame:
             mimes = [sniff_image_mime(data) for data in images]
@@ -1060,8 +1069,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return reply(200, {"ok": True, "draft": draft})
 
     async def generate(request):
-        if request.content_length is not None and request.content_length > MAX_UPLOAD + 65536:
-            return reply(413, {"ok": False, "error": "Слишком большой запрос (до 25 МБ)."})
+        if request.content_length is not None and request.content_length > MAX_REF_UPLOAD + 65536:   # the exact limit (25 MB, or 60 MB with a reference clip) is enforced while streaming
+            return reply(413, {"ok": False, "error": "Слишком большой запрос (до 25 МБ, с видео-референсом — до 60 МБ)."})
         if not request.content_type.startswith("multipart/"):
             return reply(415, {"ok": False, "error": "Некорректный запрос."})
         try:

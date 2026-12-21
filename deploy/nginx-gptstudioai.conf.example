@@ -11,7 +11,7 @@ server {
     server_name gptstudioai.ru;
     # ssl_certificate / ssl_certificate_key: managed by certbot on the server.
 
-    client_max_body_size 26m;   # photo editor uploads: up to 25 MB (2 photos)
+    client_max_body_size 60m;   # photo editor uploads: up to 25 MB (2 photos); a video request with a reference clip (<= 50 MB + a photo): up to 60 MB
 
     location / {
         proxy_pass http://127.0.0.1:8080;
