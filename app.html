@@ -743,8 +743,8 @@ body.inchat aside .gap{flex:0}.sc-h{font-size:12px;letter-spacing:.06em;text-tra
 .hbchats{display:inline-flex}
 /* model families */
 .fam-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.fam-tabs button{border:1px solid var(--line);background:transparent;color:var(--muted);padding:6px 14px;font-size:14px}.fam-tabs button[aria-selected=true]{color:var(--on-ac);background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
-.vpills{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.fpill{border:1px solid var(--line);background:transparent;color:var(--muted);padding:4px 11px;font-size:12.5px}.fpill{transition:border-color var(--motion-fast),color var(--motion-fast),background var(--motion-fast)}@media(hover:hover){.fpill:not([aria-pressed=true]):hover{color:var(--copper2);border-color:rgba(var(--ac),.55);background:rgba(var(--ac),.1)}}
-.fpill[aria-pressed=true]{color:var(--copper2);border-color:rgba(var(--ac),.55);background:rgba(var(--ac),.1)}
+.vpills{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.fpill{border:1px solid var(--line);background:transparent;color:var(--muted);padding:4px 11px;font-size:12.5px}.fpill{transition:border-color var(--motion-fast),color var(--motion-fast),background var(--motion-fast)}@media(hover:hover){.fpill:hover{color:var(--copper2);border-color:rgba(var(--ac),.55);background:rgba(var(--ac),.1)}}
+.picked>.fpill[aria-pressed=true]{color:var(--copper2);border-color:rgba(var(--ac),.55);background:rgba(var(--ac),.1)}
 .fcard .mfoot{flex-wrap:wrap;gap:8px}.mfrom{color:var(--muted);font-size:12px}.mopen{margin-left:auto}
 /* === v4 fonts: Roboto default; 3 fonts (Roboto / Montserrat / Andika); JetBrains Mono for code === */
 :root{--font:"Roboto",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace}
@@ -2305,7 +2305,7 @@ function modelCards(kinds){const box=el('div',{}),grid=el('div',{});let tab='all
    const paint=()=>{title.textContent=cur.name;desc.textContent=modelBlurb(cur);
     price.textContent='';price.append(cur.soon?'Скоро':(hasFrom(cur)?'от ':'')+lowPrice(cur)+' ',...(cur.soon?[]:[coin()]));pills.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===cur.key)))};
    const seenP=new Map();f.items.forEach(x=>{const lb=x.name.replace(f.name,'').trim()||x.name,p=seenP.get(lb);if(!p||(x.price>0&&x.price<p.price))seenP.set(lb,x)});   // one pill per visible name
-   seenP.forEach((x,lb)=>{const b=el('button',{type:'button',className:'fpill',textContent:lb});b.dataset.k=x.key;b.onclick=()=>{cur=x;paint()};pills.append(b)});
+   seenP.forEach((x,lb)=>{const b=el('button',{type:'button',className:'fpill',textContent:lb});b.dataset.k=x.key;b.onclick=()=>{cur=x;pills.classList.add('picked');paint()};pills.append(b)});
    open.onclick=()=>{const k=KIND_STUDIO[cur.kind];if(!k)return;const dd=draftOf(k);if(dd.model!==cur.key){dd.res='';dd.rid=null}dd.model=cur.key;location.hash='#'+k};
    g.append(el('div',{className:'card mcard fcard'},el('div',{className:'mhead'},el('span',{className:'pv',innerHTML:PROVIDER_ICONS[providerKey(f.items[0])]||PROVIDER_ICONS.default}),el('div',{className:'mtxt'},title,desc),el('span',{className:'mmeta'},el('span',{className:'cat',textContent:CAT_LABEL[f.kind]||''}),badgeEls({...(f.items.find(x=>newKeys.has(x.key))||f.items[0]),is_new:f.items.some(x=>newKeys.has(x.key))}))),f.items.length>1?pills:null,el('div',{className:'mfoot'},price,open)));paint()});
   if(!g.children.length)g.append(el('div',{className:'note',textContent:'Подходящих нейросетей пока нет.'}));grid.append(g)};
