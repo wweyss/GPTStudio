@@ -604,9 +604,10 @@ class WebPlatform(AdminMixin):
         profile = await self.db.account_profile(uid)
         if isinstance(profile, dict):
             staff = await self.is_admin(uid)  # display only: every admin endpoint re-checks on the server
+            mod = not staff and await self.is_support_moderator(uid)
             label = web_label(uid)
             profile = {**profile, "is_admin": staff, "can_publish_trends": staff, "web_label": label, "ref_link": self.web_ref_link(uid),
-                       "trial": await self.trial_info(uid), **({"panel": "/api/admin/panel-bundle"} if staff else {})}
+                       "trial": await self.trial_info(uid), **({"panel": "/api/admin/panel-bundle"} if staff or mod else {}), **({"support_only": True} if mod else {})}
         return reply(200, {"ok": True, "user": profile, "enhance_prices": self.enhance_price_map(), "links": self.public_links(uid),
                            "bonus": {"tg_link": TELEGRAM_LINK_BONUS}, "csrf": wa.csrf_token(token, self.config.session_secret)})
 
@@ -2088,11 +2089,32 @@ class WebPlatform(AdminMixin):
             return "video/mp4"
         return None
 
-    async def admin_gate(self, request, write):
-        """(uid, None) for a signed-in administrator, else (None, error response): 401 anonymous, 403 not an admin / bad CSRF."""
+    async def support_moderator_ids(self):
+        """Accounts the super-admin made support moderators (app_settings `support_moderators`, comma-separated user / Telegram ids)."""
+        raw = (await self.db.get_settings("support_moderators")).get("support_moderators") or ""
+        return {int(x) for x in raw.split(",") if x.strip().isdigit()}
+
+    async def is_support_moderator(self, uid):
+        """A scoped role: ONLY the support desk (admin_gate scope="support"). It never implies is_admin."""
+        ids = await self.support_moderator_ids()
+        if not ids:
+            return False
+        if int(uid) in ids:
+            return True
+        tid = await self.db.account_telegram_id(uid)
+        return tid is not None and int(tid) in ids
+
+    async def admin_gate(self, request, write, scope="admin"):
+        """(uid, None) for a signed-in administrator, else (None, error response): 404 anybody else, 403 bad CSRF.
+        scope="support" additionally lets a support moderator in; a moderator on any other (default) scope gets 403."""
         uid, token = await self.session(request)
-        if uid is None or not await self.is_admin(uid):
-            return None, not_found()  # Zero-Exposure: to everybody else the admin API simply does not exist
+        if uid is None:
+            return None, not_found()
+        if not await self.is_admin(uid):
+            if not await self.is_support_moderator(uid):
+                return None, not_found()  # Zero-Exposure: to everybody else the admin API simply does not exist
+            if scope != "support":
+                return None, reply(403, {"ok": False, "error": "Недостаточно прав."})
         if write and not self.writes_ok(request, token):
             return None, reply(403, {"ok": False, "error": "Запрос отклонён."})
         return uid, None
@@ -2925,6 +2947,10 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/admin/user-publications/{gid}/unpublish", self.admin_publication_remove)
         add("DELETE", "/api/admin/user-publications/{gid}", self.admin_publication_remove)
         add("GET", "/api/admin/support-requests", self.admin_support_list)
+        add("GET", "/api/admin/support/queue", self.admin_support_queue)
+        add("GET", "/api/admin/support/moderators", self.admin_support_moderators)
+        add("POST", "/api/admin/support/moderators", self.admin_support_moderators)
+        add("GET", "/api/admin/support/{rid}/desk", self.admin_support_desk)
         add("POST", "/api/admin/support-requests/{rid}", self.admin_support_status)
         add("GET", "/api/admin/support/settings", self.admin_support_settings)
         add("POST", "/api/admin/support/settings", self.admin_support_settings)
