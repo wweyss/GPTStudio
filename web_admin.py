@@ -124,13 +124,13 @@ class AdminMixin:
 
     # ----------------------------------------------------------------- panel bundle (Zero-Exposure)
     async def admin_panel_bundle(self, request):
-        uid, denied = await self.admin_gate(request, False)
+        uid, denied = await self.admin_gate(request, False, scope="support")
         if denied:
             return denied
         try:
             with open(PANEL_FILE, "rb") as f:
                 body = f.read()
-            if getattr(self, "marketing", None) is not None:
+            if getattr(self, "marketing", None) is not None and await self.is_admin(uid):   # a support moderator gets the desk only
                 marketing_file = os.path.join(os.path.dirname(PANEL_FILE), "marketing", "admin.js")
                 with open(marketing_file, "rb") as f:
                     body = f.read() + b"\n" + body
@@ -218,7 +218,7 @@ class AdminMixin:
     SUPPORT_STATUS_SET = ("new", "in_progress", "done", "rejected", "answered", "auto")
 
     async def admin_support_list(self, request):
-        uid, denied = await self.admin_gate(request, False)
+        uid, denied = await self.admin_gate(request, False, scope="support")
         if denied:
             return denied
         status = request.query.get("status")
@@ -232,8 +232,75 @@ class AdminMixin:
              "ai": {"category": r.get("ai_category"), "needs_human": r.get("ai_needs_human"), "draft": r.get("ai_draft"), "replied": bool(r.get("ai_replied"))}} for r in rows]},
             headers={"Cache-Control": "no-store"})
 
+    # ----------------------------------------------------------------- admin: support desk (2-pane inbox; also open to support moderators)
+    MODERATORS_MAX = 10
+
+    async def admin_support_queue(self, request):
+        """GET /api/admin/support/queue[?closed=1]: the live queue; `waiting_s` = how long the last customer message has been unanswered."""
+        uid, denied = await self.admin_gate(request, False, scope="support")
+        if denied:
+            return denied
+        rows = await self.db.support_desk_queue(closed=request.query.get("closed") == "1")
+        items = []
+        for r in rows:
+            waiting = r["status"] in ("new", "in_progress") and (r["last_author"] or "user") == "user"
+            items.append({"id": int(r["id"]), "kind": r["kind"], "channel": r["channel"], "status": r["status"],
+                          "author": web_label(r["user_id"]) if r["user_id"] is not None else (r["contact_hint"] or "Гость"),
+                          "preview": (r["last_text"] or r["text"] or "")[:140], "last_author": r["last_author"] or "user",
+                          "waiting": waiting, "waiting_s": int(r["age_s"]) if waiting else 0, "age_s": int(r["age_s"])})
+        return web.json_response({"ok": True, "waiting": sum(1 for i in items if i["waiting"]), "items": items}, headers={"Cache-Control": "no-store"})
+
+    async def admin_support_desk(self, request):
+        """GET /api/admin/support/{rid}/desk: the whole right pane in one read-only call: thread, customer card (balance, recent jobs)."""
+        uid, denied = await self.admin_gate(request, False, scope="support")
+        if denied:
+            return denied
+        ticket = await self._ticket(request)
+        if ticket is None:
+            return web.json_response({"ok": False, "error": "Обращение не найдено."}, status=404)
+        owner = ticket["user_id"]
+        thread = await self.db.support_thread(ticket["id"])
+        messages = [{"id": m["id"], "author": m["author"], "text": m["text"], "at": m["at"], "source": m["source"]} for m in thread["messages"]]
+        if thread["channel"] != "chat":
+            messages.insert(0, {"id": 0, "author": "user", "text": ticket["text"], "at": ticket["created_at"].isoformat(), "source": "web"})
+        user = None
+        if owner is not None:
+            bal = await self.db.balances(owner) or {}
+            jobs = await self.db.user_recent_jobs(owner)
+            user = {"id": int(owner), "label": web_label(owner), "paid": int(bal.get("paid_credits") or 0), "bonus": int(bal.get("bonus_credits") or 0),
+                    "jobs": [{"id": str(j["id"]), "model": mc_title(j["model_slot"]), "status": j["status"], "at": j["created_at"].isoformat(),
+                              "charged": j["charged_credits"], "refunded": bool(j["refunded"]), "error": (j["error"] or "")[:120] if j["status"] == "failed" else ""} for j in jobs]}
+        return web.json_response({"ok": True, "ticket": {"id": int(ticket["id"]), "status": ticket["status"], "kind": ticket["kind"], "channel": thread["channel"],
+                                                         "contact": thread["contact"], "job_id": str(ticket["job_id"]) if ticket.get("job_id") else None},
+                                  "messages": messages, "user": user,
+                                  "can_refund": bool(ticket.get("job_id")) and await self.is_admin(uid)}, headers={"Cache-Control": "no-store"})
+
+    async def admin_support_moderators(self, request):
+        """GET/POST /api/admin/support/moderators {add|remove}: only the super-admin hands out the `support` role (default scope: moderators get 403)."""
+        uid, denied = await self.admin_gate(request, request.method != "GET")
+        if denied:
+            return denied
+        ids = sorted(await self.support_moderator_ids())
+        if request.method == "POST":
+            try:
+                body = await request.json()
+                target = parse_account(body.get("add") if body.get("add") is not None else body.get("remove"))
+            except Exception:
+                target, body = None, {}
+            if target is None:
+                return web.json_response({"ok": False, "error": "Укажите ID аккаунта (Telegram ID или #WEB-N)."}, status=400)
+            if body.get("add") is not None:
+                if target not in ids and len(ids) >= self.MODERATORS_MAX:
+                    return web.json_response({"ok": False, "error": f"Не больше {self.MODERATORS_MAX} модераторов."}, status=400)
+                ids = sorted({*ids, target})
+            else:
+                ids = [i for i in ids if i != target]
+            await self.db.set_setting("support_moderators", ",".join(str(i) for i in ids))
+            await self.db.audit(uid, "support_moderator_set", target, {"add": body.get("add") is not None})
+        return web.json_response({"ok": True, "items": [{"id": i, "label": web_label(i)} for i in ids]}, headers={"Cache-Control": "no-store"})
+
     async def admin_support_status(self, request):
-        uid, denied = await self.admin_gate(request, True)
+        uid, denied = await self.admin_gate(request, True, scope="support")
         if denied:
             return denied
         try:
@@ -263,7 +330,7 @@ class AdminMixin:
 
     async def admin_support_context(self, request):
         """GET /api/admin/support/{rid}/context: everything the admin needs to judge a ticket in one modal."""
-        uid, denied = await self.admin_gate(request, False)
+        uid, denied = await self.admin_gate(request, False, scope="support")
         if denied:
             return denied
         ticket = await self._ticket(request)
@@ -283,7 +350,7 @@ class AdminMixin:
 
     async def admin_support_file(self, request):
         """GET /api/admin/support/{rid}/file?i=0: preview of a result file of the ticket's own job (admin only, inline)."""
-        uid, denied = await self.admin_gate(request, False)
+        uid, denied = await self.admin_gate(request, False, scope="support")
         if denied:
             return denied
         ticket = await self._ticket(request)
@@ -302,7 +369,7 @@ class AdminMixin:
 
     async def admin_support_attachment(self, request):
         """Read a screenshot by message ID scoped to the requested ticket. No storage keys in public responses."""
-        uid, denied = await self.admin_gate(request, False)
+        uid, denied = await self.admin_gate(request, False, scope="support")
         if denied:
             return denied
         ticket = await self._ticket(request)
@@ -346,7 +413,7 @@ class AdminMixin:
 
     async def admin_support_reply(self, request):
         """POST /api/admin/support/{rid}/reply {text}: reply to the user (in-app notification + Telegram), status «Отвечено»."""
-        uid, denied = await self.admin_gate(request, True)
+        uid, denied = await self.admin_gate(request, True, scope="support")
         if denied:
             return denied
         try:
