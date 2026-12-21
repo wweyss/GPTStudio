@@ -2521,8 +2521,8 @@ function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'
  b.onclick=()=>{const m=currentModel('video'),pr=twin(m);if(pr){d.model=pr.key;d.rid=null;paint();onPick();return}if(!m||!m.audio_toggle)return;d.mute=!d.mute;d.rid=null;paint();onPick()};b.refresh=paint;paint();return b}
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
   if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,20,30,60].map(n=>[String(n),n+' сек','Kling, Seedance, HappyWan',true])],'5',()=>{});return}
-  if(k==='video'){const ten=sib.find(x=>x.seconds===10),cur=d.long||(m&&m.seconds)||5;
-   const rows=[5,10,20,30,60].map(sec=>{const t=sec>10?ten:sib.find(x=>x.seconds===sec);return [String(sec),sec+' сек',t?t.price*(sec>10?sec/10:1):(sec===5?'':'нет для этой модели'),!t||(sec>10&&!ten)]});
+  if(k==='video'){const ten=sib.find(x=>x.seconds===10),cur=d.long||(m&&m.seconds)||5,refd=Object.keys(d.refs||{}).length>0;
+   const rows=[5,10,20,30,60].map(sec=>{const t=sec>10?ten:sib.find(x=>x.seconds===sec);return [String(sec),sec+' сек',t?t.price*(sec>10?sec/10:1):(sec===5?'':'нет для этой модели'),!t||(sec>10&&(!ten||refd))]});
    optList(panel,close,rows,String(cur),v=>{const sec=+v;if(sec>10){d.long=sec;d.model=ten.key}else{d.long=0;d.model=sib.find(z=>z.seconds===sec).key}d.rid=null;onPick()},'clock');return}
   optList(panel,close,sib.length?sib.map(x=>[x.key,x.seconds+' сек',x.price,false]):[['5','5 сек','',false],['10','10 сек','скоро',true]],sib.length?m.key:'5',v=>{if(sib.length){d.model=v;onPick()}},'clock')});
  p.refresh=()=>{const m=currentModel(k);p.hidden=!!(m&&(m.v2v||m.motion));p.setLabel(ico('clock'),(k==='video'&&d.long&&m&&m.seconds===10?d.long:((m&&m.seconds)||5))+' сек')};p.refresh();p.title='Длительность';p.heading='Длительность';return p}
@@ -2820,7 +2820,9 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
      if(!RTYPE[sl.type].test(f.type)||f.size>(sl.max||10485760)){say(sl.full+'.');return}
      if(size(f)>(sl.ref?REF_TOTAL_V:REF_TOTAL)){say('Общий размер файлов — не больше '+(sl.ref?58:24)+' МБ.');return}
      if(sl.ref&&sl.type!=='image'){const sec=await span(f,sl.type),lo=mo()?3:2,hi=cm().motion?30:cm().v2v?20:15;if(!(sec>0)){say('Не удалось прочитать длительность файла.');return}if(sec<lo||sec>hi){say(sl.label+': длительность от '+lo+' до '+hi+' секунд.');return}f._sec=sec}
-     say('');if(sl.ref)d.refs[sl.id]=f;else d.files[sl.i]=f;draw()};fi.click()};
+     say('');if(sl.ref)d.refs[sl.id]=f;else d.files[sl.i]=f;
+    if(sl.ref&&d.long>10){const c=cm();d.long=0;d.rid=null;if(durP)durP.refresh();toast('В '+(c.group==='wan'?'HappyWan':c.name)+' референсы до 10 сек (выбрано 10 сек). Для роликов 20–30 сек с референсом выберите Kling 4.0 Flash V2V или Kling Motion Control')}
+    draw()};fi.click()};
    const drop=(sl)=>{if(sl.ref){delete d.refs[sl.id];if(sl.id!=='ref_audio'&&!d.refs.ref_image&&!d.refs.ref_video)delete d.refs.ref_audio}else d.files.splice(sl.i,sl.i===0?2:1);draw()};
    const draw=()=>{up.textContent='';const have=ins();
     if(!have.includes('end_frame')&&d.files.length>1){d.endHold=d.files[1];d.files=d.files.slice(0,1)}
