@@ -638,6 +638,8 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
 <link rel="stylesheet" href="/themes.css?v=20261218-2">
 <link rel="stylesheet" href="/gs-music.css?v=1">
 <script defer src="/gs-music.js?v=1"></script>
+<link rel="stylesheet" href="/gs-support.css?v=1">
+<script defer src="/gs-support.js?v=1"></script>
 <script defer src="/gs-mobile.js?v=3"></script>
 </head>
 <body>
@@ -1494,6 +1496,7 @@ window.addEventListener('DOMContentLoaded',function(){
 document.addEventListener('mousedown',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable],.msg .mbody,pre,code,.pfull,.mdesc,.ltxt,.lp,.gterm,.enhres'))return;try{var a=document.activeElement;if(a&&a!==document.body&&!a.matches('input,textarea,select,button,a,[contenteditable="true"]'))a.blur()}catch(x){}try{var s=window.getSelection&&window.getSelection();if(s&&s.rangeCount)s.removeAllRanges()}catch(x){}},true);</script>
 <style>.ckn{position:fixed;left:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:12px;max-width:min(420px,calc(100vw - 32px));padding:10px 12px 10px 14px;border-radius:14px;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 34px rgba(0,0,0,.5);color:var(--text);font-size:13px;line-height:1.45}.ckn[hidden]{display:none}.ckn a{color:var(--copper2)}.ckn .btn{flex:none;min-height:36px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer}body.has-side .ckn{left:calc(var(--side,256px) + 16px)}body.collapsed.has-side .ckn{left:calc(var(--side-c,68px) + 16px)}@media(max-width:899px){body.has-side .ckn,body.collapsed.has-side .ckn{left:16px;bottom:auto;top:80px}}.gs-lite .ckn{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--panel)}</style>
 <div class="ckn" id="ckn" role="region" aria-label="Уведомление о cookies" hidden><span>Мы используем необходимые cookies и localStorage для входа, темы и стабильной работы. <a href="/legal/privacy" target="_blank" rel="noopener">Политика конфиденциальности</a></span><button type="button" class="btn" id="ckn-ok">Понятно</button></div>
+<script>document.addEventListener('DOMContentLoaded',function(){if(window.GSSupport)GSSupport.mount({fab:true,csrf:function(){return (window.gsAuth&&window.gsAuth.csrf)||''}})});</script>
 <script>(function(){var b=document.getElementById('ckn'),k='gs_cookie_ok';try{if(localStorage.getItem(k)==='1')return}catch(e){}b.hidden=false;document.getElementById('ckn-ok').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem(k,'1')}catch(e){}})})();</script>
 </body>
 </html>

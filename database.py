@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0046_projects_grants"
+SCHEMA_REVISION = "0047_support_chat"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -2382,9 +2382,10 @@ class Database:
                     """, chat=chat, message=message, rid=int(request_id), admin=int(admin_id), parent=parent)).scalar_one_or_none()
                 if accepted is None:
                     return False
-            await query(conn, "INSERT INTO support_messages(request_id, author, text) VALUES (:r, :a, :t)", r=int(request_id), a=author, t=str(text)[:2000])
+            await query(conn, "INSERT INTO support_messages(request_id, author, text, source) VALUES (:r, :a, :t, :src)", r=int(request_id), a=author,
+                        t=str(text)[:2000], src="telegram" if group_reply is not None else "web")
             await query(conn, """UPDATE support_requests SET status=:s, admin_reply=:t, replied_at=now(), replied_by=:adm, ai_draft=NULL,
-                                 ai_replied=(ai_replied OR :ai) WHERE id=:i""", s=status, t=str(text)[:2000], adm=admin_id, ai=author == "ai", i=int(request_id))
+                                 last_message_at=now(), ai_replied=(ai_replied OR :ai) WHERE id=:i""", s=status, t=str(text)[:2000], adm=admin_id, ai=author == "ai", i=int(request_id))
             return row["user_id"]
 
     async def add_user_support_message(self, request_id, user_id, text, *, attachment_key=None):
@@ -2435,6 +2436,78 @@ class Database:
         return [{"id": int(r["id"]), "kind": r["kind"], "status": r["status"], "created_at": r["created_at"].isoformat(),
                  "messages": threads[int(r["id"])]} for r in rows]
 
+    # ------------------------------------------------------------------ live support chat (channel='chat' threads of support_requests)
+    CHAT_CAP = 400   # messages per thread; the next message opens a fresh thread (the reader merges all of the owner's chat threads)
+
+    @staticmethod
+    def _chat_owner(user_id, visitor_hash):
+        """SQL fragment + params selecting the chat threads of ONE owner: an account, or a not-yet-signed-in visitor."""
+        if user_id is not None:
+            return "r.user_id=:owner", {"owner": int(user_id)}
+        if visitor_hash:
+            return "r.user_id IS NULL AND r.visitor_hash=:owner", {"owner": str(visitor_hash)}
+        raise ValueError("no owner")
+
+    async def chat_send(self, text, *, user_id=None, visitor_hash=None, contact=None):
+        """The owner writes into their chat. Reopens a closed thread. Returns (request_id, message_id, first_message)."""
+        where, params = self._chat_owner(user_id, visitor_hash)
+        async with self.engine.begin() as conn:
+            row = (await query(conn, f"""SELECT r.id, (SELECT count(*) FROM support_messages WHERE request_id=r.id) AS n
+                                         FROM support_requests r WHERE r.channel='chat' AND {where} ORDER BY r.id DESC LIMIT 1 FOR UPDATE""",
+                               **params)).mappings().one_or_none()
+            first = row is None
+            if row is None or int(row["n"]) >= self.CHAT_CAP:
+                rid = (await query(conn, """INSERT INTO support_requests(user_id, kind, text, channel, visitor_hash, ai_needs_human, last_message_at)
+                                            VALUES (:u, 'chat', :t, 'chat', :v, TRUE, now()) RETURNING id""",
+                                   u=int(user_id) if user_id is not None else None, t=str(text)[:500],
+                                   v=None if user_id is not None else str(visitor_hash))).scalar_one()
+            else:
+                rid = int(row["id"])
+                await query(conn, "UPDATE support_requests SET status='new', resolved_at=NULL, ai_needs_human=TRUE, last_message_at=now() WHERE id=:i", i=rid)
+            if contact:
+                await query(conn, "UPDATE support_requests SET contact_hint=:c WHERE id=:i", c=str(contact)[:120], i=rid)
+            mid = (await query(conn, "INSERT INTO support_messages(request_id, author, text, source) VALUES (:r, 'user', :t, 'web') RETURNING id",
+                               r=rid, t=str(text)[:2000])).scalar_one()
+        return int(rid), int(mid), first
+
+    async def chat_messages(self, *, user_id=None, visitor_hash=None, after=0, limit=100):
+        """All chat messages of the owner (every chat thread, oldest first): the last `limit`, or those after id `after`."""
+        where, params = self._chat_owner(user_id, visitor_hash)
+        limit = max(1, min(int(limit), 200))
+        async with self.engine.connect() as conn:
+            if after:
+                rows = (await query(conn, f"""SELECT m.id, m.author, m.text, m.source, m.created_at FROM support_messages m JOIN support_requests r ON r.id=m.request_id
+                                              WHERE r.channel='chat' AND {where} AND m.id>:after ORDER BY m.id LIMIT :n""", after=int(after), n=limit, **params)).mappings().all()
+            else:
+                rows = list(reversed((await query(conn, f"""SELECT m.id, m.author, m.text, m.source, m.created_at FROM support_messages m JOIN support_requests r ON r.id=m.request_id
+                                              WHERE r.channel='chat' AND {where} ORDER BY m.id DESC LIMIT :n""", n=limit, **params)).mappings().all()))
+            meta = (await query(conn, f"""SELECT r.status, r.contact_hint FROM support_requests r WHERE r.channel='chat' AND {where} ORDER BY r.id DESC LIMIT 1""",
+                                **params)).mappings().one_or_none()
+        return {"status": meta["status"] if meta else None, "contact": (meta["contact_hint"] or "") if meta else "",
+                "messages": [{"id": int(m["id"]), "author": "support" if m["author"] == "admin" else m["author"], "text": m["text"],
+                              "source": m["source"], "at": m["created_at"].isoformat()} for m in rows]}
+
+    async def chat_unread(self, *, user_id=None, visitor_hash=None):
+        """Operator / AI messages the owner has not seen yet, across all their chat threads."""
+        where, params = self._chat_owner(user_id, visitor_hash)
+        async with self.engine.connect() as conn:
+            return int((await query(conn, f"""SELECT count(*) FROM support_messages m JOIN support_requests r ON r.id=m.request_id
+                                              WHERE r.channel='chat' AND {where} AND m.author IN ('admin','ai') AND m.id>r.user_read_msg_id""", **params)).scalar_one())
+
+    async def chat_mark_read(self, *, user_id=None, visitor_hash=None):
+        where, params = self._chat_owner(user_id, visitor_hash)
+        async with self.engine.begin() as conn:
+            await query(conn, f"""UPDATE support_requests r SET user_read_msg_id=COALESCE((SELECT max(id) FROM support_messages WHERE request_id=r.id), 0)
+                                  WHERE r.channel='chat' AND {where}""", **params)
+
+    async def claim_visitor_chats(self, visitor_hash, user_id):
+        """A visitor signed in: their pre-login chat threads now belong to the account (the visitor hash is cleared). Returns the number moved."""
+        if not visitor_hash or user_id is None:
+            return 0
+        async with self.engine.begin() as conn:
+            return (await query(conn, "UPDATE support_requests SET user_id=:u, visitor_hash=NULL WHERE channel='chat' AND user_id IS NULL AND visitor_hash=:v",
+                                u=int(user_id), v=str(visitor_hash))).rowcount or 0
+
     async def support_attachments(self, request_id):
         """Admin-only callers: resolve screenshots through the ticket, never a client-provided path."""
         async with self.engine.connect() as conn:
@@ -2458,18 +2531,20 @@ class Database:
         """Server-derived context for an operator. Never return credentials, provider IDs or prompts."""
         async with self.engine.connect() as conn:
             row = (await query(conn, """
-                SELECT r.id, r.user_id, r.kind, r.status, r.ai_needs_human, r.ai_category, r.job_id,
+                SELECT r.id, r.user_id, r.kind, r.status, r.ai_needs_human, r.ai_category, r.job_id, r.contact_hint,
                        u.username, u.telegram_id, m.id AS user_message_id, m.text,
                        (m.attachment_key IS NOT NULL) AS has_attachment
                 FROM support_requests r LEFT JOIN users u ON u.user_id=r.user_id
                 JOIN LATERAL (SELECT id, text, attachment_key FROM support_messages
                               WHERE request_id=r.id AND author='user' ORDER BY id DESC LIMIT 1) m ON TRUE
-                WHERE r.id=:rid AND r.user_id IS NOT NULL
+                WHERE r.id=:rid
                 """, rid=int(request_id))).mappings().one_or_none()
             if row is None:
                 return None
             result = dict(row)
             uid = result["user_id"]
+            if uid is None:
+                return result
             if financial:
                 payment = (await query(conn, """
                     SELECT status, credits, amount_minor, currency, created_at FROM payment_intents
@@ -2482,7 +2557,7 @@ class Database:
                     ORDER BY CASE WHEN id=CAST(:job AS UUID) THEN 0 ELSE 1 END, created_at DESC LIMIT 1
                     """, uid=uid, job=str(result["job_id"]) if result["job_id"] else None)).mappings().one_or_none()
                 result["job"] = dict(job) if job else None
-        result["balance"] = await self.balances(uid)
+        result["balance"] = await self.balances(uid) if uid is not None else None   # a pre-login chat visitor has no account
         return result
 
     async def claim_support_card(self, rid, mid, chat_id):
