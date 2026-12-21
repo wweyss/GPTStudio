@@ -74,6 +74,7 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 | Шапка `.top` | 30 (`.edge` на мобильном 31) |
 | `.chatpanel` (мобильный slide-over), `.selbar` | 60, 90 |
 | `.tour` | 3000 |
+| Чат поддержки: `.sw-fab` (лендинг, правый нижний угол; выше баннера cookies `.ckn` (60) на ≤560px через `.ckn:not([hidden])~.sw-fab`) / панель `.sw-panel` (лендинг `--sw-z` 61, студия 75 — выше `.ucomposer:focus-within` 70, ниже `.selbar` 90) | 60 / 61 · 75 |
 | `#ny-snow-canvas` | 9999 |
 | `.litebar` | 10000 |
 | Портал «Вселенной идей» `.universe-portal-overlay` | 99999 |
@@ -111,3 +112,4 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 - **Shift-выделение (все страницы, включая Mini App)**: `html,body{user-select:none}`, текст включается только для пузырей чата, `pre/code`, `input/textarea/[contenteditable=true]`; `*:focus:not(:focus-visible){outline:none!important}`; `mousedown` (capture) вне текстовых зон сбрасывает `getSelection()`, чтобы поздний `Shift` не подсвечивал контейнеры.
 - **Лендинг, меню «Нейросети»**: заголовок группы не дублирует пилюлю модели; Grok 4.3 / 4.7 объединены в одну запись «Grok 4.3/4.7»; голосовые инструменты показаны под нейросетью, которая их обеспечивает (`VOICE_FAM`: ElevenLabs, Chatterbox).
 - Ссылки на студию — `/studio[#…]` (`/app` → 301 с query), не `app.html#…`.
+- **Чат поддержки** (`docs/gs-support.css|js`, общий для `landing.html` и `app.html`): стеклянная панель `.sw-panel` (radius 24px, glass как у модалок, не `dialog`: не блокирует страницу), шапка со статусом `.sw-dot` (В сети / Не в сети, часы «10:00–22:00 ВЛД / 03:00–15:00 МСК»), четыре пилюли `.sw-chip` с быстрыми ответами, пузыри `.sw-m`, поле контакта для гостя `.sw-contact`, отправка `.btn.main`. Лендинг: круглая `.sw-fab` 56px справа снизу; студия: кнопка `.ncbell.sw-trg` в правой капсуле шапки (перед «Очередью») и пункты «Чат с поддержкой» в меню профиля и разделе «Поддержка»; панель под шапкой справа (`.sw-top`), на ≤640px — bottom sheet со скруглением сверху 24px. Бейдж `.sw-badge` — токен `--ac-hi`. Только токены, без inline-стилей; `.gs-lite` снимает блюр.

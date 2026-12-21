@@ -32,6 +32,7 @@ from database import BudgetExceeded, TELEGRAM_LINK_BONUS, THEME_ALIASES, THEMES
 import moderation
 import web_auth as wa
 import support_media
+import support_chat as sc
 import legal_docs
 import payment_gateways as pg
 from web_admin import AdminMixin, web_label, not_found, VIRTUAL_BASE
@@ -1271,6 +1272,94 @@ class WebPlatform(AdminMixin):
         if uid is None:
             return reply(401, {"ok": False, "error": "Войдите, чтобы увидеть обращения."})
         return reply(200, {"ok": True, "threads": await self.db.user_support_threads(uid)})
+
+    # ----------------------------------------------------------------- live support chat (widget on the landing page and in the studio)
+    async def chat_owner(self, request):
+        """(uid, session token, visitor hash). A signed-in account owns its threads; the pre-login `gs_sv` cookie is claimed by the account on first use."""
+        uid, token = await self.session(request)
+        vh = sc.visitor_hash(request.cookies.get(sc.COOKIE), self.config.session_secret) if self.config.secrets_ok else None
+        if uid is not None and vh:
+            try:
+                await self.db.claim_visitor_chats(vh, uid)
+            except Exception:
+                log.warning("support chat visitor threads were not claimed")
+        return uid, token, vh
+
+    def chat_rate(self, key, limit, window=3600):
+        now = asyncio.get_running_loop().time()
+        recent = [t for t in self._support_log.get(key, []) if now - t < window]
+        if len(recent) >= limit:
+            return False
+        self._support_log[key] = [*recent, now]
+        return True
+
+    async def support_chat_thread(self, request):
+        """GET /api/web/support-chat/thread?after=<id>: the owner's chat (account or visitor cookie) + live availability. Empty for a stranger."""
+        uid, _, vh = await self.chat_owner(request)
+        out = {"ok": True, "authed": uid is not None, "availability": sc.availability(), "faq": sc.faq_public(), "messages": [], "unread": 0, "contact": ""}
+        if uid is not None or vh:
+            after = request.query.get("after", "0")
+            data = await self.db.chat_messages(user_id=uid, visitor_hash=None if uid is not None else vh, after=int(after) if after.isdigit() and len(after) <= 18 else 0)
+            out.update(messages=data["messages"], contact=data["contact"], status=data["status"])
+            out["unread"] = await self.db.chat_unread(user_id=uid, visitor_hash=None if uid is not None else vh)
+        return reply(200, out)
+
+    async def support_chat_unread(self, request):
+        """GET /api/web/support-chat/unread: badge polling; strangers cost no database query."""
+        uid, _, vh = await self.chat_owner(request)
+        n = await self.db.chat_unread(user_id=uid, visitor_hash=None if uid is not None else vh) if (uid is not None or vh) else 0
+        return reply(200, {"ok": True, "unread": n, "online": sc.availability()["online"]})
+
+    async def support_chat_message(self, request):
+        """POST /api/web/support-chat/message {text, contact?}: a signed-in user (CSRF) or a visitor (same-origin + cookie) writes to the operators."""
+        uid, token, vh = await self.chat_owner(request)
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        if not request.content_type.startswith("application/json") or (request.content_length or 0) > 4096:
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        body = await self._json(request)
+        text = sc.clean_text(body.get("text")) if isinstance(body, dict) else None
+        if text is None:
+            return reply(400, {"ok": False, "error": f"Сообщение: от {sc.MIN_TEXT} до {sc.MAX_TEXT} символов."})
+        contact = sc.clean_contact(body.get("contact")) if uid is None else ""
+        new_token = None
+        if uid is None:
+            if not self.config.secrets_ok:
+                return reply(503, {"ok": False, "error": "Чат временно недоступен."})
+            if vh is None:
+                new_token = sc.new_visitor_token()
+                vh = sc.visitor_hash(new_token, self.config.session_secret)
+            ip = "ip:" + wa.ip_hash(client_ip(request), self.config.session_secret)
+            if not (self.chat_rate("chv" + vh, 12) and self.chat_rate("chi" + ip, 30)):
+                return reply(429, {"ok": False, "error": "Слишком много сообщений. Попробуйте позже."})
+        elif not self.chat_rate(f"chu{uid}", 40):
+            return reply(429, {"ok": False, "error": "Слишком много сообщений. Попробуйте позже."})
+        try:
+            rid, _mid, first = await self.db.chat_send(text, user_id=uid, visitor_hash=None if uid is not None else vh, contact=contact or None)
+        except Exception:
+            log.warning("support chat message was not stored")
+            return reply(503, {"ok": False, "error": "Не удалось отправить. Попробуйте позже."})
+        if self.support_route is not None:
+            self.support_route(rid, source="Чат на сайте", updated=not first, force=True)   # same Telegram card as a ticket; Reply posts back into this chat
+        else:
+            self.queue_support_notice(rid, updated=not first)
+        response = reply(200, {"ok": True, "availability": sc.availability()})
+        if new_token:
+            response.set_cookie(sc.COOKIE, new_token, max_age=sc.COOKIE_TTL, secure=True, httponly=True, samesite="Lax", path="/")
+        return response
+
+    async def support_chat_read(self, request):
+        """POST /api/web/support-chat/read: the owner opened the chat, so the unread badge resets."""
+        uid, token, vh = await self.chat_owner(request)
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        if uid is not None or vh:
+            await self.db.chat_mark_read(user_id=uid, visitor_hash=None if uid is not None else vh)
+        return reply(200, {"ok": True})
+
+    async def support_chat_faq(self, request):
+        """GET /api/web/support-chat/faq: four instant-answer chips (static, no AI call, no ticket)."""
+        return reply(200, {"ok": True, "faq": sc.faq_public(), "availability": sc.availability()})
 
     async def dialogs(self, request):
         uid, _ = await self.session(request)
@@ -2875,6 +2964,11 @@ class WebPlatform(AdminMixin):
         add("GET", "/s/{token}/cover", self.share_cover)
         add("POST", "/api/web/support", self.support)
         add("GET", "/api/web/support/threads", self.support_threads)
+        add("GET", "/api/web/support-chat/thread", self.support_chat_thread)
+        add("GET", "/api/web/support-chat/unread", self.support_chat_unread)
+        add("GET", "/api/web/support-chat/faq", self.support_chat_faq)
+        add("POST", "/api/web/support-chat/message", self.support_chat_message)
+        add("POST", "/api/web/support-chat/read", self.support_chat_read)
         add("POST", "/api/web/support/{rid}/reply", self.support_user_reply)
         add("GET", "/api/web/dialogs", self.dialogs)
         add("POST", "/api/web/dialogs", self.dialog_new)
