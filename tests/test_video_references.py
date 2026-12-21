@@ -49,7 +49,7 @@ class Capabilities(unittest.TestCase):
 
     def test_every_slot_with_references_is_openrouter_native(self):
         for s in mc.CATALOG:
-            if set(s.inputs) & set(mc.REF_MEDIA_SLOTS) and s.model != mc.V2V_MODEL:   # Kling 4.0 Flash video-to-video is fal-only: see test_kling_v2v
+            if set(s.inputs) & set(mc.REF_MEDIA_SLOTS) and s.model not in (mc.V2V_MODEL, mc.MOTION_MODEL):   # Kling 4.0 Flash video-to-video is fal-only: see test_kling_v2v
                 self.assertEqual((s.kind, s.provider), ("video", ""))
 
 

@@ -72,9 +72,13 @@ class SupportSessions:
 
 
 def card_text(ctx, source, updated=False):
-    rid, uid = int(ctx["id"]), int(ctx["user_id"])
-    lines = [f"💬 {'Дополнение' if updated else 'Обращение'} №{rid}", f"Источник: {source[:40]}",
-             f"ID аккаунта: {uid}", f"Telegram ID: {ctx.get('telegram_id') or 'не привязан'}"]
+    rid, uid = int(ctx["id"]), ctx.get("user_id")
+    lines = [f"💬 {'Дополнение' if updated else 'Обращение'} №{rid}", f"Источник: {source[:40]}"]
+    if uid is None:   # a pre-login visitor of the website chat: no account, only the optional contact they typed
+        contact = re.sub(r"[\x00-\x1f\x7f]", " ", str(ctx.get("contact_hint") or "")).strip()[:80]
+        lines += ["Гость сайта (без входа)", f"Контакт: {contact or 'не указан'}"]
+    else:
+        lines += [f"ID аккаунта: {int(uid)}", f"Telegram ID: {ctx.get('telegram_id') or 'не привязан'}"]
     username = str(ctx.get("username") or "").lstrip("@")
     if re.fullmatch(r"[A-Za-z0-9_]{1,32}", username):
         lines.append("Пользователь: @" + username)

@@ -854,7 +854,7 @@ class WebJobs:
         out = []
         for item in params.get("refs") or []:
             role = item.get("role")
-            if role == "ref_image" and getattr(spec, "model", None) != mc.V2V_MODEL:
+            if role == "ref_image" and getattr(spec, "model", None) not in (mc.V2V_MODEL, mc.MOTION_MODEL):
                 data = self.storage.read(item["key"])
                 if data is None:
                     raise AIError("Референс недоступен.")

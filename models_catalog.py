@@ -81,6 +81,8 @@ class ModelSpec:
         """Reference inputs of a video slot that the configured provider endpoint really takes: start_frame, then end_frame (needs start_frame)."""
         if self.kind == "video" and self.model == V2V_MODEL:
             return V2V_INPUTS   # Kling 4.0 Flash video-to-video: the source clip + an optional reference photo, never frames / audio
+        if self.kind == "video" and self.model == MOTION_MODEL:
+            return MOTION_INPUTS   # Kling 2.6 Motion Control: the character photo + the driving clip, never frames / audio
         if self.kind != "video" or ref_limit(self) < 1:
             return ()
         frames = ("start_frame", "end_frame") if self.model in END_FRAME_MODELS else ("start_frame",)
@@ -421,6 +423,18 @@ VIDEO_WEB = (*VIDEO_WEB,
     ModelSpec("kling4_v2v", "video", V2V_MODEL, "Kling 4.0 Flash (видео в видео)", "video",
               "Kling 4.0 Flash — измените своё видео по описанию, с референс-картинкой или без", "K", brand="kling", hint="правка видео 3–20 с, 720p",
               fallback_usd=Decimal("0.315"), duration=5, resolution="720p", provider="fal", group="kling4v2v", web_only=True, is_new=True, max_prompt=2500))
+# Kling 2.6 Motion Control (Kie `kling-2.6/motion-control`, kie.ai/kling-2-6, checked 2026-12-21): `input_urls` = [one character photo], `video_urls` = [one
+# driving clip, MP4, 3-30 s], optional `prompt`, `character_orientation` video|image, `mode` 720p|1080p. Billed ONLY by the driving clip's seconds:
+# $0.03/s at 720p, $0.045/s at 1080p. The slot's `fallback_usd` is the price of its nominal `duration` (5 s), so the per-second rate is fallback_usd / duration.
+MOTION_MODEL = "kling-2.6/motion-control"
+MOTION_INPUTS = ("ref_image", "ref_video")
+MOTION_SECONDS = (3, 30)
+# Added 2026-12-21: Kling 2.6 Motion Control (Kie only, no fallback to the text-to-video slots). One slot per mode; the price is the driving clip's seconds x rate.
+VIDEO_WEB = (*VIDEO_WEB,
+    *(ModelSpec(key, "video", MOTION_MODEL, "Kling 2.6 Motion Control", "video",
+                "Kling 2.6 Motion Control — перенесите движение из видео на своего персонажа по фото", "K", brand="kling", hint=f"движение с видео на фото, {res}",
+                fallback_usd=Decimal(rate) * 5, duration=5, resolution=res, provider="kie", group="kling26mc", web_only=True, is_new=True)
+      for key, res, rate in (("kling26mc_720", "720p", "0.03"), ("kling26mc_1080", "1080p", "0.045"))))
 
 # Added 2026-12-19: Veo sound CHANGES the price, so each (resolution, sound) tier is its own slot and the composer's sound pill switches between the twins (the quote,
 # reserve and provider call always use the tier that was shown). OpenRouter USD per second (no audio / with audio), x 4 s:
@@ -536,6 +550,13 @@ def v2v_usd(spec, usd, seconds) -> Decimal:
     """Provider cost of a video-to-video request: the per-second rate (slot price / nominal duration) x the source clip's whole seconds (rounded up, 3..20).
     Without a clip (catalog / «from» price) the minimum billable clip is priced."""
     seconds = max(V2V_SECONDS[0], min(V2V_SECONDS[1], math.ceil(seconds or 0)))
+    return Decimal(usd) / max(1, spec.duration) * seconds
+
+
+def motion_usd(spec, usd, seconds) -> Decimal:
+    """Provider cost of a Motion Control request: the per-second rate (slot price / nominal duration) x the driving clip's whole seconds (rounded up).
+    Without a clip (catalog / «from» price) the minimum billable clip is priced."""
+    seconds = max(MOTION_SECONDS[0], min(MOTION_SECONDS[1], math.ceil(seconds or 0)))
     return Decimal(usd) / max(1, spec.duration) * seconds
 
 
@@ -934,6 +955,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
             usd = max(tier_usd, usd)   # the verified tier tariff; a higher live tariff still wins (never sell below cost)
         if spec.model == V2V_MODEL:
             usd = v2v_usd(spec, usd, ref_seconds)   # billed by the source clip, not by a nominal duration
+        if spec.model == MOTION_MODEL:
+            usd = motion_usd(spec, usd, ref_seconds)   # billed by the driving clip, not by a nominal duration
         usd, old, pct = _promo_usd(spec, usd)
         extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
         return _pinned(spec, Quote(spec, spec.model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=provider_enabled(spec),
@@ -1016,6 +1039,10 @@ async def storefront() -> list[dict]:
             item["v2v"] = True
             item["refsec"] = list(V2V_SECONDS)
             item["refsecprices"] = [(await quote(spec, catalog, cbr, media, ref_seconds=n)).credits for n in range(V2V_SECONDS[1] + 1)]
+        if spec.model == MOTION_MODEL:   # exact coins by the driving clip's whole seconds 0..30 (0 -> the 3 s minimum); the studio shows them live
+            item["motion"] = True
+            item["refsec"] = list(MOTION_SECONDS)
+            item["refsecprices"] = [(await quote(spec, catalog, cbr, media, ref_seconds=n)).credits for n in range(MOTION_SECONDS[1] + 1)]
         if spec.res_usd and tier_route_ready(spec):   # exact coins of every tier (x photos when the provider bills references): the live estimate never guesses
             limit = ref_limit(spec) if spec.ref_input_usd > 0 else 0
             item["resolutions"] = list(spec.resolutions)

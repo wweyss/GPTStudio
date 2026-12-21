@@ -115,6 +115,7 @@ KNOWN_KIE_ROUTES = {
     "pixverse7_5": "pixverse-v7/text-to-video", "pixverse7_10": "pixverse-v7/text-to-video",
     **{f"pixverse7_{sec}_{tier}": "pixverse-v7/text-to-video" for sec in (5, 10) for tier in ("480", "1080", "2k")},
     "kling45p_480_10": "kling-4.5-preview/text-to-video",
+    "kling26mc_720": "kling-2.6/motion-control", "kling26mc_1080": "kling-2.6/motion-control",   # kie.ai/kling-2-6 (2026-12-21): $0.03/s 720p, $0.045/s 1080p by the driving clip's seconds
     "qwen_image3": "qwen3/text-to-image",     # kie.ai/qwen-image-3: ~$0.024 per output image (1K and 2K)
     "wan3_720": "wan/3-0-video", "wan3_1080": "wan/3-0-video",
     "wan3": "wan/3-0-video",                  # live /api/v1/models 2026-12-18: 480P $0.04/s · 720P $0.08/s · 1080P $0.16/s (OpenRouter slot: $0.25 for 5 s)
@@ -125,6 +126,17 @@ KNOWN_KIE_ROUTES = {
 QWEN_RATIOS = {"1:1": "1:1", "3:2": "3:2", "2:3": "2:3", "4:3": "4:3", "3:4": "3:4", "16:9": "16:9", "9:16": "9:16", "21:9": "21:9", "4:5": "3:4", "5:4": "4:3"}
 VIDEO_RATIO = "16:9"
 SEEDREAM_RATIOS = {"1:1": "1:1", "4:3": "4:3", "3:4": "3:4", "16:9": "16:9", "9:16": "9:16", "2:3": "2:3", "3:2": "3:2", "21:9": "21:9", "4:5": "3:4", "5:4": "4:3"}
+
+
+def motion_payload(prompt, resolution, image_url, video_url) -> dict:
+    """`kling-2.6/motion-control` input (kie.ai/kling-2-6, 2026-12-21): `input_urls` = [the character photo], `video_urls` = [the driving clip, 3-30 s],
+    `character_orientation` video|image (the clip's orientation is kept) and `mode` 720p|1080p. Both files are signed 15-minute links; the prompt is optional."""
+    if not (isinstance(image_url, str) and image_url.startswith("https://") and isinstance(video_url, str) and video_url.startswith("https://")):
+        raise AIError("Нужны фото персонажа и видео с движением.")
+    payload = {"input_urls": [image_url], "video_urls": [video_url], "character_orientation": "video", "mode": resolution if resolution in ("720p", "1080p") else "720p"}
+    if prompt:
+        payload["prompt"] = prompt
+    return payload
 
 
 def video_payload(kie_id, prompt, duration, resolution, audio=False, ratio=None) -> dict:

@@ -297,7 +297,7 @@ WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked 
 REF_LIMITS = {"ref_image": MAX_IMAGE_FILE, "ref_video": 50 * 1024 * 1024, "ref_audio": 10 * 1024 * 1024}   # reference media of a video request (bytes per file)
 VIDEO_RATIOS = ("16:9", "9:16", "1:1")
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
-STATIC_FILES = {"/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
+STATIC_FILES = {"/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/gs-support.js": "docs/gs-support.js", "/gs-support.css": "docs/gs-support.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
 PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
 VOICE_NAME = re.compile(r"[A-Za-z]{1,20}\.mp3")
@@ -600,10 +600,13 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
             raise FormError("Референсы нельзя сочетать с первым и последним кадром.")
         if "ref_audio" in refs and "ref_image" not in refs and "ref_video" not in refs:
             raise FormError("Референс-аудио нужно сочетать с картинкой или видео.")
-        from models_catalog import REF_VIDEO_SECONDS, V2V_MODEL, video_units
+        from models_catalog import MOTION_MODEL, REF_VIDEO_SECONDS, V2V_MODEL, video_units
         if spec.model == V2V_MODEL:   # Kling 4.0 Flash video-to-video: the source clip (3-20 s) is required, the photo optional; the clip's length is the price, not a 5/10 s slot
             if "ref_video" not in refs or "duration" in fields:
                 raise FormError("Видео в видео: загрузите исходное видео (3–20 секунд).")
+        elif spec.model == MOTION_MODEL:   # Kling 2.6 Motion Control: exactly the character photo + the driving clip (3-30 s); its length is the price
+            if set(refs) != {"ref_image", "ref_video"} or "duration" in fields:
+                raise FormError("Motion Control: загрузите фото персонажа и видео с движением.")
         elif video_units(spec, int(fields["duration"]) if str(fields.get("duration", "")).isdigit() else None) != 1:
             raise FormError("Референсы доступны только для видео 5 или 10 секунд.")
     image_refs = (action == "generate" and 1 <= len(images) <= MAX_FORM_IMAGES
@@ -676,6 +679,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         raise FormError(f"Описание должно содержать от 1 до {media_max} символов.")
     if action == "generate" and not refs and fields.get("model") == "kling4_v2v":
         raise FormError("Видео в видео: загрузите исходное видео (3–20 секунд).")
+    if action == "generate" and not refs and fields.get("model") in ("kling26mc_720", "kling26mc_1080"):
+        raise FormError("Motion Control: загрузите фото персонажа и видео с движением.")
     if action == "generate":
         music = browser and fields.get("model") in {s.key for s in MUSIC_WEB}
         if not music and fields.get("model") not in {s.key for s in (*IMAGE_ALL, *VIDEO, *((*VIDEO_WEB, *VIDEO_LONG) if browser else ()))}:
@@ -701,8 +706,9 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         elif "lyrics" in fields:
             raise FormError("Текст песни доступен только для музыки.")
         if refs:
-            from models_catalog import V2V_MODEL, V2V_SECONDS
-            span = V2V_SECONDS if video_specs.get(fields.get("model")) and video_specs[fields["model"]].model == V2V_MODEL else REF_VIDEO_SECONDS
+            from models_catalog import MOTION_MODEL, MOTION_SECONDS, V2V_MODEL, V2V_SECONDS
+            vs = video_specs.get(fields.get("model"))
+            span = V2V_SECONDS if vs and vs.model == V2V_MODEL else MOTION_SECONDS if vs and vs.model == MOTION_MODEL else REF_VIDEO_SECONDS
             out["refs"] = {name: check_reference_media(name, data, *span) for name, data in refs.items()}
         if video_frame:
             mimes = [sniff_image_mime(data) for data in images]
