@@ -152,11 +152,13 @@ def resolve_model(name):
     return key, ("" if key else f"Модель «{raw}» не найдена в каталоге.")
 
 
-def model_problem(key, refs):
-    """Reason why a card must stay switched off, '' when the model can serve it."""
+def model_problem(key, refs, allow_video=False):
+    """Reason why a card must stay switched off, '' when the model can serve it. allow_video: the card's media is an MP4 made by a video model."""
     spec = mc.ALL.get(key)
     if spec is None:
         return "Модель не найдена в каталоге."
+    if spec.kind == "video" and allow_video and refs == 0:
+        return ""
     if spec.kind != "image":
         return "Видео и музыка пока не публикуются в трендах."
     if refs > 0 and (not spec.ref_image or mc.ref_limit(spec) < refs):
@@ -204,6 +206,11 @@ def parse_items(pkg):
     return items, errors
 
 
+def assets_of(entry):
+    raw = entry.get("assets")
+    return [a for a in raw if isinstance(a, dict)] if isinstance(raw, list) else []
+
+
 def parse_item(pkg, entry, num, ref):
     title = _text(entry.get("title"), "title", LIMITS["title"])
     category = _text(entry.get("category"), "category", LIMITS["category"], False)
@@ -222,6 +229,8 @@ def parse_item(pkg, entry, num, ref):
     prompt = _text(prompt, "prompt", LIMITS["prompt"])
     key, _note = resolve_model(entry.get("model"))
     problem = model_problem(key, refs)
+    if problem and mc.ALL.get(key) is not None and mc.ALL[key].kind == "video":
+        problem = model_problem(key, refs, allow_video=any(str(a.get("file", "")).lower().endswith(".mp4") for a in assets_of(entry)))
     if entry.get("status") not in (None, "accepted", "approved") or entry.get("publish_candidate") is False:
         problem = problem or "Карточка не отмечена к публикации."
     assets = entry.get("assets")
