@@ -3966,14 +3966,13 @@ function trendCompare(w,t){w.textContent='';w.classList.add('tcmp');w.style.aspe
  const up=()=>{drag=false;setTimeout(()=>{moved=false},0)};w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up);w.addEventListener('dragstart',e=>e.preventDefault());
  w.addEventListener('click',e=>{if(moved||e.target===r){moved=false;e.stopPropagation()}},true)}
 const HEART_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.4 4.8 6.6 4.8c1.9 0 3.5 1 4.4 2.5.9-1.5 2.5-2.5 4.4-2.5 3.2 0 5.1 3.2 3.9 6.5-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
-function likeStore(){try{const a=JSON.parse(localStorage.getItem('gs.likes')||'[]');return new Set(Array.isArray(a)?a.map(String):[])}catch(e){return new Set()}}
-function likeSave(id,on){const s=likeStore();on?s.add(String(id)):s.delete(String(id));try{localStorage.setItem('gs.likes',JSON.stringify([...s]))}catch(e){}}
-function isLiked(t){return !!state.user&&(!!t.liked||likeStore().has(String(t.id)))}
-function likeBtn(t){const num=t.source!=='user'&&/^\d+$/.test(String(t.id)),b=el('button',{type:'button',className:'tlike'});let on=isLiked(t),n=Math.max(0,+t.likes_count||0)+(on&&!t.liked&&!(num&&state.user)?1:0);
+function isLiked(t){return !!state.user&&!!t.liked}
+function likeTarget(t){return t.source==='user'?{entity_type:'user_trend',entity_id:String(t.gid||String(t.id).replace(/^u:/,''))}:/^\d+$/.test(String(t.id))?{entity_type:'site_trend',entity_id:String(t.id)}:null}
+function likeBtn(t){const b=el('button',{type:'button',className:'tlike'}),tg=likeTarget(t);let on=isLiked(t),n=Math.max(0,+t.likes_count||0),busy=false;
  const paint=()=>{b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',(on?'Убрать лайк: ':'Нравится: ')+(t.title||''));b.innerHTML=HEART_SVG+'<span>'+n+'</span>'};paint();
  b.onpointerdown=e=>e.stopPropagation();b.onkeydown=e=>e.stopPropagation();
- b.onclick=async e=>{e.stopPropagation();e.preventDefault();if(!state.user){openAuth();return}on=!on;n=Math.max(0,n+(on?1:-1));t.liked=on;t.likes_count=n;likeSave(t.id,on);paint();
-  if(!(num&&state.user))return;const r=await api('/api/web/trends/'+t.id+'/like',{method:'POST',body:'{}'});if(r.ok){on=!!r.liked;n=r.likes_count;t.liked=on;t.likes_count=n;likeSave(t.id,on);paint()}};return b}
+ b.onclick=async e=>{e.stopPropagation();e.preventDefault();if(!state.user){openAuth();return}if(!tg||busy)return;busy=true;const o=on,m=n;on=!on;n=Math.max(0,n+(on?1:-1));paint();  // optimistic, then the server total wins
+  const r=await api('/api/likes/toggle',{method:'POST',body:JSON.stringify(tg)});busy=false;if(r.ok){on=!!r.liked;n=r.likes_count}else{on=o;n=m}t.liked=on;t.likes_count=n;paint()};return b}
 const TASPECT=['4/5','1/1','3/4','5/6','4/3'];
 function trendCard(t,i,onOpen,plain,fixAr){const c=el('article',{className:'tmc',role:'listitem',tabIndex:0,'aria-label':t.title});
  const w=el('div',{className:'tmw'});if(!t.media_url)w.style.aspectRatio=TASPECT[i%TASPECT.length];if(t.g||!t.media_url)w.style.background=t.g||'#17171c';

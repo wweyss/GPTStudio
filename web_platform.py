@@ -1953,7 +1953,14 @@ class WebPlatform(AdminMixin):
 
     async def public_trends(self, request):
         rows = [r for r in await self.db.list_trends(24) if work_kind(r)]
-        return reply(200, {"ok": True, "items": [self.trend_public(r) for r in rows if self.work_file(r)[0]]},
+        items = [self.trend_public(r) for r in rows if self.work_file(r)[0]]
+        try:
+            stats = await self.db.entity_like_stats("user_trend", [i["id"] for i in items])
+        except Exception:
+            stats = {}
+        for it in items:
+            it["likes_count"] = stats.get(it["id"], (0, False))[0]
+        return reply(200, {"ok": True, "items": items},
                      headers={"Cache-Control": "public, max-age=60", "X-Content-Type-Options": "nosniff"})
 
     async def watermark_job_id(self, uid):
@@ -2549,6 +2556,29 @@ class WebPlatform(AdminMixin):
             return reply(404, {"ok": False, "error": "Не найдено."})
         return reply(200, {"ok": True, "liked": result[0], "likes_count": result[1]})
 
+    async def likes_toggle(self, request):
+        """POST /api/likes/toggle {entity_type: site_trend|user_trend, entity_id} -> {liked, likes_count}; guests get 401 (no local-only likes)."""
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        body = body if isinstance(body, dict) else {}
+        kind, eid = body.get("entity_type"), str(body.get("entity_id") or "")
+        if kind == "site_trend" and eid.isdigit() and len(eid) <= 18:
+            result = await self.db.toggle_site_trend_like(uid, eid)
+        elif kind == "user_trend" and len(eid) <= 40:
+            result = await self.db.toggle_entity_like(uid, kind, eid)
+        else:
+            result = None
+        if result is None:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return reply(200, {"ok": True, "liked": result[0], "likes_count": result[1]})
+
     async def admin_error_reports(self, request):
         uid, denied = await self.admin_gate(request, False)
         if denied:
@@ -2931,6 +2961,7 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/web/admin/trend-submissions/{gid}/style-ref", self.admin_submission_style)
         add("POST", "/api/web/site-trends/{tid}/use", self.site_trend_use)
         add("POST", "/api/web/trends/{tid}/like", self.site_trend_like)
+        add("POST", "/api/likes/toggle", self.likes_toggle)
         add("GET", "/api/web/admin/theme-stats", self.admin_theme_stats)
         add("POST", "/api/web/admin/theme-split", self.admin_theme_split)
         add("POST", "/api/web/admin/bg-glow", self.admin_bg_glow)

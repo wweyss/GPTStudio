@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0047_support_chat"
+SCHEMA_REVISION = "0048_entity_likes"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -2228,6 +2228,33 @@ class Database:
             count = (await query(conn, "UPDATE site_trends SET likes_count=GREATEST(0, likes_count + :d) WHERE id=:t RETURNING likes_count",
                                  d=1 if fresh is not None else -1, t=int(trend_id))).scalar_one()
         return fresh is not None, int(count)
+
+    async def toggle_entity_like(self, user_id, entity_type, entity_id):
+        """Like / unlike an approved user work (one like per user): (liked, likes_count), None when the work is not public."""
+        import uuid
+        try:
+            gid = str(uuid.UUID(str(entity_id)))
+        except ValueError:
+            return None
+        async with self.engine.begin() as conn:
+            if (await query(conn, "SELECT 1 FROM generation_jobs WHERE id=CAST(:i AS UUID) AND trend_status='approved' AND hidden_at IS NULL FOR SHARE", i=gid)).scalar_one_or_none() is None:
+                return None
+            fresh = (await query(conn, "INSERT INTO entity_likes(entity_type, entity_id, user_id) VALUES (:t, :i, :u) ON CONFLICT DO NOTHING RETURNING user_id",
+                                 t=entity_type, i=gid, u=user_id)).scalar_one_or_none()
+            if fresh is None:
+                await query(conn, "DELETE FROM entity_likes WHERE entity_type=:t AND entity_id=:i AND user_id=:u", t=entity_type, i=gid, u=user_id)
+            count = (await query(conn, "SELECT count(*) FROM entity_likes WHERE entity_type=:t AND entity_id=:i", t=entity_type, i=gid)).scalar_one()
+        return fresh is not None, int(count)
+
+    async def entity_like_stats(self, entity_type, ids, viewer=None):
+        """{id: (likes_count, liked_by_viewer)} for the given entity ids."""
+        ids = [str(i) for i in ids]
+        if not ids:
+            return {}
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT entity_id, count(*) AS n, bool_or(user_id = CAST(:v AS BIGINT)) AS mine FROM entity_likes "
+                                      "WHERE entity_type=:t AND entity_id = ANY(:ids) GROUP BY entity_id", t=entity_type, ids=ids, v=viewer)).mappings().all()
+        return {r["entity_id"]: (int(r["n"]), bool(r["mine"])) for r in rows}
 
     async def liked_site_trend_ids(self, user_id):
         async with self.engine.connect() as conn:

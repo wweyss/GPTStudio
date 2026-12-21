@@ -159,6 +159,10 @@ class AdminMixin:
             liked = await self.db.liked_site_trend_ids(viewer) if viewer is not None else set()
         except Exception:
             liked = set()
+        try:
+            ustats = await self.db.entity_like_stats("user_trend", [str(r["id"]) for r in users], viewer)
+        except Exception:
+            ustats = {}
         items = []
         for r in site:
             it = self.site_item(r)
@@ -170,6 +174,7 @@ class AdminMixin:
             it = self.trend_public(r)
             it.update(source="user", id="u:" + it["id"], gid=it["id"], created_at=r["created_at"].isoformat(), stars=0,
                       category=classify(r["prompt"]), description="", badge="", official=False, mine=viewer is not None and int(r["user_id"]) == int(viewer))
+            it["likes_count"], it["liked"] = ustats.get(str(r["id"]), (0, False))
             items.append(it)
         if sort == "new":
             items.sort(key=lambda i: i["created_at"], reverse=True)
