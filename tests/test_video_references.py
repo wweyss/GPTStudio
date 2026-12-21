@@ -49,7 +49,7 @@ class Capabilities(unittest.TestCase):
 
     def test_every_slot_with_references_is_openrouter_native(self):
         for s in mc.CATALOG:
-            if set(s.inputs) & set(mc.REF_MEDIA_SLOTS):
+            if set(s.inputs) & set(mc.REF_MEDIA_SLOTS) and s.model != mc.MOTION_MODEL:   # Kling 2.6 Motion Control is Kie-only: see test_kling_motion_control
                 self.assertEqual((s.kind, s.provider), ("video", ""))
 
 

@@ -2268,8 +2268,11 @@ class WebBackend:
     async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False, ratio=None, last_frame=None, references=None):
         sound = {"audio": True} if audio else {}
 
-        async def kie_call(slot, task=None):  # text-to-video only; a start frame stays with the native provider
-            payload = kie_client.video_payload(kie_client.media_route(slot), prompt, duration, resolution, audio, ratio)
+        async def kie_call(slot, task=None, links=None):  # text-to-video only (Motion Control: photo + clip links); a start frame stays with the native provider
+            if links is not None and not task:
+                payload = kie_client.motion_payload(prompt, resolution, links.get("ref_image"), links.get("ref_video"))
+            else:
+                payload = {} if task else kie_client.video_payload(kie_client.media_route(slot), prompt, duration, resolution, audio, ratio)
             paid = []
             # the saved task id carries a «kie:» prefix, so a restart polls the SAME Kie task and never hands it to another provider
             remember = (lambda task_id: on_request(kie_client.TASK_PREFIX + task_id)) if on_request is not None else None
@@ -2277,10 +2280,12 @@ class WebBackend:
             return fal_client.FalVideo(data, api_usd=paid[0] if paid else None)
         only = self._kie_slot(model, duration, resolution)
         if only:   # a Kie-only model: text-to-video, one provider, no fallback; a saved task id (kie:...) is polled again, never recreated
-            if first_frame is not None or last_frame is not None or references:
-                raise AIError("Эта модель создаёт видео только по тексту.")
+            motion = mc.ALL[only].model == mc.MOTION_MODEL   # Kling 2.6 Motion Control: the character photo + the driving clip, as signed links, nothing else
+            if first_frame is not None or last_frame is not None or (references and not motion) or (motion and not references and not resume):
+                raise AIError("Для Motion Control нужны фото персонажа и видео с движением." if motion else "Эта модель создаёт видео только по тексту.")
+            links = dict(references or []) if motion else None
             saved_id = str(resume) if resume else ""
-            result = await kie_call(only, saved_id[len(kie_client.TASK_PREFIX):] if saved_id.startswith(kie_client.TASK_PREFIX) else None)
+            result = await kie_call(only, saved_id[len(kie_client.TASK_PREFIX):] if saved_id.startswith(kie_client.TASK_PREFIX) else None, links)
             note_provider("kie")
             return result
         saved = str(resume) if resume else ""

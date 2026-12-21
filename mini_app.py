@@ -597,8 +597,11 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
             raise FormError("Референсы нельзя сочетать с первым и последним кадром.")
         if "ref_audio" in refs and "ref_image" not in refs and "ref_video" not in refs:
             raise FormError("Референс-аудио нужно сочетать с картинкой или видео.")
-        from models_catalog import REF_VIDEO_SECONDS, video_units
-        if video_units(spec, int(fields["duration"]) if str(fields.get("duration", "")).isdigit() else None) != 1:
+        from models_catalog import MOTION_MODEL, REF_VIDEO_SECONDS, video_units
+        if spec.model == MOTION_MODEL:   # Kling 2.6 Motion Control: exactly the character photo + the driving clip (3-30 s); its length is the price, not a 5/10 s slot
+            if set(refs) != {"ref_image", "ref_video"} or "duration" in fields:
+                raise FormError("Motion Control: загрузите фото персонажа и видео с движением.")
+        elif video_units(spec, int(fields["duration"]) if str(fields.get("duration", "")).isdigit() else None) != 1:
             raise FormError("Референсы доступны только для видео 5 или 10 секунд.")
     image_refs = (action == "generate" and 1 <= len(images) <= MAX_FORM_IMAGES
                   and fields.get("model") in {s.key for s in IMAGE_ALL if s.ref_image})
@@ -668,6 +671,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         return out
     if not 1 <= len(prompt) <= media_max:
         raise FormError(f"Описание должно содержать от 1 до {media_max} символов.")
+    if action == "generate" and not refs and fields.get("model") in ("kling26mc_720", "kling26mc_1080"):
+        raise FormError("Motion Control: загрузите фото персонажа и видео с движением.")
     if action == "generate":
         music = browser and fields.get("model") in {s.key for s in MUSIC_WEB}
         if not music and fields.get("model") not in {s.key for s in (*IMAGE_ALL, *VIDEO, *((*VIDEO_WEB, *VIDEO_LONG) if browser else ()))}:
@@ -693,7 +698,9 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         elif "lyrics" in fields:
             raise FormError("Текст песни доступен только для музыки.")
         if refs:
-            out["refs"] = {name: check_reference_media(name, data, *REF_VIDEO_SECONDS) for name, data in refs.items()}
+            from models_catalog import MOTION_MODEL, MOTION_SECONDS
+            span = MOTION_SECONDS if video_specs.get(fields.get("model")) and video_specs[fields["model"]].model == MOTION_MODEL else REF_VIDEO_SECONDS
+            out["refs"] = {name: check_reference_media(name, data, *span) for name, data in refs.items()}
         if video_frame:
             mimes = [sniff_image_mime(data) for data in images]
             if not all(mimes):
