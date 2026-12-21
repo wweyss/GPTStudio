@@ -49,7 +49,7 @@ class Capabilities(unittest.TestCase):
 
     def test_every_slot_with_references_is_openrouter_native(self):
         for s in mc.CATALOG:
-            if set(s.inputs) & set(mc.REF_MEDIA_SLOTS):
+            if set(s.inputs) & set(mc.REF_MEDIA_SLOTS) and s.model != mc.V2V_MODEL:   # Kling 4.0 Flash video-to-video is fal-only: see test_kling_v2v
                 self.assertEqual((s.kind, s.provider), ("video", ""))
 
 
@@ -138,6 +138,15 @@ class MultipartReader(unittest.IsolatedAsyncioTestCase):
             await self.read([("ref_video", b"a"), ("ref_video", b"b")], {})
         with self.assertRaises(mini_app.FormError):   # over the per-slot limit
             await self.read([("ref_audio", b"x" * (mini_app.REF_LIMITS["ref_audio"] + 1))], {})
+        with self.assertRaises(mini_app.FormError):   # a reference clip may be up to 50 MB, not a byte more
+            await self.read([("ref_video", b"x" * (50 * 1024 * 1024 + 1))], {})
+        refs = {}
+        await self.read([("ref_video", b"x" * (30 * 1024 * 1024)), ("ref_image", b"y" * 1024)], refs)   # above the normal 25 MB body limit, only with a clip
+        self.assertEqual(len(refs["ref_video"]), 30 * 1024 * 1024)
+        with self.assertRaises(mini_app.FormError):   # the whole body of a request with a clip stays within 60 MB
+            await self.read([("ref_video", b"x" * (50 * 1024 * 1024)), ("ref_image", b"y" * (10 * 1024 * 1024 + 1))], {})
+        with self.assertRaises(mini_app.FormError):   # without a clip the body limit stays 25 MB
+            await self.read([("images[]", b"x" * (9 * 1024 * 1024)), ("images[]", b"x" * (9 * 1024 * 1024)), ("images[]", b"x" * (8 * 1024 * 1024 + 1))], {})
         with self.assertRaises(mini_app.FormError):   # the field is unknown without the collector (Telegram path)
             await self.read([("ref_image", b"x")], None)
 

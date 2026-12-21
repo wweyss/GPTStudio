@@ -834,7 +834,7 @@ class WebJobs:
         extra = {"first_frame": frames[0]} if frames else {}
         if len(frames) > 1:
             extra["last_frame"] = frames[1]
-        refs = self._reference_links(params)
+        refs = self._reference_links(params, spec)
         if refs:
             extra["references"] = refs
         if params.get("ratio") in ("16:9", "9:16", "1:1"):   # also with a start frame (a 4:3 photo for 9:16 Reels); the saved prompt is never changed
@@ -848,18 +848,18 @@ class WebJobs:
         reported = getattr(out, "api_usd", None)
         return self._media(out.data, "video/mp4", out.filename, q, reported, await self.actual_credits(spec, q, reported))
 
-    def _reference_links(self, params):
+    def _reference_links(self, params, spec=None):
         """[(role, value)] of a video's reference media for the provider: the photo as bytes (data URL), a clip / recording as a signed 15-minute
         link (the file is deleted when the job ends). A vanished file or a missing signing secret fails the job: the reservation goes back."""
         out = []
         for item in params.get("refs") or []:
             role = item.get("role")
-            if role == "ref_image":
+            if role == "ref_image" and getattr(spec, "model", None) != mc.V2V_MODEL:
                 data = self.storage.read(item["key"])
                 if data is None:
                     raise AIError("Референс недоступен.")
                 out.append((role, (data, item["mime"])))
-            elif role in ("ref_video", "ref_audio"):
+            elif role in ("ref_image", "ref_video", "ref_audio"):   # video-to-video: fal fetches the optional photo by link too
                 link = signed_input.url(item["key"])
                 if not link:
                     raise AIError("Сервис временно недоступен.")
