@@ -8,7 +8,7 @@
 - **Каталог и цены**: `models_catalog.py` (ключ → spec, `fallback_usd`), `pricing.py` (формулы), `provider_prices.py` (живые тарифы + DB-настройки), `provider_routing.py` (порядок и fallback).
 - **Провайдеры**: `provider_registry.py` (шесть провайдеров: openrouter, deepseek, requesty, proxyapi, kie, fal; нет ключа — звено выпадает из цепочек), `ai_provider.py` (OpenRouter и прямые OpenAI-совместимые звенья, общий proxy Xray, `AIError/TransientError/UnknownOutcome`), `fal_client.py`, `kie_client.py`, `music_provider.py` (Suno/голос).
 - **Деньги/БД**: `database.py` (класс `Database`), `payments.py`, `payment_gateways.py`, `anti_abuse.py`, `moderation.py`. Миграции — `migrations/` (Alembic).
-- **Страницы** (`mini_app.py`): `landing.html` — публичная; `app.html` — веб-студия (SPA, `admin_panel.js` — админка внутри неё); `index.html` — Telegram Mini App.
+- **Страницы** (`mini_app.py`): `landing.html` — публичная; `app.html` — веб-студия, канонический URL `/studio` (`/app` отдаёт 301 с сохранением query; статические серверы `tests/qa/*` должны отображать `/studio` → `app.html`) (SPA, `admin_panel.js` — админка внутри неё); `index.html` — Telegram Mini App.
 - **Зеркало**: `index.html` ≡ `docs/index.html` (GitHub Pages, запасной вариант через `sendData`) — проверять `cmp`. `app.html` и `landing.html` не зеркалятся. Статика: `themes.css`, `docs/gs-*.js`, `docs/gs-music.css`, `static/`, `assets/` (явный allowlist `STATIC_FILES` в `mini_app.py`).
 
 - **Бренд**: исходный прозрачный SVG — `brand/gptstudio-logo.svg` (публичный `/gptstudio-logo.svg`). `python scripts/sync_gptstudio_logo.py` синхронизирует встроенные SVG с отдельными ID для шапки и сайдбара, favicon и зеркала Mini App (`docs/index.html`, `docs/themes.css`, `docs/favicon.svg`). Три цветовых стопа используют существующие `--ac-hi/mid/lo`. `social-preview-v3.jpg` — утверждённое статичное изображение для OG/Twitter и аватарки Telegram; прежний URL v2 оставлен доступным. `brand_assets.sync_bot_avatar` при запуске в фоновой задаче меняет фотографию именно подключённого бота один раз на SHA-256 изображения (ключ `brand_avatar_sha256:<bot_id>` в существующей `app_settings`); при ошибке не блокирует polling, повторяет при следующем запуске. Настройки тем отдельных пользователей не меняют общую аватарку Telegram.
@@ -63,7 +63,7 @@
 - **Публичная страница `/s/{token}`** (`web_platform.share_page`, `SHARE_PAGE`): `og:image` — обложка `/s/{token}/cover` (только музыка с обложкой; токен-ограниченный маршрут, пробный водяной знак — как у `/media`), иначе `social-preview-v3.jpg` (видео/текст/музыка без обложки); для музыки показывается текст. Новые коды — 8 символов base62 (`Database.ensure_private_share`, повтор при коллизии); поиск принимает длины 7–8 и 16–64, поэтому старые 32-символьные ссылки работают без миграции. Неизвестные коды ограничены по IP (`share_blocked`, 20 промахов за 10 минут → 429). `hero.webp` остаётся только в Mini App.
 
 ## 3c. Студия: витрина стилей и сценариев
-`app.html` → `showcase(k,d,comp)` (режимы `images` и `editor`): горизонтальная стеклянная лента `.ushow` над композером. Стили — миниатюры `/static/styles/<id>.webp`, сценарии фоторедактора — существующие `PRESET_ICONS` и однострочные описания `SCEN_DESC`. Всегда открыта: единственный селектор стиля/сценария (пилюли-переключателя и поповера «Стили» в `.ucomp-bar` нет). Только `app.html` (Mini App `index.html` не затронут). Проверка: `tests/ui_showcase_check.py`.
+`app.html` → `showcase(k,d,comp)` (режимы `images` и `editor`): горизонтальная стеклянная лента `.ushow` над композером. Стили — миниатюры `/static/styles/<id>.webp`, сценарии фоторедактора — существующие `PRESET_ICONS` и однострочные описания `SCEN_DESC`. Закрыта по умолчанию: открывается пилюлей-переключателем «Стили» / «Сценарии» (`.ustog.ushow-tg`) в `.ucomp-bar`; поповера «Стили» нет. Только `app.html` (Mini App `index.html` не затронут). Проверка: `tests/ui_showcase_check.py`.
 
 ## 4. Поддержка
 - Бот: `main.py` — `/support`, `/paysupport`, `/cancel`, сохранение текста и скриншотов в существующей CRM. `bot_support.py` — состояние диалога (15 минут, после перезапуска раздел help не запускает платную генерацию), маршрутизация и отдельный Router для группы.
@@ -101,7 +101,7 @@ See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
 `GENERATION_RETENTION_DAYS` (по умолчанию 90) — срок файлов (`ResultStorage.sweep`) и потолок истории (`history_retention`: 1h/24h/7d/30d/90d, миграция `0043_retention_90d`). Работы, опубликованные в Трендах (`trend_status='approved'`), исключены из очистки: файл результата, обложка и копия «До» (`result.before`) остаются (`Database.approved_trend_keys` передаётся в `sweep(keep=…)`; при сбое запроса очистка пропускается), а TTL-скрытие истории их не трогает. Админские карточки (`<root>/site`) постоянные.
 
 ### Актуальный каталог моделей (проверено по `models_catalog.py`)
-- Текст: Grok 4.3 / 4.7 (`grok43`, `grok47`), GPT-5.3 Codex (`codex`). Картинки: Seedream 5.5, Qwen Image 3, GPT Image 2.5 Sunburst, Ideogram V3. Видео: Kling 4.5 Preview (480p/1080p, звук), PixVerse V7, Wan 3.0. Точные ключи, id и цены — в `models_catalog.py` и `docs/MODEL_STACK_2026-12.md`; не дублировать здесь.
+- Актуальные модели, ключи, id и цены — только в `models_catalog.py` и `docs/MODEL_STACK_2026-12.md`; здесь не перечисляются.
 - Фоторедактор — многошаговые сценарии (несколько действий за одно задание, один резерв) и апскейл через `kie/image-upscale` (только одно фото).
 - Библиотека: срок хранения 90 дней; файлы `before`/`after` опубликованных (`approved`) трендов защищены постоянно (`approved_trend_keys` → `sweep(keep=…)`).
 - Водяной знак снимается бесплатно, если у пользователя `has_paid` или `total_coins > 0`.
@@ -125,3 +125,13 @@ See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
 ### «Проекты»: автопривязка и передача (PR 3, только `app.html`, без новых API/миграций)
 - Активный проект — `PRJ.cur` (`sessionStorage gs.project`), ставится при открытии `#project/<id>`, сбрасывается «Все работы» или × в бейдже; исчезнувший проект (404 / нет в списке) сбрасывается сам. После принятия задания (`202`, `generation_id`) клиент вызывает `POST /api/projects/assign` (`kind=job`); для чата — только когда текущий диалог новый (≤1 сообщения) — `kind=dialog`. Привязка идёт отдельным запросом после создания: `/api/miniapp/generate`, цены, резервы и capture/refund не затрагиваются; при сбое привязки работа остаётся «без проекта».
 - «В проект…» у чата и «Преобразовать в проект» у локальной папки (`gs.folders`: создаёт проект, переносит `w:<uuid>`, локальную папку не удаляет) используют те же `/api/projects`. Передача фото из проекта в видео/обработку/чат кладёт файл в `draftOf(mode).files` и сохраняет активный проект.
+
+### Guard 422/400 для необязательных полей (картинки и видео)
+- Изображения (`fal_client.drop_rejected_field`, `IMAGE_OPTIONAL` = `aspect_ratio`, `output_format`, `enable_safety_checker`, `num_images`, `strength`, `resolution`; fal и Kie): ответ 422, называющий необязательное поле, — поле убирается и запрос повторяется; не более `MAX_FIELD_DROPS` = 2, третье отклонение — ошибка. Никогда не удаляются `prompt`, референсы (`image_urls`) и оплаченный тир `resolution` (сбрасывается только базовый 1K); 422 у не-картинок и прочие ошибки не повторяются (`tests/test_image_field_guard.py`).
+- Видео: тот же принцип для `aspect_ratio` (см. «Формат» выше); платный тир (качество) не отбрасывается.
+
+### AI Radar (`ai_radar.py`)
+`MAX_ALERTS` = 6 уведомлений за цикл опроса (остаток помечается просмотренным), `SEND_DELAY` 1.2 с между отправками в Telegram, `TelegramRetryAfter` — один повтор после паузы (≤ 60 с), записи старше `MAX_AGE_DAYS` = 7 дней помечаются просмотренными без уведомления (без даты — сохраняются); `SEEN_LIMIT` 3000.
+
+### Тренды и импорт
+Видео-карточка тренда допускается только как MP4 у видеомодели без референсов (`trend_import.model_problem(allow_video=True)`, `refs == 0`). Зарезервированные диапазоны ID пакетов: 100–130 (batch2, `launch-101…130`), 2701–2727 (Новый год 2027, `launch-2701…`); повторный импорт обновляет карточки, не дублирует.

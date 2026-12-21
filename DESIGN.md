@@ -54,7 +54,7 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 - Сайдбар (desktop): рейка 64 px, подписи `.lb` схлопываются в `max-width:0` + `overflow:hidden`, у ссылок в рейке `gap:0` — ничего не выходит за стеклянную панель. Мини-плеер `.gplayer`: свёрнутый — обложка 40 px, × `.gp-x`; появление/скрытие — `.off` (opacity + max-height), не `hidden`.
 - Композер `.ucomp`: нижний padding 8px (mobile — 6px), `.ucomp-bar` `margin-top:6px; min-height:34px` — панель пилюль прижата к нижней границе.
 - Публичная страница шеринга `/s/{code}`: токены `:root` (`--bg --panel --text --muted --copper(2) --ac --on-ac`), glass-карточка radius 24px, CTA как `.btn.main`, блок текста для музыки.
-- **Витрина «Стили / Сценарии»** (Studio, `images` и `editor`): `section.ushow` над `.ucomp` — стекло `rgba(18,19,22,.82)` + blur 18px, radius 18px, высота ≤ 136px, `.ushow-track` со `scroll-snap`, карточки `.ushow-c` (radius 14px, миниатюра `.ushow-i` 64px / 56px на мобильном; `.sel` — `rgba(var(--cu),.16)`), это единственный выбор стиля / сценария (без пилюли-переключателя и без поповера «Стили» в `.ucomp-bar`); лента всегда открыта, повторный клик по выбранной карточке снимает сценарий. На `.gs-lite` блюр снят, `prefers-reduced-motion` отключает переход. Без inline-стилей и новых цветов.
+- **Витрина «Стили / Сценарии»** (Studio, `images` и `editor`): `section.ushow` над `.ucomp` — стекло `rgba(18,19,22,.82)` + blur 18px, radius 18px, высота ≤ 136px, `.ushow-track` со `scroll-snap`, карточки `.ushow-c` (radius 14px, миниатюра `.ushow-i` 64px / 56px на мобильном; `.sel` — `rgba(var(--cu),.16)`), лента закрыта по умолчанию и открывается пилюлей-переключателем «Стили» / «Сценарии» (`.ustog.ushow-tg`) в `.ucomp-bar` (один контрол на режим, поповера «Стили» нет); повторный клик по выбранной карточке снимает сценарий. На `.gs-lite` блюр снят, `prefers-reduced-motion` отключает переход. Без inline-стилей и новых цветов.
 - Админка, цены и провайдеры: строка модели — название, `Модель: <slug>`, кнопка `.btn.sm.admchain` «Цепочка: A → B → C»; шапка — `.admprov` с пилюлями `.tag` (● ключ задан / ○ нет) и строка «Сработал fallback: N за 24 ч».
 - **Фокус (a11y)**: сырой белый прямоугольник браузера (`outline` по умолчанию) нигде не показываем — ни на `<summary>` (FAQ), ни на `button/a/input/textarea/[tabindex]`. Глобально `:focus{outline:none}`, при клике ничего; для клавиатуры `:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(var(--ac),.5)}` (токен `--ac`, работает во всех темах). Белые `outline:#fff` запрещены; точечные кольца `2px solid var(--copper2)` допустимы.
 - **Forbidden:** sharp-cornered/unstyled native dialogs; a bordered card nested inside a bordered card (double borders — use background tint or divider instead); one-off colors/radii.
@@ -66,11 +66,24 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 - Touch targets ≥36px (primary 44–46px). Respect `prefers-reduced-motion` and `@media (hover:hover)` for hover effects.
 - **Rule:** reuse existing CSS variables and component classes. New UI needs a class in the stylesheet using tokens above; no ad-hoc inline `style`, hardcoded accent colors, or new radius/blur values. Keep `index.html` and `docs/index.html` identical.
 
+### Слои (z-index, `app.html`)
+| Слой | z-index |
+|---|---|
+| Композер `.ucomposer` (studiomode) / `:focus-within` | 8 / 70 |
+| Сайдбар `aside` | 25 |
+| Шапка `.top` | 30 (`.edge` на мобильном 31) |
+| `.chatpanel` (мобильный slide-over), `.selbar` | 60, 90 |
+| `.tour` | 3000 |
+| `#ny-snow-canvas` | 9999 |
+| `.litebar` | 10000 |
+| Портал «Вселенной идей» `.universe-portal-overlay` | 99999 |
+Лайтбокс `dialog.lib-dlg` и модалки — нативный top layer (`showModal`), z-index не нужен. Boot veil и `.gspane` на `main` отсутствуют: при появлении добавить в таблицу. Новый слой — по этой шкале, без произвольных значений.
+
 ## 6. Studio & Library: дополнения
 - **Lightbox библиотеки** `dialog.lib-dlg`: две колонки (медиа / детали и действия), зум `1x–4x` колесом мыши и pinch; на мобильном — одна колонка.
 - **«Как считается стоимость» (`ⓘ`)**: модалка `.pinfo-dlg` с живой разбивкой цены; цвет «ок/выгода» — токен `--ok` (`--ok-rgb`), не хардкод.
 - **Шапка**: единая правая капсула (аккаунт, баланс, тема) вместо россыпи кнопок.
-- **Витрины `Стили` / `Сценарии`**: сворачиваются одной пилюлей-переключателем `.ustog.ushow-tg` в `.ucomp-bar` (рядом с `+`; по одному контролу на режим), лента `.ushow` плавно схлопывается (`.off`: max-height/opacity/transform), дорожка листается колесом мыши (`deltaY → scrollLeft`).
+- **Витрины `Стили` / `Сценарии`** (пилюля «Стили» остаётся в композере как переключатель витрины): сворачиваются одной пилюлей-переключателем `.ustog.ushow-tg` в `.ucomp-bar` (рядом с `+`; по одному контролу на режим), лента `.ushow` плавно схлопывается (`.off`: max-height/opacity/transform), дорожка листается колесом мыши (`deltaY → scrollLeft`).
 - **Анимации студии**: карточка `.uwel` и пилюли фона `.ubgseg` появляются через `--motion-*` + `--ease-premium`; композер (`.studio-compose-fold`) при прокрутке вниз плавно уезжает в язычок `.studio-compose-tab` и возвращается при прокрутке вверх/клике, оставаясь выше медиа-сцены (`z-index`). `prefers-reduced-motion` отключает переходы.
 - **Тренды**: колонки бесконечной ленты зациклены и движутся с разной скоростью.
 - **Референс стиля**: окно предложения в тренды `dialog.mdlg.glassdlg.srefdlg` при 2+ входных фото — сетка `.sref-grid` кнопок `.sref` (`aria-pressed`, выбранная — `--copper` + `rgba(var(--ac),.35)`) и карточка «Без фото-референса» (`.sref.none`); ничего не выбрано заранее, CTA `.btn.main` неактивна до выбора. В просмотре тренда — `.tlb-sref` (миниатюра 56px + «Референс стиля»).
@@ -96,3 +109,5 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 
 - **Портал «Вселенной идей» и студия (web, не Mini App)**: `landing.html` → `/studio#ideas` (на `localhost:8765` — `app.html#ideas`; алиас `#trends`) — чистый кроссфейд без blur/SVG: 240 мс пульс кнопки + opacity `.universe-portal-overlay` (радиальный градиент на токенах темы, z-index 99999), передача через `sessionStorage gs_portal_warp`, в студии 240 мс раскрытие (оверлей → 0, сайдбар/композер `portalin`). Только `opacity`/`transform`. `pagehide`/`pageshow`/`visibilitychange` сбрасывают оверлей и `.is-transitioning`. Пилюли-переключатели (`.ubgseg`, `.umodes`) используют общий ползунок `--pill-left`/`--pill-width`; верхний переключатель центрируется (≥900px). Отправка генерации: капсула 24×12 (`.gqfly`, 420 мс, `--ac-hi/--ac-lo`) летит к `#gq-btn`, затем `.queue-pulse` (250 мс). На стене идей при наведении колонки замедляются (`playbackRate`), соседние `.mc` — `opacity:.7`. «Стили/Сценарии» закрыты по умолчанию, карточка `.ushow-c` — миниатюра + название. `user-select:none` для карточек/сайдбара/табов/фильтров. `prefers-reduced-motion` отключает всё.
 - **Shift-выделение (все страницы, включая Mini App)**: `html,body{user-select:none}`, текст включается только для пузырей чата, `pre/code`, `input/textarea/[contenteditable=true]`; `*:focus:not(:focus-visible){outline:none!important}`; `mousedown` (capture) вне текстовых зон сбрасывает `getSelection()`, чтобы поздний `Shift` не подсвечивал контейнеры.
+- **Лендинг, меню «Нейросети»**: заголовок группы не дублирует пилюлю модели; Grok 4.3 / 4.7 объединены в одну запись «Grok 4.3/4.7»; голосовые инструменты показаны под нейросетью, которая их обеспечивает (`VOICE_FAM`: ElevenLabs, Chatterbox).
+- Ссылки на студию — `/studio[#…]` (`/app` → 301 с query), не `app.html#…`.

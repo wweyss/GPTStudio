@@ -28,3 +28,8 @@ venv/
 
 # System files
 .DS_Store
+
+# Local UI previews
+_enhancer_preview.html
+_loader_preview.html
+_studio_preview.html
