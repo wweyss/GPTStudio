@@ -12,13 +12,13 @@ from test_sprint6 import ORIGIN, BASE, HttpsJar, PlatformCase, AsyncMock_submit,
 
 
 class HelperTests(unittest.TestCase):
-    def test_availability_boundaries_in_vladivostok(self):
-        at = lambda h, m: datetime(2026, 12, 21, h, m, tzinfo=timezone.utc)   # Vladivostok = UTC+10 -> open 00:00-12:00 UTC
-        self.assertFalse(sc.availability(at(23, 59))["online"])    # 09:59 VLAT
-        self.assertTrue(sc.availability(at(0, 0))["online"])       # 10:00 VLAT = 03:00 MSK
-        self.assertTrue(sc.availability(at(11, 59))["online"])     # 21:59 VLAT
-        self.assertFalse(sc.availability(at(12, 0))["online"])     # 22:00 VLAT
-        self.assertIn("03:00–15:00 МСК", sc.availability(at(1, 0))["hours"])
+    def test_availability_boundaries_in_moscow(self):
+        at = lambda h, m: datetime(2026, 12, 21, h, m, tzinfo=timezone.utc)   # Moscow = UTC+3 -> open 02:00-14:00 UTC
+        self.assertFalse(sc.availability(at(1, 59))["online"])    # 04:59 MSK
+        self.assertTrue(sc.availability(at(2, 0))["online"])       # 05:00 MSK
+        self.assertTrue(sc.availability(at(13, 59))["online"])     # 16:59 MSK
+        self.assertFalse(sc.availability(at(14, 0))["online"])     # 17:00 MSK
+        self.assertIn("05:00–17:00 МСК", sc.availability(at(3, 0))["hours"])
 
     def test_faq_has_four_chips(self):
         self.assertEqual(len(sc.faq_public()), 4)
