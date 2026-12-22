@@ -3063,7 +3063,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
    const fold=el('div',{className:'studio-compose-fold'}),inner=el('div',{className:'studio-compose-inner'});
    const tab=el('button',{type:'button',className:'studio-compose-tab',hidden:true,'aria-label':'Развернуть панель генерации',title:'Развернуть панель генерации',innerHTML:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>'});
    comp.before(fold);fold.append(inner);inner.append(comp);fold.after(tab);
-   const setFold=off=>{tab.classList.remove('peek');if(off&&comp.contains(document.activeElement))document.activeElement.blur();fold.classList.toggle('is-folded',off);inner.inert=off;tab.hidden=!off};
+   const setFold=off=>{tab.classList.remove('peek');if(off&&comp.contains(document.activeElement))document.activeElement.blur();fold.classList.toggle('is-folded',off);inner.inert=off;tab.hidden=!(off||(!box.hidden&&matchMedia('(max-width:899px)').matches))};
    tab.onclick=()=>{if(!box.hidden&&!fold.classList.contains('is-folded')){cardOff=true;try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}sync()}setFold(false)};
    explore.onclick=()=>{cardOff=true;try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}sync();setFold(false)};reopen.onclick=()=>{cardOff=false;sync();setFold(false)};
    let scrollStart=0,acc=0;const accum=dy=>{if(acc*dy<0)acc=0;acc+=dy;return acc};stage.addEventListener('wheel',e=>{if(e.ctrlKey)return;const a=accum(e.deltaY);if(a>32){acc=0;if(cardOff&&bgm==='trends'&&feed.hidden)setFold(true)}else if(a<-4&&!tab.hidden){tab.classList.add('peek');if(a<-32){acc=0;setFold(false)}}},{passive:true});
