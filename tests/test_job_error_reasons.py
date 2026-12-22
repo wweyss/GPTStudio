@@ -19,6 +19,11 @@ class ErrorReasonTests(unittest.TestCase):
             self.assertIn("монетки", user)
             self.assertTrue(raw)
 
+    def test_video_content_filter(self):
+        for reason in ("content may have been filtered", "Video generation completed with no output"):
+            exc = AIError("x"); exc.raw = reason
+            self.assertEqual(wj.classify_error(exc)[0], wj.ERROR_SAFETY, reason)
+
     def test_raw_stays_server_side(self):
         safety = AIError("x"); safety.raw = "nsfw secret-ish provider detail"
         stored = wj.pack_error(*wj.classify_error(safety))

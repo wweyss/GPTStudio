@@ -10,6 +10,9 @@ services:
       # Host Nginx reaches the container through the Docker bridge; the port is published on 127.0.0.1 only.
       TRUSTED_PROXY_IPS: "127.0.0.1,::1,172.16.0.0/12"
     restart: unless-stopped
+    volumes:
+      # Uploaded trend media and generated files survive container recreates and deploys.
+      - /opt/gptstudio/data:/app/data
     ports:
       # Mini App web service: reachable only from the host (Nginx proxies https://gptstudioai.ru -> here).
       - "127.0.0.1:8080:8080"

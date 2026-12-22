@@ -50,7 +50,7 @@ ERROR_REFERENCE = "Нейросеть не смогла обработать п�
 ERROR_OVERLOAD = "Нейросеть перегружена и не успела ответить вовремя — монетки возвращены на баланс"
 TEXT_REASONS = ("Недостаточно монеток для ответа", "Модель вернула пустой ответ", "Выбранная модель недоступна", "GPTStudio не смог выполнить запрос", "Ответ сервиса слишком большой")
 RAW_SEP = "\n§ "   # jobs.error = "<user text>§ <raw provider reason>"; only the first part is ever shown to the user
-_SAFETY_RE = re.compile(r"safety|nsfw|content[_ ]?policy|policy[_ ]violation|moderat|flagged|sensitive|prohibited|filter|безопасн|фильтр|модерац", re.I)
+_SAFETY_RE = re.compile(r"safety|nsfw|content[_ ]?policy|policy[_ ]violation|moderat|flagged|sensitive|prohibited|filter|completed with no output|безопасн|фильтр|модерац", re.I)
 _REFERENCE_RE = re.compile(r"image[_ ]?(url|size|format|dimension)|unsupported|invalid image|file[_ ]?(size|format)|too large|aspect|reference|фото|формат|размер|изображени", re.I)
 _OVERLOAD_RE = re.compile(r"timeout|timed out|overload|rate limit|too many|\b(429|503|504)\b|перегруж|не отвечает|не успела|занят", re.I)
 

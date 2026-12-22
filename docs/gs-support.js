@@ -49,6 +49,7 @@
   function bubble(m) {
     var who = m.author === 'user' ? 'user' : m.author === 'ai' ? 'ai' : 'support';
     var row = el('div', 'sw-m ' + who + (m.local ? ' local' : ''));
+    if (m.local) row.dataset.after = st.lastId;   // keeps a quick reply in its place when the thread is re-read
     var head = el('span', 'sw-who', who === 'user' ? 'Вы' : who === 'ai' ? 'ИИ-ассистент' : (m.local ? 'Быстрый ответ' : 'Поддержка'));
     row.append(head, el('div', 'sw-t', m.text), el('span', 'sw-time', m.at ? hhmm(m.at) : ''));
     return row;
@@ -58,7 +59,8 @@
     list.forEach(function (m) {
       if (m.id && m.id <= st.lastId) return;
       if (m.id) st.lastId = m.id;
-      ui.log.append(bubble(m));
+      var later = m.id && Array.prototype.find.call(ui.log.querySelectorAll('.sw-m.local'), function (n) { return +n.dataset.after >= m.id; });
+      ui.log.insertBefore(bubble(m), later || null);
     });
     ui.empty.hidden = !!ui.log.querySelector('.sw-m');
     if (stick || !st.lastSeen) ui.log.scrollTop = ui.log.scrollHeight;
@@ -68,7 +70,7 @@
     if (!d.ok) return;
     st.authed = !!d.authed;
     setStatus(d.availability);
-    if (replace) { ui.log.querySelectorAll('.sw-m').forEach(function (n) { n.remove(); }); st.lastId = 0; st.lastSeen = false; }
+    if (replace) { ui.log.querySelectorAll('.sw-m:not(.local)').forEach(function (n) { n.remove(); }); st.lastId = 0; st.lastSeen = false; }
     addMessages(d.messages || []);
     if (d.contact) { st.contact = d.contact; ui.contact.value = d.contact; }
     ui.contactRow.hidden = st.authed || !!st.contact;
