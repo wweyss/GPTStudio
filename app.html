@@ -1943,7 +1943,7 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
 .uframe .uthumbs img{width:72px;height:72px;border-radius:14px}.uframe .uadd{width:72px;height:72px;gap:2px;padding:4px}.uframe .uadd svg{width:22px;height:22px}.uframe .uadd small{font-size:11px;line-height:1.1;text-align:center}.uframe{padding:8px;margin-bottom:6px}
 @media (max-width:1100px){.ucomp>.ucomp-bar,.ucomp .ucomp-bar{flex-wrap:nowrap;min-width:0}.ucomp .upills{flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ucomp .upills::-webkit-scrollbar{display:none}.ucomp .upills>*{flex:none}.ucomp .uright{flex:none;max-width:none}}
 .vslots{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;overflow-x:auto;scrollbar-width:none;border:0;background:transparent;padding:0;margin:0 0 8px}.vslots::-webkit-scrollbar{display:none}.vslots[hidden]{display:none}
-.vtile{position:relative;flex:none;width:72px;height:72px;padding:4px;border:1px dashed rgba(255,255,255,.2);border-radius:14px;background:rgba(255,255,255,.03);color:var(--muted);display:grid;place-items:center;align-content:center;gap:2px;cursor:pointer;font:inherit}.vtile .vi svg{width:22px;height:22px;display:block}.vtile small{font-size:11px;line-height:1.1;text-align:center}.vtile:disabled{opacity:.45;cursor:not-allowed}.vtile.on{padding:0;border-style:solid;border-color:var(--line)}.vtile.on.vfile{padding:4px;color:var(--text)}.vtile img{width:72px;height:72px;object-fit:cover;border-radius:13px;display:block}
+.vtile{position:relative;flex:none;width:72px;height:72px;padding:4px;border:1px dashed rgba(255,255,255,.2);border-radius:14px;background:rgba(255,255,255,.03);color:var(--muted);display:grid;place-items:center;align-content:center;gap:2px;cursor:pointer;font:inherit}.vtile .vi svg{width:22px;height:22px;display:block}.vtile small{font-size:11px;line-height:1.1;text-align:center}.vtile:disabled{opacity:.45;cursor:not-allowed}.vtile.vmuted{opacity:.62;border-style:solid;border-color:var(--line)}.vtile.vmuted small{font-size:10px}.vtile.on{padding:0;border-style:solid;border-color:var(--line)}.vtile.on.vfile{padding:4px;color:var(--text)}.vtile img{width:72px;height:72px;object-fit:cover;border-radius:13px;display:block}
 @media(max-width:420px){.vslots{gap:6px}.vtile{width:60px;height:60px;padding:2px}.vtile small{font-size:10px}}
 .vtile .vx{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:11px}
 @media (hover:hover){.vtile:not(:disabled):not(.on):hover{border-color:rgba(var(--ac),.5);color:var(--copper2)}}
@@ -1983,6 +1983,9 @@ html body .mppanel.famp,html body .famsub,html body .mpick:not(.fam) .mppanel{ba
 .reel-ic{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:rgba(var(--cu),.16);color:var(--copper2)}.reel-ic svg{width:24px;height:24px}
 .reel-opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}.reel .reel-opts select{width:auto}.reel .chips{margin:0}.reel .chips button{min-height:36px}
 .reel.intro .reel-go{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}.reel.intro .reel-price{flex:1 1 320px;font-weight:400;color:var(--muted)}.reel-price b{color:var(--copper2)}.reel.intro .reel-go .err{flex-basis:100%}.reel.intro .reel-go .err:empty{display:none}
+.reel-get li.reel-stage{flex-direction:column;align-items:stretch;position:relative}.reel-stage>b{font-size:15px}.reel-m{position:relative;overflow:hidden;border-radius:14px;background:rgba(255,255,255,.04)}.reel-m img,.reel-m video{display:block;width:100%;height:100%;object-fit:cover}.reel-film{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;aspect-ratio:3/2}.reel-vert{align-self:center;height:240px;aspect-ratio:9/16}.reel-vert video{position:absolute;inset:0}.reel-lines{display:flex;flex-direction:column;gap:2px}.reel-lines small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.reel-foot .btn.sm{min-height:36px}.reel-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:auto}.reel-sub{position:absolute;left:8px;right:8px;bottom:36px;text-align:center;font-size:13px;font-weight:600;color:var(--text);text-shadow:0 1px 4px rgba(0,0,0,.85)}.reel-wave{position:absolute;left:8px;right:8px;bottom:8px;height:20px;color:var(--copper2)}.reel-wave svg{display:block;width:100%;height:100%}
+@media (min-width:900px){.reel-stage+.reel-stage::before{content:'›';position:absolute;left:-12px;top:50%;transform:translate(-50%,-50%);color:var(--copper2);font-size:22px;line-height:1}}
+@media (max-width:899px){.reel-vert{height:280px}}
 @media (max-width:899px){.reel-get{grid-template-columns:minmax(0,1fr)}.reel.intro .reel-go .btn{width:100%}}
 .crumbs{display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap;color:var(--muted)}.crumbs[hidden]{display:none}.crumbs a{color:var(--muted);text-decoration:none}.crumbs a:hover{color:var(--text)}.crumbs [aria-current]{color:var(--text);font-weight:600}
 @media (min-width:900px){.crumbs{position:absolute;left:max(210px,calc(var(--side) + 22px))}}
@@ -2890,24 +2893,29 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
     {id:'ref_image',label:'Референс-картинка',full:'Референс-картинка (JPG, PNG до 10 МБ)',type:'image',ref:1,max:10485760},
     {id:'ref_video',label:'Референс-видео',full:'Референс-видео (MP4, 2–15 с, до 50 МБ)',type:'video',ref:1,max:52428800},
     {id:'ref_audio',label:'Референс-аудио',full:'Референс-аудио (MP3 или WAV, 2–15 с, до 10 МБ)',type:'audio',ref:1,max:10485760}];
-   const VL={ref_image:{label:'Референс',full:'Референс-картинка, по желанию (JPG, PNG до 10 МБ)'},ref_video:{label:'Исходное видео',full:'Исходное видео (MP4, 3–20 с, до 50 МБ)'}},MOL={ref_image:{label:'Персонаж',full:'Персонаж: фото (JPG, PNG до 10 МБ)'},ref_video:{label:'Видео движения',full:'Видео с движением (MP4 или MOV, 3–30 с, до 50 МБ)'}},cm=()=>currentModel(k)||{},mo=()=>!!(cm().v2v||cm().motion),lab=sl=>{const L=cm().motion?MOL:cm().v2v?VL:null;return L&&L[sl.id]?{...sl,...L[sl.id]}:sl};
+   const VL={ref_image:{label:'Референс',full:'Референс-картинка, по желанию (JPG, PNG до 10 МБ)'},ref_video:{label:'Исходное видео',full:'Исходное видео (MP4, 3–20 с, до 50 МБ)'}},MOL={ref_image:{label:'Персонаж',full:'Персонаж · только JPG, PNG (до 10 МБ)'},ref_video:{label:'Видео движения',full:'Видео · только MP4 (3–30 сек, до 50 МБ)'}},MC_FMT='Для Motion Control загрузите фото в JPG/PNG и видео только в формате MP4',MC_KEY='kling26mc_720',cm=()=>currentModel(k)||{},mo=()=>!!(cm().v2v||cm().motion),lab=sl=>{const L=cm().motion?MOL:cm().v2v?VL:null;return L&&L[sl.id]?{...sl,...L[sl.id]}:sl};
    const RTYPE={image:/^image\/(jpeg|png|webp)$/,video:/^video\/mp4$/,audio:/^audio\/(mpeg|mp3|wav|x-wav|wave)$/};
    // the extension decides (browsers often leave HEIC / MOV without a MIME type); WEBP / HEIC references are turned into JPG on the server
-   const EXTS=sl=>sl.type==='image'?(sl.ref?/^(jpe?g|png|webp|heic|heif)$/:/^(jpe?g|png|webp)$/):sl.type==='video'?(cm().motion?/^(mp4|mov)$/:/^mp4$/):/^(mp3|wav)$/;
+   const EXTS=sl=>sl.type==='image'?(sl.ref?/^(jpe?g|png|webp|heic|heif)$/:/^(jpe?g|png|webp)$/):sl.type==='video'?/^mp4$/:/^(mp3|wav)$/;
    const okType=(f,sl)=>{const x=/\.([^.]+)$/.exec(f.name||'');return x?EXTS(sl).test(x[1].toLowerCase()):RTYPE[sl.type].test(f.type)};
    const hint=el('div',{className:'uhint'});
    d.refs=d.refs||{};d.refHold=d.refHold||{};
    const up=el('div',{className:'uup uframe vslots',role:'group','aria-label':'Кадры и референсы видео'});const fb=el('button',{type:'button',className:'uplus',title:'Кадры и референсы','aria-label':'Кадры и референсы видео','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
    const ins=()=>((currentModel(k)||{}).inputs||[]);const nref=()=>Object.keys(d.refs).length;const any=()=>d.files.length>0||nref()>0;
    const size=(f)=>d.files.reduce((n,x)=>n+x.size,0)+Object.values(d.refs).reduce((n,x)=>n+x.size,0)+f.size;
-   const pick=(sl)=>{const fi=el('input',{type:'file',accept:sl.type==='image'?'image/jpeg,image/png,image/webp':sl.type==='video'?(cm().motion?'video/mp4,video/quicktime,.mp4,.mov':'video/mp4'):'audio/mpeg,audio/wav,.mp3,.wav'});fi.onchange=async()=>{const f=fi.files[0];if(!f)return;
+   // Motion Control takes exactly a JPG/PNG character photo and an MP4 clip: any other extension is refused at once, before the size / length checks
+   const mcOk=(f,sl)=>{const x=/\.([^.]+)$/.exec(f.name||''),e=x?x[1].toLowerCase():'';return sl.type==='image'?/^(jpe?g|png)$/.test(e):/^mp4$/.test(e)};
+   const take=async(sl,f)=>{if(!f)return;if(cm().motion&&!mcOk(f,sl)){toast(MC_FMT);return}
      if(!okType(f,sl)){toast('Неподдерживаемый формат файла. Загрузите фото в формате JPG/PNG и видео в формате MP4.');return}
      if(f.size>(sl.max||10485760)){say(sl.full+'.');return}
      if(size(f)>(sl.ref?REF_TOTAL_V:REF_TOTAL)){say('Общий размер файлов — не больше '+(sl.ref?58:24)+' МБ.');return}
      if(sl.ref&&sl.type!=='image'){const sec=await mediaSeconds(f,sl.type),lo=mo()?3:2,hi=cm().motion?30:cm().v2v?20:15;if(!(sec>0)){say('Не удалось прочитать длительность файла.');return}if(sec<lo||sec>hi){say(sl.label+': длительность от '+lo+' до '+hi+' секунд.');return}f._sec=sec}
      say('');if(sl.ref)d.refs[sl.id]=f;else d.files[sl.i]=f;
     if(sl.ref&&d.long>10){const c=cm();d.long=0;d.rid=null;if(durP)durP.refresh();toast('В '+(c.group==='wan'?'HappyWan':c.name)+' референсы до 10 сек (выбрано 10 сек). Для роликов 20–30 сек с референсом выберите Kling 4.0 Flash V2V или Kling Motion Control')}
-    draw()};fi.click()};
+    draw()};
+   const pick=(sl)=>{const mc=!!cm().motion,fi=el('input',{type:'file',accept:sl.type==='image'?(mc?'.jpg,.jpeg,.png,image/jpeg,image/png':'image/jpeg,image/png,image/webp'):sl.type==='video'?(mc?'.mp4,video/mp4':'video/mp4'):'audio/mpeg,audio/wav,.mp3,.wav'});fi.onchange=()=>take(sl,fi.files[0]);fi.click()};
+   // Motion Control only: a file dropped on the composer goes to the matching slot (photo or clip); other formats are refused with the same toast
+   comp.ondragover=e=>{if(cm().motion)e.preventDefault()};comp.ondrop=e=>{if(!cm().motion)return;e.preventDefault();[...e.dataTransfer.files].slice(0,2).forEach(f=>{const x=/\.([^.]+)$/.exec(f.name||''),e2=x?x[1].toLowerCase():'',sl=/^(jpe?g|png|webp|heic|heif|gif|bmp|tiff?)$/.test(e2)||/^image\//.test(f.type)?SLOTS[2]:/^(mp4|mov|webm|avi|mkv)$/.test(e2)||/^video\//.test(f.type)?SLOTS[3]:null;if(!sl){toast(MC_FMT);return}take(lab(sl),f)})};
    const drop=(sl)=>{if(sl.ref){delete d.refs[sl.id];if(sl.id!=='ref_audio'&&!d.refs.ref_image&&!d.refs.ref_video)delete d.refs.ref_audio}else d.files.splice(sl.i,sl.i===0?2:1);draw()};
    const draw=()=>{up.textContent='';const have=ins();
     if(!have.includes('end_frame')&&d.files.length>1){d.endHold=d.files[1];d.files=d.files.slice(0,1)}
@@ -2926,9 +2934,13 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
      else if(f){t.classList.add('vfile');t.append(el('span',{className:'vi',innerHTML:IC[sl.type]}),el('small',{textContent:Math.round(f._sec||0)+' с'}),x)}
      else{t.append(el('span',{className:'vi',innerHTML:IC[sl.type]}),el('small',{textContent:sl.label}));t.onclick=()=>pick(sl)}
      up.append(t)});
-    const open=!!have.length&&(mo()||!!d.vopen||any());up.hidden=!open;
-    const vid=have.includes('ref_video')?'Видео: '+(cm().motion?'MP4, MOV':'MP4')+' ('+(mo()?3:2)+'–'+(cm().motion?30:cm().v2v?20:15)+' сек)':'';
-    hint.textContent=[have.some(x=>x==='ref_image'||x==='start_frame')?'Фото: JPG, PNG':'',vid].filter(Boolean).join(' · ');hint.hidden=!open||!hint.textContent;fb.hidden=!have.length;fb.setAttribute('aria-expanded',String(open));fb.classList.toggle('on',any());ctx.warn();if(ctx.syncPrice)ctx.syncPrice();vpills.forEach(x=>x.refresh())};
+    // muted «Motion Control» tile: the explicit way into the model (any other video model); a click switches to it, nothing is attached or sent
+    const mcm=!cm().motion&&studioModels(k).find(x=>x.key===MC_KEY&&!x.unavailable&&!x.soon),vis=have.length>0||!!mcm;
+    if(mcm){const tt='Motion Control: пока доступно только в модели Kling 2.6 Motion Control',t=el('button',{type:'button',className:'vtile vmuted',title:tt,'aria-label':tt,'aria-disabled':'true'},el('span',{className:'vi',innerHTML:IC.video}),el('small',{textContent:'Motion Control'}),el('small',{textContent:'Перенос движения'}));
+     t.onclick=()=>{toast('Motion Control пока доступен только в модели Kling 2.6 Motion Control — переключаем модель');d.model=mcm.key;d.rid=null;d.long=0;d.vopen=true;route()};up.append(t)}
+    const open=vis&&(mo()||!!d.vopen||any());up.hidden=!open;
+    const vid=have.includes('ref_video')?'Видео: MP4 ('+(mo()?3:2)+'–'+(cm().motion?30:cm().v2v?20:15)+' сек)':'';
+    hint.textContent=cm().motion?'Персонаж · только JPG, PNG  ·  Видео · только MP4 (3–30 сек)':[have.some(x=>x==='ref_image'||x==='start_frame')?'Фото: JPG, PNG':'',vid].filter(Boolean).join(' · ');hint.hidden=!open||!hint.textContent;fb.hidden=!vis;fb.setAttribute('aria-expanded',String(open));fb.classList.toggle('on',any());ctx.warn();if(ctx.syncPrice)ctx.syncPrice();vpills.forEach(x=>x.refresh())};
    comp.addEventListener('gs-accepted',()=>{draw()});
    fb.onclick=()=>{d.vopen=!(d.vopen||any());draw()};
    head.push(up,hint);ctx.onModel=draw;draw();
@@ -3394,6 +3406,32 @@ function beforeAfter(before,after){const w=el('div',{className:'ba-view',role:'s
  w.onkeydown=e=>{const step={ArrowLeft:-5,ArrowRight:5}[e.key];if(step){e.preventDefault();e.stopPropagation();set(p+step)}};
  w.append(el('img',{src:after,alt:'После',draggable:false}),el('img',{src:before,alt:'До',className:'bef',draggable:false}),el('span',{className:'ba-line','aria-hidden':'true'}),el('span',{className:'ba-lb l',textContent:'До'}),el('span',{className:'ba-lb r',textContent:'После'}));set(50);return w}
 // === «Рилсо- и фильмомейкер» (#reel): idea -> editable storyboard -> video. Two jobs: reel_draft, reel_render (reel.py) ===
+// === «Рилсы и фильмы»: three-stage visual intro. Built-in defaults use files that already ship (/static/styles); static/reel-demos/index.json (scripts/make_reel_demo_manifest.py) overrides them ===
+const REEL_SHOWCASE_DEMOS={frames:['cyberpunk.webp','neon.webp','cinema.webp'].map(n=>'/static/styles/'+n),
+ lines:['Сцена 1: Неоновое кафе, дождь за окном…','Сцена 2: Бариста готовит кофе…','Сцена 3: Первый глоток на рассвете…'],
+ motion:{poster:'/static/styles/neon.webp',video:''},cut:{poster:'/static/styles/cinema.webp',video:'',subtitle:'«Этот кофе меняет всё…»',meta:'15 сек · 9:16'},idea:'Рекламный ролик кофейни за 20 сек'};
+let reelDemoLoad=null;
+// manifest values are plain file names inside static/reel-demos; anything else is ignored and the built-in set stays
+function reelDemos(){if(!reelDemoLoad)reelDemoLoad=fetch('/static/reel-demos/index.json',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).catch(()=>null).then(m=>{const D=JSON.parse(JSON.stringify(REEL_SHOWCASE_DEMOS));if(!m||typeof m!=='object')return D;
+  const f=n=>typeof n==='string'&&/^[a-z0-9_-]{1,40}\.(webp|jpg|png|mp4)$/.test(n)?'/static/reel-demos/'+n:'',t=(x,n)=>typeof x==='string'&&x.trim()?x.trim().slice(0,n):'';
+  if(Array.isArray(m.frames)){const fr=m.frames.map(f).filter(Boolean).slice(0,3);if(fr.length===3)D.frames=fr}
+  if(Array.isArray(m.lines)){const ln=m.lines.map(x=>t(x,60)).filter(Boolean).slice(0,3);if(ln.length)D.lines=ln}
+  [['motion','poster'],['motion','video'],['cut','poster'],['cut','video']].forEach(([a,b])=>{const v=f((m[a]||{})[b]);if(v)D[a][b]=v});
+  [['cut','subtitle',60],['cut','meta',30]].forEach(([a,b,n])=>{const v=t((m[a]||{})[b],n);if(v)D[a][b]=v});const idea=t(m.idea,200);if(idea)D.idea=idea;return D});return reelDemoLoad}
+function reelClip(c,cls){const box=el('div',{className:'reel-m '+cls});if(c.poster)box.append(el('img',{src:c.poster,alt:'',loading:'lazy'}));if(!c.video)return box;
+ const v=el('video',{muted:true,loop:true,playsInline:true,preload:'metadata',poster:c.poster||'','aria-hidden':'true',tabIndex:-1});v.muted=true;v.src=c.video;box.append(v);
+ // plays only while visible; with reduced motion the poster stays
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&'IntersectionObserver'in window){const io=new IntersectionObserver(es=>{if(!box.isConnected){io.disconnect();return}es.forEach(e=>{if(e.isIntersecting)v.play().catch(()=>{});else v.pause()})},{threshold:.4});io.observe(box)}
+ return box}
+function reelShowcase(onTry){const ul=el('ul',{className:'reel-get'});
+ const draw=D=>{const wave='<svg viewBox="0 0 120 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'+Array.from({length:30},(_,i)=>{const h=3+Math.abs(Math.sin(i*1.7)*7)+(i%4);return'<path d="M'+(i*4+2)+' '+(10-h)+'V'+(10+h)+'"/>'}).join('')+'</svg>';
+  const film=el('div',{className:'reel-m reel-film'},...D.frames.map((u,i)=>el('img',{src:u,alt:'Кадр '+(i+1),loading:'lazy'})));
+  const s1=el('li',{className:'card reel-stage'},el('b',{textContent:'Этап 1 · Сценарий и кадры'}),film,el('div',{className:'reel-lines'},...D.lines.map(x=>el('small',{textContent:x}))),el('div',{className:'reel-foot'},el('span',{className:'tag',textContent:'Раскадровка'})));
+  const s2=el('li',{className:'card reel-stage'},el('b',{textContent:'Этап 2 · Живые сцены 9:16 / 16:9'}),reelClip(D.motion,'reel-vert'),el('div',{className:'reel-foot'},el('span',{className:'tag',textContent:'Анимация кадра · Движение камеры'})));
+  const cut=reelClip(D.cut,'reel-vert');cut.append(el('span',{className:'reel-sub',textContent:D.cut.subtitle}),el('span',{className:'reel-wave',innerHTML:wave}));
+  const s3=el('li',{className:'card reel-stage'},el('b',{textContent:'Этап 3 · Готовый монтаж'}),cut,el('div',{className:'reel-foot'},el('span',{className:'tag',textContent:D.cut.meta}),el('button',{type:'button',className:'btn sm',textContent:'Попробовать эту идею',onclick:()=>onTry(D.idea)})));
+  ul.replaceChildren(s1,s2,s3)};
+ draw(REEL_SHOWCASE_DEMOS);reelDemos().then(D=>{if(ul.isConnected)draw(D)});return ul}
 function reelLoad(){try{return JSON.parse(sessionStorage.getItem('gs.reel')||'null')||{}}catch(e){return{}}}
 function reelSave(x){try{sessionStorage.setItem('gs.reel',JSON.stringify(x))}catch(e){}}
 function reelView(v){const st=reelLoad(),root=el('div',{className:'reel'}),nav=el('ol',{className:'reel-steps','aria-label':'Шаги'}),body=el('div',{className:'reel-body'});let run=0;
@@ -3437,7 +3475,7 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel'}),nav=e
   [['9:16','9:16 Рилс / Shorts'],['16:9','16:9 Мини-фильм']].forEach(([k,t])=>{const b=el('button',{type:'button',role:'radio',className:'mseg-b',textContent:t,'aria-checked':String(st.ratio===k),onclick:()=>{st.ratio=k;keep();seg.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b)));l.quote()}});seg.append(b)});
   idea.oninput=()=>{st.idea=idea.value;keep()};count.onchange=()=>{st.count=+count.value;keep();l.quote()};
   const chips=el('div',{className:'chips',role:'group','aria-label':'Готовые идеи'},...['Кот-путешественник в Петербурге','Рекламный ролик кофейни за 20 сек','3 факта о космосе для Shorts','Трейлер киберпанк-фильма'].map(t=>el('button',{type:'button',textContent:t,onclick:()=>{idea.value=t;idea.oninput();idea.focus()}})));
-  const get=el('ul',{className:'reel-get'},...[['clap','Сценарий и кадры','Проверка и правка текста перед генерацией видео'],['models','Живые сцены 9:16 / 16:9','Связный видеоряд из раскадровки'],['music','Готовый монтаж','Дикторская озвучка, музыка и русские субтитры']].map(([i,t,d])=>el('li',{className:'card'},el('span',{className:'reel-ic',innerHTML:toolIcon(i),'aria-hidden':'true'}),el('span',{},el('b',{textContent:t}),el('small',{textContent:d})))));
+  const get=reelShowcase(t=>{idea.value=t;idea.oninput();idea.focus()});
   body.replaceChildren(el('h2',{textContent:'Что вы получите'}),get,el('div',{className:'card reel-form'},el('div',{className:'reel-opts'},seg,count),chips,idea,l.box))}
  function stepScript(){steps(1);const rows=()=>[['Сценарий','script',0],...Array.from({length:n()},(_,i)=>['Кадр '+(i+1),'keyframe',i+1])];
   body.replaceChildren(el('p',{className:'muted',textContent:'Загрузка…'}));
