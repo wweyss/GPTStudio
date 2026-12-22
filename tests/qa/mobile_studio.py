@@ -40,39 +40,47 @@ with sync_playwright() as pw:
             loc(s).first.tap()
         if mini:
             tap('.gs-dock [data-slot=studio]')
-        loc('.gs-options:visible').wait_for()
+        opts='.gs-options:visible' if mini else '.lib-settings-btn:visible'
+        loc(opts).wait_for()
+        assert loc('.gs-options:visible').count()==(1 if mini else 0)
         ta=loc('#prompt' if mini else '.ubody textarea')
         ta.fill('Портрет на берегу моря')
         ta.blur()
-        tap('.gs-options:visible')
+        tap(opts)
         if mini:
             tap('[data-count="2"]')
+            tap('.gs-done')
         else:
-            tap('.gs-sheet .pcount .ibtn')
-            tap('.gs-sheet [data-v="2"]')
-        tap('.gs-done')
-        assert '2' in loc('.gs-options:visible').inner_text()
+            tap('.upills .pcount .ibtn')
+            tap('.upills .pcount [data-v="2"]')
+            tap(opts)
+            assert not loc('.upills').first.is_visible()
+        assert '2' in (loc(opts).inner_text() if mini else loc('.upills .pcount .ibtn').text_content())
         tap('#gen-select-pick .mpbtn' if mini else '#st-model')
         loc('.gs-sheet[open]').wait_for()
         tap('.gs-sheet .mpo:nth-child(2)' if mini else '.gs-sheet .frow:has-text("GPT Image 2")')
         loc('.gs-sheet').wait_for(state='detached')
         assert 'GPT Image 2' in loc('#gen-select-pick .mpbtn' if mini else '#st-model').inner_text()
-        assert '2' in loc('.gs-options:visible').inner_text()
+        assert '2' in (loc(opts).inner_text() if mini else loc('.upills .pcount .ibtn').text_content())
         assert ta.input_value()=='Портрет на берегу моря'
         if mini:
             tap('#studio-tabs [data-tool=video]')
         else:
             page.evaluate("location.hash='video'")
             page.wait_for_url('**/studio#video')
-        tap('.gs-options:visible')
+        tap(opts)
         if mini:
             tap('[data-dur="20"]')
-        page.keyboard.press('Escape')
-        loc('.gs-sheet').wait_for(state='detached')
-        tap('.gs-options:visible')
+            page.keyboard.press('Escape')
+            loc('.gs-sheet').wait_for(state='detached')
+            tap(opts)
+        else:
+            assert loc('.upills').first.is_visible()
+            tap(opts)
+            assert not loc('.upills').first.is_visible()
         page.set_viewport_size({'width':1100,'height':800})
         loc('.gs-sheet').wait_for(state='detached')
-        assert not loc('.gs-options:visible').count()
+        assert not loc(opts).count()
         assert loc('#dur-row' if mini else '.ucomposer .pp2 .ibtn').first.is_visible()
         assert not errors,errors
         assert not posts,posts
