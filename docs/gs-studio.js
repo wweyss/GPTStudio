@@ -35,9 +35,6 @@
  .gs-options{display:flex;align-items:center;gap:10px;justify-content:flex-start;text-align:left;width:100%;min-height:48px;padding:12px 14px;margin:0 0 14px;background:var(--panel);color:var(--text);border-radius:16px;border:1px solid var(--line);cursor:pointer;font:600 15px/1.3 system-ui}
  .gs-options span{flex:1;min-width:0}.gs-options svg,.gs-options b{color:var(--ac-hi)}.gs-options small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top:3px;overflow-wrap:anywhere}
  .gs-options[hidden],.gs-stashed{display:none!important}
- .ucomposer:not(.libdock) .gs-options{background:var(--panel,#21151c);border-color:var(--line,#422736);color:var(--text,#fff);padding:9px 12px;margin:6px 0}
- .ucomposer .gs-options small{color:var(--muted,#d8bac7)}
- .ucomposer .gs-options svg,.ucomposer .gs-options b{color:var(--copper,#ff79a1)}
  .ucomposer:not(.libdock) .ubody textarea{font-size:16px}
  .ucomposer:not(.libdock) .mpbtn{min-height:44px;border-radius:16px}
  .ucomposer:not(.libdock){max-height:calc(100dvh - 82px - var(--dock-h,68px));overflow-y:auto;overscroll-behavior:contain}
@@ -237,62 +234,13 @@
     narrow.addEventListener('change', layout)
     layout()
   } else {
-    let last = null,
-      controlObserver = null
-    function enhance() {
+    // app.html owns the web composer settings (one ⚙ toggle); only the model sheet is shared
+    let last = null
+    new MutationObserver(() => {
       const form = workspace.querySelector('.ucomposer:not(.libdock)')
-      if (form === last) return
-      dismiss?.()
-      controlObserver?.disconnect()
+      if (form !== last) dismiss?.()
       last = form
-      if (!form) return
-      const group = form.querySelector('.upills')
-      if (!group) return
-      const nodes = [
-        ...group.querySelectorAll(':scope > .pp2, :scope > .thinkw > .pp2'),
-      ]
-      if (!nodes.length) return
-      const b = settings()
-      form.querySelector('.ucomp-bar').before(b)
-      const choices = () =>
-        nodes.filter((n) => !n.hidden && n.style.display !== 'none')
-      const update = () => {
-        const visible = choices()
-        b.hidden = !visible.length
-        b.querySelector('small').textContent = visible
-          .map(
-            (n) =>
-              (n.classList.contains('pcount') ? '× ' : '') +
-              n.querySelector('.ibtn').textContent.trim(),
-          )
-          .filter(Boolean)
-          .join(' · ')
-      }
-      b.onclick = () =>
-        openSheet(
-          'Настройки',
-          choices().map((n) => [
-            n,
-            n.heading ||
-              n.title ||
-              (n.classList.contains('stylepp') ? 'Стиль' : 'Параметры'),
-          ]),
-          b,
-        )
-      controlObserver = new MutationObserver(update)
-      for (const n of nodes) {
-        n.classList.add('gs-stashed')
-        controlObserver.observe(n, {
-          attributes: true,
-          childList: true,
-          subtree: true,
-          characterData: true,
-        })
-      }
-      update()
-    }
-    new MutationObserver(enhance).observe(workspace, { childList: true })
+    }).observe(workspace, { childList: true })
     narrow.addEventListener('change', () => dismiss?.())
-    enhance()
   }
 })()

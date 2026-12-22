@@ -123,7 +123,7 @@ select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid
 .card:hover{transform:translateY(-3px);border-color:rgba(var(--cu),.5)}.card:hover::before{opacity:1}aside a:hover{color:var(--text);background:rgba(255,255,255,.04)}}
 :focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 @media (max-width:640px){#section-title{display:none}}
-@media (max-width:899px){.ucomposer{transition:opacity var(--motion-normal) var(--ease-premium),transform var(--motion-normal) var(--ease-premium),max-width .32s cubic-bezier(.22,1,.36,1),width .32s cubic-bezier(.22,1,.36,1)}body.drawer .ucomposer{opacity:0;transform:translateY(16px);pointer-events:none;visibility:hidden;transition:opacity var(--motion-normal) var(--ease-premium),transform var(--motion-normal) var(--ease-premium),visibility 0s linear var(--motion-normal)}}
+@media (max-width:899px){.ucomposer{transition:opacity var(--motion-normal) var(--ease-premium),transform var(--motion-normal) var(--ease-premium),max-width .32s cubic-bezier(.22,1,.36,1),width .32s cubic-bezier(.22,1,.36,1)}body.drawer .ucomposer,body.studiomode.uwel-open .ucomposer:not(.libdock){opacity:0;transform:translateY(16px);pointer-events:none;visibility:hidden;transition:opacity var(--motion-normal) var(--ease-premium),transform var(--motion-normal) var(--ease-premium),visibility 0s linear var(--motion-normal)}}
 @media (max-width:899px){aside{transform:translateX(-100%);width:var(--side)!important}body.drawer aside{transform:none}body.drawer .backdrop{display:block;position:fixed;inset:72px 0 0 0;background:rgba(0,0,0,.55);z-index:20}main,body.collapsed main{margin-left:0}.cards{grid-template-columns:1fr}body.collapsed aside .lb{opacity:1;transform:none;pointer-events:auto}}
 @media (min-width:900px) and (max-width:1100px){.cards{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -1633,7 +1633,6 @@ body.libmode .lib>.lglass{min-width:0;background:transparent}
  .ustage.start>.uwel:not([hidden]){box-sizing:border-box;width:min(560px,100%);min-width:0;margin:0 auto;flex:0 1 auto;overscroll-behavior:contain}
  .ustage.start .uquick{grid-template-columns:repeat(2,minmax(0,1fr))}
  .ustage.start .uq{min-width:0;white-space:normal;overflow-wrap:anywhere}
- body.studiomode .ucomp .lib-settings-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;min-height:40px}
  body.studiomode .ucomp:not(.lib-settings-open) .upills{display:none}
  body.studiomode .ucomp.lib-settings-open .upills{display:flex;order:5;flex:1 0 100%;flex-wrap:wrap}
  body.studiomode .ucomp .ucomp-bar{flex-wrap:wrap}
@@ -1730,6 +1729,8 @@ body.collapsed aside .lb{max-width:0}
 @media (max-width:899px){.ucomp{padding:10px 10px 6px!important}.ucomp>.ucomp-bar{margin-top:4px;min-height:32px}}
 @media(max-width:640px){.ucomposer:not(.libdock){gap:2px}.ucomp .ubody textarea{max-height:min(100px,16dvh);overflow-y:auto}.ucomposer>.uprow{flex-shrink:0;min-width:0}.uprow .uprill{max-width:100%;flex-wrap:wrap;justify-content:center;padding:3px 8px;gap:4px}.uprow .uprice{white-space:nowrap}.ucomposer>.umodes{justify-content:flex-start;min-width:0}}
 @media(max-width:899px){
+ body.studiomode .ucomp .lib-settings-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;min-height:40px}
+ body:is(.studiomode,.libmode) .ucomp .lib-settings-btn[hidden]{display:none!important}
  body:is(.studiomode,.libmode) .ucomp .ucomp-bar{flex-wrap:wrap;gap:6px;min-width:0}
  body:is(.studiomode,.libmode) .ucomp:not(.lib-settings-open) .ucomp-bar .upills{display:none!important}
  body:is(.studiomode,.libmode) .ucomposer:not(.libdock),body:is(.studiomode,.libmode) .ucomposer:not(.libdock) .ucomp{overflow:visible!important}
@@ -1883,13 +1884,15 @@ body .ustage>.ustop.ustop,.gs-lite .ustage>.ustop.ustop{background:transparent;-
 /* Shift+click guard: UI chrome is never selectable (chat text and inputs keep user-select:text above) */
 .mc,.lcard,.lcell,.lgrid>*,.prjcard,.twall,.twall *,#side,#side *,.umodes,.umodes *,.ubgseg,.ubgseg *,.lfil,.lfil *,.ushow,.ushow *,.ustog,.chips button,.cat,.tag,.rolepill,.gqpanel,.gqpanel *{-webkit-user-select:none;user-select:none}
 input,textarea,[contenteditable],.msg .mbody,.msg .mbody *,.mdesc,.gterm,.gterm *,.ltxt,.lp,.enhres,.enhres *{-webkit-user-select:text;user-select:text}
+@media(max-width:899px){body:is(.studiomode,.libmode) .ucomp.lib-settings-open .upills .pp2{position:static}body:is(.studiomode,.libmode) .ucomp.lib-settings-open .upills .pp2 .mppanel{left:0;right:0;width:auto!important;max-width:none;max-height:50dvh;overflow-y:auto}}
+@media(max-width:768px){.ucomp>.ubody{padding:0 8px;border:1px solid rgba(255,255,255,.18);border-radius:12px;background:rgba(255,255,255,.07)}.ucomp>.ubody:focus-within{border-color:rgba(var(--ac),.7);box-shadow:0 0 0 2px rgba(var(--ac),.5)}.ucomp>.ubody textarea::placeholder{color:var(--muted);opacity:1}}
 body .selbar{border-radius:999px;padding:4px 6px;background:rgba(14,16,22,.82);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border:1px solid rgba(255,255,255,.14)}
 .ucomp-bar .rolepill:not(.on),.ucomp-bar .rolepill:not(.on):hover,.ucomp-bar .rolepill:not(.on):focus-visible{height:auto;min-height:0;border:0;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0}.ucomp-bar .rolepill:not(.on)>.ibtn:first-child,.ucomp-bar .rolepill:not(.on)>.ibtn:first-child:hover{box-sizing:border-box;height:var(--pill-h);padding:0 12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.065);font-weight:600}
 .lib-stage .lnav{top:0;bottom:0;height:auto;transform:none}@media (hover:hover){.lib-stage .lnav:hover{transform:none}}
 .topupdlg .pktasks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 12px}.topupdlg .pktask{flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;padding:8px 12px;border-radius:14px;text-align:left}.topupdlg .pktask[aria-pressed=true]{border-color:rgba(var(--ac),.35);background:rgba(var(--cu),.16);color:var(--copper2)}.topupdlg .pkpop{font-size:11px;color:var(--copper2)}.topupdlg .pkeq{font-size:12px;color:var(--muted);line-height:1.3}.topupdlg .pkb .pkeq{white-space:normal}
 </style>
 <script defer src="/gs-mobile.js?v=4"></script>
-<script defer src="/gs-studio.js?v=3"></script>
+<script defer src="/gs-studio.js?v=4"></script>
 <style>
 /* Keep the bottom fade behind the expanding navigation. */
 body[data-active-view="trends"]::after,body[data-active-view="studio"].studiofloat::after{z-index:20}
@@ -2727,7 +2730,7 @@ function showcase(k,d,comp){
  items.forEach(it=>{const t=el('span',{className:'ushow-i','aria-hidden':'true'});
   if(k==='images'){const im=el('img',{src:'/static/styles/'+it.id+'.webp?v=2',alt:'',loading:'lazy',decoding:'async',width:64,height:64});im.onerror=()=>im.remove();t.append(im)}else t.innerHTML='<svg '+SVG_ATTR+'>'+PRESET_ICONS[it.id]+'</svg>';
   const b=el('button',{type:'button',role:'listitem',className:'ushow-c'+(it.sel?' sel':''),'aria-pressed':String(it.sel)},t,el('span',{className:'ushow-t'},el('b',{textContent:it.title})));b.title=it.desc?it.title+' — '+it.desc:it.title;
-  b.onclick=()=>{d.showScroll=track.scrollLeft;it.pick();route()};track.append(b)});
+  b.onclick=()=>{d.showScroll=track.scrollLeft;(it.sel?it.clear:it.pick)();route()};track.append(b)});
  const lbl=k==='images'?'Стили':'Сценарии',tg=el('button',{type:'button',className:'ustog ushow-tg'+(open?' on':''),textContent:lbl,'aria-expanded':String(open),'aria-label':lbl+': показать или скрыть'});
  tg.onclick=()=>{const o=strip.classList.toggle('off')===false;d.showOpen=o;tg.classList.toggle('on',o);tg.setAttribute('aria-expanded',String(o))};
  const arr=(dir,txt)=>{const a=el('button',{type:'button',className:'ushow-ar '+dir,'aria-label':dir==='l'?'Прокрутить влево':'Прокрутить вправо',textContent:txt,tabIndex:-1});a.onclick=()=>track.scrollBy({left:(dir==='l'?-1:1)*Math.max(240,track.clientWidth*.7),behavior:'smooth'});return a};
@@ -2737,7 +2740,7 @@ function showcase(k,d,comp){
  const sel=items.filter(i=>i.sel),chip=sel.length?el('div',{className:'ushow-chips'},...sel.map(it=>{const c=el('button',{type:'button',className:'ushow-chip','aria-label':lbl+': '+it.title+' — убрать'},el('span',{className:'ushow-cn',textContent:lbl+': '+it.title}),el('span',{className:'ushow-cx','aria-hidden':'true',textContent:'×'}));c.onclick=()=>{d.showScroll=track.scrollLeft;it.clear();route()};return c})):null;
  return {strip,tog:tg,pill:null,chip};
 }
-function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=KIND[k],models=studioModels(k);libEmbed=!!lib;if(!lib)document.body.classList.add('studiomode');
+function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=null;const run=++chatRun,d=draftOf(k),mode=KIND[k],models=studioModels(k);libEmbed=!!lib;if(!lib)document.body.classList.add('studiomode');
  const stage=el('div',{className:'ustage'}),comp=el('form',{className:'ucomposer'+(lib?' libdock':'')});if(lib){comp.id='lib-generator';v.append(comp)}else v.append(stage,comp);
  const ucomp=el('div',{className:'ucomp'});
  const tstart=!lib&&k==='images'&&!!state.textStart&&!uiFlag('gs.st.chat');
@@ -2931,13 +2934,16 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const mp=k==='voice'?Object.assign(el('span',{className:'vmp'}),{refresh(){}}):k==='editor'?modelPicker({id:'st-model',pill:true,up:true,...pickOpts}):familyPicker({id:'st-model',k,...pickOpts});
  const price=el('div',{className:'uprow'},el('span',{className:'uprill'},pl,pv,cnt));
  const settingsB=el('button',{type:'button',className:'lib-settings-btn ibtn','aria-label':'Настройки генерации','aria-expanded':'false',title:'Настройки генерации',textContent:'⚙'});
- settingsB.onclick=()=>{const open=ucomp.classList.toggle('lib-settings-open');settingsB.setAttribute('aria-expanded',String(open))};
+ settingsB.onclick=()=>{const open=ucomp.classList.toggle('lib-settings-open');d.setOpen=open;settingsB.setAttribute('aria-expanded',String(open))};
+ const shown=n=>!n.hidden&&n.style.display!=='none'&&(!n.matches('.thinkw')||[...n.children].some(shown));
+ const syncSettings=()=>{const has=[...pills.children].some(shown);settingsB.hidden=!has;ucomp.classList.toggle('lib-settings-open',has&&!!d.setOpen);settingsB.setAttribute('aria-expanded',String(has&&!!d.setOpen))};
  const sc=lib?null:showcase(k,d,comp);if(sc&&sc.pill)pills.append(sc.pill);
  ucomp.append(...head,...(sc&&sc.chip?[sc.chip]:[]),el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,...(sc&&sc.tog?[sc.tog]:[]),settingsB,...(enhEl?[enhEl]:[]),pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  const memo=el('div',{className:'refmemo',role:'note',hidden:true,textContent:'Загружайте только свои фото или материалы, на использование которых у вас есть разрешение. Входные фото автоматически удаляются сразу после генерации.'});
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
  comp.append(tabs,...(tr0?[tr0]:[]),...(docHint?[docHint]:[]),warn,...(sc?[sc.strip]:[]),ucomp,price,memo);
  smoothCapsule(ucomp);
+ syncSettings();new MutationObserver(syncSettings).observe(pills,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','style']});
  ctx.syncPrice=upd;if(k==='images')comp.addEventListener('gs-price-refresh',upd);upd();ctx.warn();const syncSend=()=>{memo.hidden=!(d.files&&d.files.some(f=>/^image\//.test(f.type)));ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd();else lenSync()};grow();requestAnimationFrame(grow);syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
  comp.addEventListener('paste',e=>{const fl=[...((e.clipboardData&&e.clipboardData.files)||[])].filter(f=>/^image\/(png|jpeg|webp)$/.test(f.type));if(!fl.length)return;const inp=comp.querySelector('input[type=file][accept*="image"]');if(!inp||typeof inp.onchange!=='function')return;e.preventDefault();const dt=new DataTransfer();fl.forEach(f=>dt.items.add(f));inp.files=dt.files;inp.onchange();toast('Фото вставлено из буфера обмена')});
@@ -2963,7 +2969,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    let cardOff=true;   // a creation mode is active: the welcome card stays hidden so the composer and price row fit on screen ("Показать карточку" reopens it)
    const sync=()=>{
     const busy=!feed.hidden&&feed.childElementCount>0;
-    box.hidden=busy||cardOff;bar.hidden=busy;if(seg.parentNode===modeHeader)modeHeader.hidden=busy;reopen.hidden=busy||!cardOff;
+    box.hidden=busy||cardOff;document.body.classList.toggle('uwel-open',!box.hidden);bar.hidden=busy;if(seg.parentNode===modeHeader)modeHeader.hidden=busy;reopen.hidden=busy||!cardOff;
     if(ls&&busy)ls.hidden=true;else if(ls&&ls.querySelector('.tmc,.wbg-g>*'))ls.hidden=false;
     stage.classList.toggle('unblur',cardOff&&!busy);
     stage.classList.toggle('show-job',busy);
