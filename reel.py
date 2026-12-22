@@ -71,7 +71,7 @@ def validate_form(fields, form_error):
     """Strict schema of the two browser actions (mini_app.validate_form delegates here); `form_error` is mini_app.FormError."""
     action, prompt = fields["action"], fields.get("prompt", "").strip()
     allowed = {"initData", "token", "action", "request_id", "prompt", "model"}
-    allowed |= {"ratio", "count"} if action == DRAFT else {"draft", "voice"}
+    allowed |= {"ratio", "count"} if action == DRAFT else {"draft", "voice", "narrations"}
     if set(fields) - allowed:
         raise form_error("Неподдерживаемый параметр.")
     out = {"action": action, "request_id": fields["request_id"]}
@@ -97,7 +97,27 @@ def validate_form(fields, form_error):
         draft = str(uuid.UUID(fields.get("draft", "")))
     except ValueError:
         raise form_error("Некорректный черновик.") from None
-    return {**out, "prompt": "", "draft": draft, "voice": voice, "model": model}
+    out = {**out, "prompt": "", "draft": draft, "voice": voice, "model": model}
+    if fields.get("narrations"):   # the script lines edited by the user before rendering: voiced and burned in as subtitles
+        try:
+            lines = json.loads(fields["narrations"])
+            lines = [" ".join(line.split()) for line in lines] if isinstance(lines, list) else []
+        except (AttributeError, ValueError, TypeError):
+            lines = []
+        if not 1 <= len(lines) <= MAX_SCENES or not all(1 <= len(line) <= MAX_NARRATION for line in lines):
+            raise form_error(f"Текст каждой сцены — от 1 до {MAX_NARRATION} символов.")
+        out["narrations"] = lines
+    return out
+
+
+def edited(scenes, form):
+    """The draft's scenes with the user's narration lines applied; None when their number does not match."""
+    lines = form.get("narrations")
+    if not lines:
+        return scenes
+    if len(lines) != len(scenes):
+        return None
+    return [{**scene, "narration": line} for scene, line in zip(scenes, lines)]
 
 
 # ------------------------------------------------------------------ quote (per-step coins, several models)
@@ -140,12 +160,30 @@ async def quote_render(jobs, uid, form, scenes):
             n * video["usd"] + sum(t["usd"] for t in tts) + music["usd"])
 
 
+async def preview(jobs, uid, form):
+    """(status, body): the exact price of an action before anything is reserved; `form` comes from validate_form."""
+    try:
+        if form["action"] == DRAFT:
+            _, total, _ = await quote_draft(jobs, uid, form)
+            return 200, {"ok": True, "credits": total}
+        draft = await load_draft(jobs, uid, form["draft"], read=False)
+        if draft is None:
+            return 404, {"ok": False, "error": "Черновик раскадровки не найден. Создайте его заново."}
+        scenes = edited(draft[1], form)
+        if scenes is None:
+            return 400, {"ok": False, "error": "Число сцен не совпадает с черновиком."}
+        _, total, _ = await quote_render(jobs, uid, form, scenes)
+        return 200, {"ok": True, "credits": total}
+    except LookupError:
+        return 409, {"ok": False, "error": "Одна из моделей сейчас недоступна. Попробуйте позже."}
+
+
 # ------------------------------------------------------------------ submit
 def label(form):
     return "Рилс-мейкер · " + ("раскадровка" if form["action"] == DRAFT else "сборка видео")
 
 
-async def load_draft(jobs, uid, draft_id):
+async def load_draft(jobs, uid, draft_id, read=True):
     """(script, ratio, [(bytes, mime)] keyframes) of the caller's OWN finished draft, else None (no difference between
     missing and someone else's: ids are not probed)."""
     job = await jobs.db.job_by_id(draft_id)
@@ -157,7 +195,7 @@ async def load_draft(jobs, uid, draft_id):
     if not scenes or len(files) != len(scenes) or reel.get("format") not in FORMATS:
         return None
     frames = []
-    for item in files:
+    for item in files if read else ():
         data = jobs.storage.read(item["key"])
         if not data:
             return None   # the retention period is over: nothing to animate
@@ -186,6 +224,11 @@ async def submit(jobs, uid, form):
         if draft is None:
             return 404, {"ok": False, "error": "Черновик раскадровки не найден. Создайте его заново."}
         prompt, scenes, ratio, frames = draft
+        scenes = edited(scenes, form)
+        if scenes is None:
+            return 400, {"ok": False, "error": "Число сцен не совпадает с черновиком."}
+        if form.get("narrations") and not await moderation.is_allowed("\n".join(form["narrations"]), visual=True):
+            return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
         spec = mc.ALL[form["model"]]
         if mc.needs_fal(spec) and not mc.fal_enabled():
             return 503, {"ok": False, "error": fal_client.UNAVAILABLE}

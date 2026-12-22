@@ -104,7 +104,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
         body["resolution"] = form["resolution"]
     if form.get("voice"):
         body["voice"] = form["voice"]
-    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "draft"):
+    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "draft", "narrations"):
         if form.get(extra):
             body[extra] = form[extra]
     body["images"] = list(image_hashes)

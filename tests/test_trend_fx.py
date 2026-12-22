@@ -14,7 +14,6 @@ class TemplateTests(unittest.TestCase):
     def test_every_listed_template_is_complete_and_servable(self):
         with open(os.path.join(ROOT, "static", "trends", "index.json"), encoding="utf-8") as handle:
             entries = json.load(handle)["templates"]
-        self.assertIn("wanko-mero", mini_app.trend_templates())
         for entry in entries:
             folder = os.path.join(ROOT, "static", "trends", entry["dir"])
             self.assertTrue(mini_app.TREND_FOLDER.fullmatch(entry["dir"]))
@@ -64,15 +63,18 @@ class PassDB(FakeDB):
 
 class ExportEndpointTests(PlatformCase):
     async def asyncSetUp(self):
+        patch = mock.patch.object(mini_app, "trend_templates", lambda: {"demo"})   # no template ships right now; the paid export stays
+        patch.start()
+        self.addCleanup(patch.stop)
         await super().asyncSetUp()
         self.db = self.platform.db = PassDB()
 
-    async def buy(self, template="wanko-mero", csrf=True):
+    async def buy(self, template="demo", csrf=True):
         headers = {**ORIGIN, **({"X-CSRF-Token": await self.csrf()} if csrf else {})}
         return await self.client.post("/api/web/trend-export", json={"template": template}, headers=headers)
 
     async def test_guest_csrf_and_unknown_template_are_refused(self):
-        response = await self.client.post("/api/web/trend-export", json={"template": "wanko-mero"}, headers=ORIGIN)
+        response = await self.client.post("/api/web/trend-export", json={"template": "demo"}, headers=ORIGIN)
         self.assertEqual(response.status, 401)
         await self.login()
         self.assertEqual((await self.buy(csrf=False)).status, 403)
@@ -90,7 +92,7 @@ class ExportEndpointTests(PlatformCase):
         self.assertEqual((await (await self.buy()).json())["charged"], 15)
         self.assertEqual((await (await self.buy()).json())["charged"], 0)
         self.assertEqual(self.db.bought, 15)
-        state = await (await self.client.get("/api/web/trend-export?template=wanko-mero")).json()
+        state = await (await self.client.get("/api/web/trend-export?template=demo")).json()
         self.assertTrue(state["unlocked"])
 
     async def test_price_zero_sells_nothing(self):
@@ -101,9 +103,8 @@ class ExportEndpointTests(PlatformCase):
         self.assertEqual(self.db.bought, 0)
 
     async def test_files_are_served_from_the_template_folder_only(self):
-        for path, status in (("/static/trends/index.json", 200), ("/static/trends/wanko-cats/template.json", 200),
-                             ("/static/trends/wanko-cats/cat1.png", 200), ("/gs-trend.js", 200),
-                             ("/static/trends/wanko-cats/track.mp3", 404), ("/static/trends/wanko-cats/README.md", 404)):
+        for path, status in (("/static/trends/index.json", 200), ("/gs-trend.js", 200),
+                             ("/static/trends/demo/track.mp3", 404), ("/static/trends/demo/README.md", 404)):
             self.assertEqual((await self.client.get(path)).status, status, path)
 
 

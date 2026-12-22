@@ -1357,7 +1357,7 @@ class Database:
                 "providers": list(ids), "email": email, "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"],
                 "paid_credits": balances["paid_credits"], "bonus_credits": balances["bonus_credits"], "balance": balances["balance"]}
 
-    HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at, trend_status"
+    HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at, trend_status, progress"
 
     HISTORY_KINDS = ("text", "image", "video", "edit", "music", "voice")
 
@@ -1398,7 +1398,7 @@ class Database:
                 raise ValueError("unknown history kind")
             if kind == "visual":  # the library «Все»: only pictures, photo edits and videos (music and voice live in «Музыка и голос»)
                 import models_catalog as mc
-                where += " AND (action = 'photo_edit' OR (action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))"
+                where += " AND (action IN ('photo_edit','reel_draft','reel_render') OR (action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))"
                 params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind in ("image", "video")]
             elif kind == "audio":  # «Музыка и голос»: tracks and voiceovers
                 import models_catalog as mc
@@ -1414,7 +1414,8 @@ class Database:
                 where += " AND action = 'photo_edit'"
             else:
                 import models_catalog as mc
-                where += " AND action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))"
+                reels = "action IN ('reel_draft','reel_render') OR " if kind == "video" else ""   # reels are videos in the library
+                where += f" AND ({reels}(action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))"
                 params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind == kind]
         where += self._search_clause(q, params)
         if cursor:
