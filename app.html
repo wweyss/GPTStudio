@@ -1386,6 +1386,7 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 <link rel="stylesheet" href="/gs-support.css?v=1">
 <script src="/gs-support.js?v=1"></script>
 <script src="/gs-cutout.js?v=1"></script>
+<script src="/gs-trend.js?v=1"></script>
 <style>
 .prof .gs-catalog-link{display:none}
 @media(max-width:899px){
@@ -1843,6 +1844,13 @@ body .ustage>.ustop.ustop{position:sticky;top:0;z-index:6;margin-top:-18px;margi
 @media (hover:hover){.prjitem:hover{background:rgba(255,255,255,.07)}}
 @media (max-width:640px){.prjpop{position:fixed;left:8px;right:8px;top:auto;bottom:calc(var(--dock-h,0px) + 8px);max-width:none;border-radius:18px 18px 0 0}}
 .prjdlg .roleform,.prjdlg .prjform{display:grid;gap:10px;margin-top:12px}.prjform input,.prjform textarea{width:100%;box-sizing:border-box;border-radius:12px;padding:10px 12px;font:inherit;font-size:14px}
+.fx{display:grid;grid-template-columns:minmax(0,360px) minmax(0,420px);gap:18px;justify-content:center;align-items:start}
+.fx-canvas{display:block;width:100%;height:auto;aspect-ratio:9/16;border-radius:20px;border:1px solid var(--line);background:#000}
+.fx-panel{display:flex;flex-direction:column;gap:10px;min-width:0}.fx-panel h2,.fx-panel h3,.fx-panel p,.fx-panel .note{margin:0}.fx-panel h3{font-size:14px}.fx-note:empty{display:none}
+.fx-pets{display:flex;flex-wrap:wrap;gap:8px}.fx-pet{width:64px;height:64px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}.fx-pet img{width:100%;height:100%;object-fit:contain}.fx-pet[aria-pressed=true]{border-color:var(--copper);background:rgba(var(--cu),.16)}
+.fx-row{display:flex;flex-wrap:wrap;gap:8px}.fx-row .btn{flex:1 1 140px}.fx-panel .btn{min-height:44px}
+.fx-cards{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}.fx-card{display:flex;flex-direction:column;gap:4px;padding:14px 16px;max-width:420px;color:var(--text);text-decoration:none}.fx-card:hover{border-color:var(--copper)}.fx-card .muted{font-size:13px}
+@media (max-width:899px){.fx{grid-template-columns:minmax(0,1fr)}.fx-stage{width:100%;max-width:300px;justify-self:center}.fx-cards{padding:0 16px}.fx-card{max-width:none;width:100%}}
 .prjico{display:flex;flex-wrap:wrap;gap:6px}.prjico .ibtn{min-width:40px;min-height:40px;justify-content:center;padding:4px 8px}.prjico .ibtn[aria-pressed=true]{background:rgba(var(--cu),.16);border-color:rgba(var(--ac),.35);color:var(--copper2)}
 .prjact{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:center}
 .prjview{max-width:1300px;padding:0 clamp(14px,2.2vw,28px)}.prjhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px}.prjhead .pico{font-size:34px;line-height:1}.prjhead .ptx{flex:1;min-width:200px}.prjhead h1{margin:0;font-size:clamp(20px,2vw,26px)}.prjhead p{margin:4px 0 0;color:var(--muted);font-size:14px}
@@ -2452,7 +2460,10 @@ const KIND={chat:'text',images:'image',video:'video',music:'music',voice:'voice'
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>b.toString(36).padStart(2,'0')).join('')}
 // «Удалить фон» + the speed tier = «Быстро»: cut out in the browser (gs-cutout.js), the server only stores the PNG and takes the flat fee
 const cutLocal=(d,m)=>!!d&&d.preset==='rmbg'&&state.cutPrice>0&&!!window.GSCutout&&!!m&&m.edit_tier==='speed';
-function studioModels(k){const ms=state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen);return k==='editor'?ms.map(m=>cutLocal(state.drafts.editor,m)?{...m,name:'⚡ Быстро',hint:'прозрачный PNG, прямо в браузере'}:m):ms}
+function studioModels(k){const ms=state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen);if(k!=='editor'||!(state.drafts.editor&&state.drafts.editor.preset==='rmbg'&&state.cutPrice>0&&window.GSCutout))return ms;
+ // the local mode does not depend on the cloud speed tier: it is listed even when that tier is switched off
+ const sp=ms.find(m=>m.edit_tier==='speed'),local={...(sp||{key:'edit_speed',kind:'edit',brand:'editor'}),edit_tier:'speed',local:true,price:state.cutPrice,name:'⚡ Быстро',hint:'прозрачный PNG, прямо в браузере'};
+ return sp?ms.map(m=>m===sp?local:m):[local,...ms]}
 // models that differ only by duration (Kling 5/10 s, ACE-Step 30/60 s) share a group: one entry in the picker, a duration pill switches the slot
 function groupSibs(m){return m&&m.group?state.catalog.filter(i=>i.group===m.group&&i.kind===m.kind&&!i.unavailable&&!i.soon):[]}
 // slots of one group differ by duration AND (video) by quality tier: the duration pill walks the slots of the current tier, the quality pill the tiers of the current duration
@@ -2461,7 +2472,8 @@ function siblings(m){return groupSibs(m).filter(i=>(i.res||'')===(m.res||'')&&sa
 const RES_ORDER=['480p','720p','1080p','2K','4K'],resKey=r=>RES_ORDER.indexOf(String(r).replace(/k$/,'K')),resLabel=r=>String(r||'').replace(/k$/,'K');
 function tierSlot(m,res,want){const all=groupSibs(m).filter(x=>x.res===res&&sameSnd(m)(x));return all.find(x=>x.seconds===want)||all.sort((a,b)=>Math.abs(a.seconds-want)-Math.abs(b.seconds-want))[0]||null}
 function pickList(k){const seen=new Set();return studioModels(k).filter(i=>{if(!i.group)return true;if(seen.has(i.group))return false;seen.add(i.group);return true})}
-function currentModel(k){const d=state.drafts[k],ms=studioModels(k);return ms.find(i=>i.key===d.model)||(k==='editor'&&ms.find(i=>i.edit_default))||ms[0]}
+function currentModel(k){const d=state.drafts[k],ms=studioModels(k);if(k==='editor'&&d&&!d.tierPicked){const l=ms.find(m=>m.local);if(l)return l}   // «Удалить фон»: «Быстро» until the user picks a tier
+ return ms.find(i=>i.key===d.model)||(k==='editor'&&ms.find(i=>i.edit_default))||ms[0]}
 const PRESET_ICONS={rmbg:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="10" r="2.2"/><path d="M7.5 17c.8-2.2 2.5-3.2 4.5-3.2s3.7 1 4.5 3.2"/>',
  hd:'<path d="M12 3l1.8 5.200L19 10l-5.2 1.800L12 17l-1.8-5.200L5 10l5.2-1.800zM19 16l.700 1.800L21.5 18.500l-1.8.700L19 21l-.700-1.8-1.8-.700 1.8-.700z"/>',
  anime:'<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s-.5-2 1-2H17a4 4 0 0 0 4-4c0-5-4-10-9-10z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10" r="1"/>',
@@ -2785,7 +2797,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
   if(k==='images'&&trialOn()&&state.user.trial.model===m.key){pl.textContent='Стоимость: ';pv.append('пробная · 0 ',coin());return}
   pl.textContent='Стоимость: ';const ep=(k==='images'||k==='video')?enhPrice(d):0;pv.append(unitPrice(k,d,m)*unitsOf(k,d,m)+ep+' ',coin());if(m.old&&m.disc&&!activeRes(k,d,m)){const nf=!(m.refprices&&k==='images'&&d.files.length);if(nf)pv.append(el('s',{className:'fold',title:'Обычная цена'},m.old*unitsOf(k,d,m)+ep+' ',coin()));pv.append(el('span',{className:'fb disc',textContent:'-'+m.disc+'%'}))}if(m.refprices&&k==='images'&&d.files.length)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. фото-референсы +'+(unitPrice(k,d,m)-(activeRes(k,d,m)?m.resprices[activeRes(k,d,m)][0]:m.price))*unitsOf(k,d,m)+')'}));if(ep)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. улучшение +'+ep+')'}))};
  let durP=null,vpills=[];
- const pickOpts={items:()=>pickList(k),get:()=>{const m=currentModel(k);if(!m||!m.group)return (m||{}).key;const h=pickList(k).find(i=>i.group===m.group);return h?h.key:m.key},set:x=>{const cur=currentModel(k),t=studioModels(k).find(i=>i.key===x)||cur;let pick=t;if(t.group){const keep=cur&&cur.group===t.group?cur.res:t.res,res=groupSibs(t).some(z=>z.res===keep)?keep:t.res;pick=tierSlot(t,res,k==='video'&&d.long?10:(cur&&cur.seconds)||t.seconds)||t}if(k==='video'&&d.long&&pick.seconds!==10)d.long=0;d.model=pick.key;upd();if(durP)durP.refresh();if(ctx.onModel)ctx.onModel(x)}};
+ const pickOpts={items:()=>pickList(k),get:()=>{const m=currentModel(k);if(!m||!m.group)return (m||{}).key;const h=pickList(k).find(i=>i.group===m.group);return h?h.key:m.key},set:x=>{if(k==='editor')draftOf(k).tierPicked=1;const cur=currentModel(k),t=studioModels(k).find(i=>i.key===x)||cur;let pick=t;if(t.group){const keep=cur&&cur.group===t.group?cur.res:t.res,res=groupSibs(t).some(z=>z.res===keep)?keep:t.res;pick=tierSlot(t,res,k==='video'&&d.long?10:(cur&&cur.seconds)||t.seconds)||t}if(k==='video'&&d.long&&pick.seconds!==10)d.long=0;d.model=pick.key;upd();if(durP)durP.refresh();if(ctx.onModel)ctx.onModel(x)}};
  const pills=el('div',{className:'upills'});let enhEl=null;
  const tools=el('div',{className:'utools'});
  const noTpl=k==='music'||k==='voice';const tplBtn=el('button',{type:'button',className:'ibtn',title:'Вставить из «Моих шаблонов»','aria-label':'Мои шаблоны',onclick:()=>openPromptPicker(SECTION_PCAT[k])});tplBtn.append(ico('tpl'));
@@ -3727,7 +3739,7 @@ function rememberSent(id,v){state.sent[id]=v;const ids=Object.keys(state.sent);i
 // failed job -> one click to the recommended model with the same prompt and photos (the photos of this session are kept in state.sent)
 function retryOffer(j){const k=jobSection(j);if(!['images','video','editor'].includes(k))return null;const m=state.catalog.find(i=>i.key===j.model);if(!m)return null;
  const sent=state.sent[j.id]||null,alt=altFor(k,m,sent?sent.files.length:0);return alt?{k,alt,sent}:null}
-function retryElsewhere(j,o){const d=draftOf(o.k);d.prompt=j.prompt||'';d.model=o.alt.key;d.rid=null;d.long=0;d.enhDone=null;d.files=o.sent?o.sent.files.slice():[];
+function retryElsewhere(j,o){const d=draftOf(o.k);d.tierPicked=1;d.prompt=j.prompt||'';d.model=o.alt.key;d.rid=null;d.long=0;d.enhDone=null;d.files=o.sent?o.sent.files.slice():[];
  if(o.sent){if(o.k==='editor')d.preset=o.sent.preset||'';if(o.sent.ratio)d.ratio=o.sent.ratio;if(o.sent.count)d.count=o.sent.count}
  cvClosed.add(j.id);toast('Запрос перенесён в «'+o.alt.name+'»');if(location.hash==='#'+o.k)route();else location.hash='#'+o.k}
 function canvas(j){const close=()=>{cvClosed.add(j.id);if(feedEl)loadFeed()};
@@ -4073,7 +4085,10 @@ async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',
  sbtn.onclick=e=>{e.stopPropagation();setOpen(pop.hidden)};pop.onclick=e=>e.stopPropagation();
  const away=e=>{if(!grid.isConnected){document.removeEventListener('pointerdown',away,true);document.removeEventListener('keydown',esc,true);return}if(!pop.hidden&&!bar.contains(e.target))setOpen(false)},esc=e=>{if(e.key==='Escape'&&!pop.hidden){setOpen(false);sbtn.focus()}};
  document.addEventListener('pointerdown',away,true);document.addEventListener('keydown',esc,true);
- bar.append(sbtn,pop,sug);v.append(bar,grid);label();
+ // 2D trend templates (static/trends/index.json): one card each above the idea wall
+ const fx=el('div',{className:'fx-cards'});
+ bar.append(sbtn,pop,sug);v.append(bar,fx,grid);label();
+ fetch('/static/trends/index.json').then(r=>r.ok?r.json():null).then(d=>((d&&d.templates)||[]).forEach(t=>fx.append(el('a',{className:'card fx-card',href:'#fx?t='+encodeURIComponent(t.id)},el('b',{textContent:t.title}),el('span',{className:'muted',textContent:t.desc}))))).catch(()=>{});
  // ONE self-filling stream: official cards + approved works of users, classified by tags / prompt keywords on the server
  try{const r=await fetch('/api/public/trends-feed',{credentials:'same-origin'});const d=r.ok?await r.json():null;
   if(d&&d.ok&&Array.isArray(d.items))items=d.items.filter(t=>/^\/api\/public\/(site-trends|trends)\//.test(String(t.media_url||'')))}catch(e){}
@@ -4322,17 +4337,18 @@ async function route(){$('studio-mode-header').replaceChildren();$('studio-mode-
  let wallet=false;if(k==='topup'||k==='wallet'){wallet=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
  let bonus=false;if(k==='bonus'){bonus=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
  if(KIND[k]&&k!=='chat')state.lastKey=k;const navKey=k==='chat'?'chat':(k==='music'||k==='voice')?'audio':KIND[k]?'studio':k;const v=$('view');v.textContent='';
- if(!KIND[k]&&k!=='project'&&![...SECTIONS,...BOTTOM,...EXTRA_SEC,...PNL.secs].some(x=>x[0]===k)&&!PNL.views[k]){if(state.user&&state.user.panel&&!PNL.mounted){v.append(el('div',{className:'muted',textContent:'Загрузка…'}));return}history.replaceState(null,'','#studio');k=state.lastKey||'images'}
- const sec=[...SECTIONS,...BOTTOM,...EXTRA_SEC,...PNL.secs].find(s=>s[0]===(k==='project'?'library':KIND[k]&&k!=='chat'?((k==='music'||k==='voice')?'audio':'studio'):k==='chat'?'chat':k))||SECTIONS[0];
+ if(!KIND[k]&&k!=='project'&&k!=='fx'&&![...SECTIONS,...BOTTOM,...EXTRA_SEC,...PNL.secs].some(x=>x[0]===k)&&!PNL.views[k]){if(state.user&&state.user.panel&&!PNL.mounted){v.append(el('div',{className:'muted',textContent:'Загрузка…'}));return}history.replaceState(null,'','#studio');k=state.lastKey||'images'}
+ const sec=[...SECTIONS,...BOTTOM,...EXTRA_SEC,...PNL.secs].find(s=>s[0]===(k==='fx'?'trends':k==='project'?'library':KIND[k]&&k!=='chat'?((k==='music'||k==='voice')?'audio':'studio'):k==='chat'?'chat':k))||SECTIONS[0];
  $('side').querySelectorAll('a').forEach(a=>{a.classList.toggle('active',a.dataset.k===sec[0]);a.setAttribute('aria-current',a.dataset.k===sec[0]?'page':'false')});
  document.body.classList.toggle('studiomode',!!KIND[k]);document.body.classList.remove('studiofloat');document.body.classList.toggle('libmode',k==='library'||k==='project');document.body.classList.toggle('fullmode',k==='library'||k==='project'||k==='models'||k==='trends');document.body.dataset.activeView=k==='chat'?'chat-welcome':KIND[k]?'studio':k==='project'?'library':k;
  if(KIND[k]){if(k==='editor'&&qs.get('preset'))draftOf(k).preset=qs.get('preset');studioView(v,k)}
- else{if(k!=='library'&&k!=='prompts'&&k!=='project')v.append(el('h1',{textContent:sec[2]}));
+ else{if(k!=='library'&&k!=='prompts'&&k!=='project'&&k!=='fx')v.append(el('h1',{textContent:sec[2]}));
   if(k==='prompts')v.append(promptLibrary({}));
   else if(k==='models'){const mc=modelCards(['text','image','video','music','voice','edit']);v.append(mc);const h1=v.querySelector(':scope>h1'),tabs=mc.children[0],srt=mc.children[1],bar=el('div',{className:'gbar'},h1,tabs,srt);v.prepend(bar);mc.classList.add('gbody')}
   else if(k==='audio')audioView(v);
   else if(k==='library')libraryView(v);
   else if(k==='project')projectView(v,pjId);
+  else if(k==='fx')GSTrend.mount(v,{id:qs.get('t'),csrf:()=>state.csrf,signedIn:()=>!!state.user,openAuth,openTopup});
   else if(k==='profile'){profileView(v);runLinkIntent()}
   else if(k==='support')supportView(v);
   else if(k==='faq')faqView(v);

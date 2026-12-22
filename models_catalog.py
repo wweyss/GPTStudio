@@ -667,7 +667,7 @@ def voice_public():
 EDIT = (
     ModelSpec("edit_speed", "edit", "google/gemini-3.1-flash-lite-image", "⚡ Скорость", "image",
               "Скорость • Быстрая правка фото", "⚡", brand="editor", hint="мгновенная правка для соцсетей", fallback_usd=Decimal("0.025"), legacy_media=True),
-    ModelSpec("edit_quality", "edit", "google/gemini-3-pro-image", "💎 Качество", "image",
+    ModelSpec("edit_quality", "edit", "google/gemini-3-pro-image", "💎 Качество", "image_value",   # Nano Banana Pro cost and margin (~231 coins)
               "Качество • Высокая детализация и ретушь", "💎", brand="editor", hint="высокая детализация и ретушь", fallback_usd=Decimal("0.134"), legacy_media=True),
     ModelSpec("edit_banana3", "edit", "google/gemini-nano-banana-3", "🍌 Nano Banana 3", "image",
               "Nano Banana 3 • Точная правка и стили по фото", "🍌", brand="editor", hint="Точная правка по фото", fallback_usd=Decimal("0.045"), legacy_media=True, web_only=True),

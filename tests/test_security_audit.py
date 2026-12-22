@@ -220,6 +220,15 @@ class RefundLedgerTests(unittest.IsolatedAsyncioTestCase):
         await self.db.refund_stars_payment(1, "stars_charge_1")
         self.assertFalse(await self.db.has_net_deposit(1))
 
+    async def test_trend_pass_is_charged_once_from_paid_coins_only(self):
+        label = "Экспорт тренда «wanko-mero»"
+        await self.db.change_balance(1, 500, "grant")
+        self.assertEqual(await self.db.buy_trend_pass(1, 15, label), "charged")
+        self.assertEqual(await self.db.buy_trend_pass(1, 15, label), "owned")
+        self.assertTrue(await self.db.has_trend_pass(1, label))
+        self.assertEqual((await self.db.balances(1))["paid_credits"], 485)
+        self.assertEqual(await self.db.buy_trend_pass(1, 10**6, "other"), "funds")
+
     async def test_spent_coins_go_to_review_and_never_negative(self):
         await self.db.change_balance(7, -900, "spent", paid_only=True)
         result = await self.db.refund_yookassa_payment("pay-12345678", "rf-1", 10000)

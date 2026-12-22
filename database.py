@@ -2863,6 +2863,31 @@ class Database:
             """, u=user_id)).mappings().all()
         return any(not _fully_refunded(r) for r in rows)
 
+    TREND_PASS_HOURS = 24
+
+    async def has_trend_pass(self, user_id, label, conn=None):
+        if conn is None:
+            async with self.engine.connect() as conn:
+                return await self.has_trend_pass(user_id, label, conn)
+        return bool((await query(conn, """
+            SELECT EXISTS(SELECT 1 FROM ledger WHERE user_id=:u AND model='local/trend' AND reason=:r AND settle_state='captured'
+                          AND created_at > now() - make_interval(hours => :h))
+        """, u=user_id, r=label, h=self.TREND_PASS_HOURS)).scalar_one())
+
+    async def buy_trend_pass(self, user_id, price, label):
+        """Watermark-free export of one trend template for TREND_PASS_HOURS. Reserve + capture in ONE transaction (nothing to leave
+        dangling, the video is rendered on the device). -> 'charged' | 'owned' (already paid, not charged again) | 'funds'."""
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))", ns=AI_USER_LOCK_NS + 4, key=str(user_id))
+            if await self.has_trend_pass(user_id, label, conn):
+                return "owned"
+            split = await self._spend(conn, user_id, price, True)
+            if split is None:
+                return "funds"
+            ledger_id = await self._reserve_row(conn, user_id, price, f"Резерв: {label}", split, 0)
+            await self._capture(conn, user_id, Reservation(ledger_id, *split), price, label, 0, "local/trend", True, False)
+            return "charged"
+
     async def trial_available(self, user_id):
         """The account may still take the free trial: real identity, nothing claimed for it, never paid (the IP cap is checked on claim)."""
         key = await self.trial_identity(user_id)
