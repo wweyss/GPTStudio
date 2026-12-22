@@ -305,6 +305,9 @@ PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
 VOICE_NAME = re.compile(r"[A-Za-z]{1,20}\.mp3")
 VOICE_DIR = os.path.join("static", "voices")  # voice sample previews: <voice id>.mp3 (scripts/generate_voice_previews.py)
 STYLE_DIR = os.path.join("static", "styles")  # composer «Стили» thumbnails: <style id>.webp (scripts/generate_style_previews.py)
+REEL_DEMO_DIR = os.path.join("static", "reel-demos")  # «Рилсы и фильмы» showcase: index.json + frames / clips (scripts/make_reel_demo_manifest.py)
+REEL_DEMO_TYPES = {"webp": "image/webp", "jpg": "image/jpeg", "png": "image/png", "mp4": "video/mp4", "json": "application/json"}
+REEL_DEMO_NAME = re.compile(r"[a-z0-9_-]{1,40}\.(?:webp|jpg|png|mp4|json)")
 log = logging.getLogger(__name__)
 
 
@@ -912,6 +915,13 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             raise web.HTTPNotFound()
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
+    async def reel_demo_file(request):
+        name = request.match_info["name"]
+        path = os.path.join(root, REEL_DEMO_DIR, name)
+        if not REEL_DEMO_NAME.fullmatch(name) or not os.path.isfile(path):
+            raise web.HTTPNotFound()  # the page falls back to the built-in demo set
+        return web.FileResponse(path, headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff", "Content-Type": REEL_DEMO_TYPES[name.rsplit(".", 1)[1]]})
+
     async def voice_file(request):
         name = request.match_info["name"]
         path = os.path.join(root, VOICE_DIR, name)
@@ -1257,6 +1267,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     app.router.add_get("/static/trends/{folder}/{name}", trend_file)
     app.router.add_get("/static/styles/{name}", style_file)
     app.router.add_get("/static/voices/{name}", voice_file)
+    app.router.add_get("/static/reel-demos/{name}", reel_demo_file)
     app.router.add_get("/static/rmbg/{name}", cutout_file)
     app.router.add_get("/api/miniapp/catalog", public_catalog)
     app.router.add_post("/api/miniapp/generate", generate)
