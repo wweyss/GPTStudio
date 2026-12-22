@@ -160,3 +160,10 @@ See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
 
 ### Стена студии и пилюли режимов
 `liveShowcase(k)` показывает идеи только своего типа (`POOL_MODE`: картинка / обработка → image, видео → video; текст — смесь). Переключение пилюли переносит набранный текст в режим без собственного черновика (`carryPrompt`). Claude 5.6: ключи слотов `sonnet55` / `opus55` сохранены, старые имена 5.5 разрешаются через `CLAUDE_ALIASES`.
+
+### «Удалить фон» → «Быстро» (в браузере)
+`app.html` (`cutLocal`) при сценарии `rmbg` и тарифе скорости вырезает фон в браузере: `docs/gs-cutout.js` (`GSCutout.cutout/outline`, переиспользуемый) + Worker `static/rmbg/worker.js` (ONNX Runtime Web в один поток, U²-Netp, Apache-2.0; без COOP/COEP), вход ≤ 1536 px. Готовый PNG уходит в `/api/miniapp/generate` как `edit_tier=local`; `mc.RMBG_LOCAL` (вне `CATALOG`/`EDIT_TIERS`, бот и Mini App его не видят) стоит `RMBG_LOCAL_CREDITS` (15), себестоимость 0 (`margin_watchdog` не считает это `missing_cost`). Сервер проверяет прозрачность PNG, иначе полный refund. Плата берётся за сохранение результата: сам расчёт идёт на устройстве пользователя.
+`Database.has_net_deposit(uid)` — есть реальный платёж, не возвращённый полностью (бонусы не считаются); гейт для будущего экспорта без водяного знака, пока нигде не вызывается.
+
+### 2D-тренды (`docs/gs-trend.js`, `#fx?t=<id>`)
+Тренд = папка `static/trends/<dir>/` (`template.json`, спрайты, необязательный `track.mp3`) + строка в `static/trends/index.json`; код рендера не меняется. Слой — вырезанный питомец с ключами `{t,x,y,scale,rot,flipX,ease}` и синусом `bob`. Всё рендерится на устройстве (`renderFrame`): PNG-кадр и запись 6 с через `MediaRecorder` (MP4, иначе WEBM). Бесплатный экспорт — с водяным знаком. Без знака: `GET/POST /api/web/trend-export`, `TREND_EXPORT_CREDITS` (15; 0 — не продаётся), только при `has_net_deposit`, `Database.buy_trend_pass` — reserve + capture одной транзакцией, пропуск на 24 ч без повторного списания (ledger, `model='local/trend'`). Это защита обычного сценария, не пикселей: при клиентском рендере знак можно снять через DevTools.

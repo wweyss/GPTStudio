@@ -272,8 +272,8 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_storefront_mirrors_registry(self):
         items = {i["key"]: i for i in await self.storefront()}
-        self.assertEqual(set(items), set(mc.ALL))
-        for key, spec in mc.ALL.items():
+        self.assertEqual(set(items), set(mc.ALL) - {mc.RMBG_LOCAL.key})   # the browser-side cutout is not a storefront model
+        for key, spec in ((k, v) for k, v in mc.ALL.items() if v is not mc.RMBG_LOCAL):
             item = items[key]
             self.assertEqual((item["name"], item["desc"], item["glyph"], item["kind"], item["brand"]), (spec.title, spec.desc, spec.glyph, spec.kind, spec.brand))
             self.assertEqual(item["paid_only"], spec.paid_only)

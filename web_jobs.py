@@ -118,6 +118,20 @@ class StitchPending(Exception):
     """All video segments are finished and stored, only the ffmpeg join failed: retried later without calling the AI."""
 
 
+def _transparent_png(data) -> bool:
+    """A real PNG with an alpha channel holding both removed and kept pixels."""
+    try:
+        from PIL import Image
+        import io
+        with Image.open(io.BytesIO(data)) as im:
+            if im.format != "PNG" or im.mode not in ("RGBA", "LA"):
+                return False
+            low, high = im.getchannel("A").getextrema()
+        return low < 16 and high > 239
+    except Exception:
+        return False
+
+
 class WebJobs:
     def __init__(self, db, storage, backend, guard=None):
         self.db, self.storage, self.backend, self.guard = db, storage, backend, guard
@@ -296,7 +310,7 @@ class WebJobs:
     def resolve(self, form):
         action = form["action"]
         if action == "photo_edit":
-            return mc.EDIT_TIERS[form["edit_tier"]], True
+            return mc.edit_spec(form["edit_tier"]), True
         if action == "generate":
             return mc.ALL[form["model"]], True
         return mc.TEXT_BY_KEY[form["model"]], mc.TEXT_BY_KEY[form["model"]].paid_only
@@ -759,18 +773,24 @@ class WebJobs:
         reserved up front and is captured once; any failing step fails the job, so the reservation is refunded in full (no partial charge)."""
         current = photos[:1]
         out = None
+        usd, estimated = Decimal(0), False
         for key in steps:
             system = mc.EDIT_ACTIONS[key][1]
             if job["prompt"] and key == "erase":
                 system += "\n\nUser instruction: " + job["prompt"]   # only «Убрать лишнее» takes the user's words (which objects)
             async with self._api_slots:
                 out = await self.backend.edit(q.model, system, current)
+            reported = getattr(out, "api_usd", None)
+            usd += reported or q.api_usd   # actual cost of the step when the provider reports it
+            estimated = estimated or not reported
             current = [(out.data, self._sniff(out.data, "image/png"))]
         result = self._media(out.data, "image/png", out.filename, q, None, q.credits * len(steps))
-        result["usd"] = q.api_usd * len(steps)   # estimated: one call per step
+        result["usd"], result["estimated"] = usd, estimated
         return result
 
     async def _provide_photo_edit(self, job, spec, q, params):
+        if spec.provider == "local":
+            return self._provide_local_cutout(q, params)
         steps = mc.parse_edit_chain(params["edit_preset"]) or []
         if steps == ["upscale"]:
             return await self._provide_upscale(job, spec, q, params)
@@ -787,7 +807,16 @@ class WebJobs:
             return await self._batch(job, q, count, lambda: self.backend.edit(q.model, system, photos))
         async with self._api_slots:
             out = await self.backend.edit(q.model, system, photos)
-        return self._media(out.data, "image/png", out.filename, q, None, q.credits)
+        return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
+
+    def _provide_local_cutout(self, q, params):
+        """The browser already cut the photo out: check it really is a transparent PNG and keep it. No provider call, actual cost 0."""
+        photos = self._read_inputs(params, "Исходное фото недоступно.")
+        if len(photos) != 1 or not _transparent_png(photos[0][0]):
+            raise AIError("Не получилось вырезать фон. Попробуйте другое фото.")   # the reservation is refunded in full
+        result = self._media(photos[0][0], "image/png", "gpt-studio-cutout.png", q, None, q.credits)
+        result["usd"], result["estimated"] = Decimal(0), False
+        return result
 
     async def _provide_voice(self, job, spec, q, params):
         samples = self._read_inputs(params, "Образец голоса недоступен.", 1)
@@ -1128,7 +1157,7 @@ class WebJobs:
             inputs = [i for i in (params.get("inputs") or []) if i and str(i.get("mime", "")).startswith("image/")]
             if not isinstance(stored, dict) or not stored.get("files") or not inputs:
                 return
-            if getattr(spec, "kind", None) not in ("image", "edit"):
+            if getattr(spec, "kind", None) not in ("image", "edit") or spec.provider == "local":   # a cutout's input IS the result: no «До»
                 return
             from PIL import Image
             import io

@@ -555,5 +555,32 @@ class LegalTests(JobCase):
         self.assertIn("неиспользованные оплаченные 🪙 / исходное число оплаченных 🪙", tariffs)
 
 
+class LocalCutoutJobTests(JobCase):
+    """«Быстро» background removal: reserve -> capture of the flat fee without a provider call; a bad upload refunds in full."""
+
+    async def run_job(self, alpha):
+        import io
+        from PIL import Image
+        im = Image.new("RGBA", (4, 4), (255, 0, 0, 255))
+        im.putpixel((0, 0), (0, 0, 0, alpha))
+        out = io.BytesIO()
+        im.save(out, "PNG")
+        self.backend.quote = lambda spec: mc.quote(spec, {}, Decimal(90))
+        fd = self.form(action="photo_edit", model=None, prompt="", edit_tier="local", edit_preset="rmbg")
+        fd.add_field("images[]", out.getvalue(), filename="cutout.png", content_type="image/png")
+        response = await self.post(fd)
+        self.assertEqual(response.status, 202, await response.text())
+        await self.settle()
+        return self.db.by_id[(await response.json())["generation_id"]]
+
+    async def test_transparent_png_is_stored_and_charged_once(self):
+        row = await self.run_job(0)
+        self.assertEqual((row["status"], row["charged_credits"], self.db.wallet["paid"], self.backend.calls), ("succeeded", 15, 85, 0))
+
+    async def test_opaque_png_is_refunded(self):
+        row = await self.run_job(255)
+        self.assertEqual((row["status"], self.db.wallet["paid"], self.backend.calls), ("failed", 100, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

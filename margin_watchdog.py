@@ -43,7 +43,9 @@ def evaluate(row, usd_rub):
         raise ValueError("Expected a nonnegative settled charge")
     revenue = Decimal(credits) * pricing.NET_RUB_PER_CREDIT
     net_revenue = revenue * TOPUP_NET_FACTOR
-    usd = _cost(row.get("api_usd"), credits)
+    # a browser-side job (local/*) really costs nothing: a known zero, not a missing cost
+    local = str(row.get("model") or "").startswith("local/") and row.get("api_usd") is not None
+    usd = _cost(row.get("api_usd"), 0 if local else credits)
     api_rub = usd * usd_rub if usd is not None else None
     gross_profit = revenue - api_rub if api_rub is not None else None
     net_profit = net_revenue - api_rub if api_rub is not None else None

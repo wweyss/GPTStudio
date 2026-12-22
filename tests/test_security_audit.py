@@ -1,17 +1,24 @@
 """Security audit C1 / H1 / H2 / M2: confirmed Telegram deep links, durable Stars crediting, trusted X-Real-IP, YooKassa refunds."""
+import io
 import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy.engine import make_url
 
+import database
 import main
+import margin_watchdog
+import mini_app
+import models_catalog as mc
 import payment_gateways as pg
 import payments
 import web_auth as wa
+import web_jobs
 import web_platform
 from database import Database, query
 from test_checkout import CheckoutTests, Gateway, PayDB
@@ -197,11 +204,94 @@ class RefundLedgerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.db.refund_yookassa_payment("pay-12345678", "rf-2", 6000))["debited"], 600)
         self.assertEqual((await self.db.balances(7))["paid_credits"], 0)
 
+    async def test_net_deposit_ignores_grants_and_fully_refunded_payments(self):
+        await self.db.change_balance(1, 500, "bonus grant")
+        self.assertFalse(await self.db.has_net_deposit(1))   # coins without a charge_id are not a deposit
+        self.assertTrue(await self.db.has_net_deposit(7))
+        await self.db.refund_yookassa_payment("pay-12345678", "rf-1", 4000)
+        self.assertTrue(await self.db.has_net_deposit(7))    # partially refunded
+        await self.db.refund_yookassa_payment("pay-12345678", "rf-2", 6000)
+        self.assertFalse(await self.db.has_net_deposit(7))
+
+    async def test_net_deposit_after_a_stars_refund_of_spent_coins(self):
+        await self.db.credit_stars_payment(1, 100, 10, "stars_charge_1")   # no payment intent (an old invoice)
+        self.assertTrue(await self.db.has_net_deposit(1))
+        await self.db.change_balance(1, -(await self.db.balances(1))["paid_credits"], "spent", paid_only=True)
+        await self.db.refund_stars_payment(1, "stars_charge_1")
+        self.assertFalse(await self.db.has_net_deposit(1))
+
+    async def test_trend_pass_is_charged_once_from_paid_coins_only(self):
+        label = "Экспорт тренда «wanko-mero»"
+        await self.db.change_balance(1, 500, "grant")
+        self.assertEqual(await self.db.buy_trend_pass(1, 15, label), "charged")
+        self.assertEqual(await self.db.buy_trend_pass(1, 15, label), "owned")
+        self.assertTrue(await self.db.has_trend_pass(1, label))
+        self.assertEqual((await self.db.balances(1))["paid_credits"], 485)
+        self.assertEqual(await self.db.buy_trend_pass(1, 10**6, "other"), "funds")
+
     async def test_spent_coins_go_to_review_and_never_negative(self):
         await self.db.change_balance(7, -900, "spent", paid_only=True)
         result = await self.db.refund_yookassa_payment("pay-12345678", "rf-1", 10000)
         self.assertEqual((result["debited"], result["deficit"]), (100, 900))
         self.assertFalse((await self.db.refund_yookassa_payment("pay-12345678", "rf-1", 10000))["done"])
+
+
+
+
+class LocalCutoutTests(unittest.TestCase):
+    """«Удалить фон» → «Быстро»: flat fee, zero API cost, only a really transparent PNG from the studio."""
+
+    def png(self, mode, alpha=None):
+        from PIL import Image
+        im = Image.new(mode, (8, 8), "red")
+        if alpha is not None:
+            im.putpixel((0, 0), (0, 0, 0, alpha))
+        out = io.BytesIO()
+        im.save(out, "PNG")
+        return out.getvalue()
+
+    def form(self, data, browser=True, **fields):
+        base = {"action": "photo_edit", "request_id": "0" * 32, "edit_tier": "local", "edit_preset": "rmbg"}
+        return mini_app.validate_form({**base, **fields}, [data], browser=browser)
+
+    def test_only_one_png_of_the_rmbg_scenario_in_the_studio(self):
+        png = self.png("RGBA", 0)
+        self.assertEqual(self.form(png)["edit_tier"], "local")
+        for bad in (dict(browser=False), dict(edit_preset="hd"), dict(edit_preset="rmbg,hd"), dict(count="2")):
+            with self.assertRaises(mini_app.FormError):
+                self.form(png, **bad)
+        with self.assertRaises(mini_app.FormError):
+            self.form(b"\xff\xd8\xff" + b"0" * 32)
+
+    def test_transparency_is_verified_on_the_server(self):
+        self.assertTrue(web_jobs._transparent_png(self.png("RGBA", 0)))
+        self.assertFalse(web_jobs._transparent_png(self.png("RGBA")))   # fully opaque
+        self.assertFalse(web_jobs._transparent_png(self.png("RGB")))
+        self.assertFalse(web_jobs._transparent_png(b"not a png"))
+
+    def test_fee_is_configurable_and_bounded(self):
+        for raw, coins in (("", 15), ("20", 20), ("0", 15), ("-5", 15), ("1000", 15), ("abc", 15)):
+            with patch.dict(os.environ, {"RMBG_LOCAL_CREDITS": raw}):
+                self.assertEqual(mc.rmbg_local_credits(), coins)
+        self.assertNotIn(mc.RMBG_LOCAL, mc.CATALOG)
+        self.assertNotIn("local", mc.EDIT_TIERS)
+
+    def test_zero_cost_is_not_a_margin_anomaly(self):
+        row = {"credits_charged": 15, "api_usd": Decimal(0), "api_usd_estimated": False, "model": "local/u2netp"}
+        self.assertEqual(margin_watchdog.evaluate(row, Decimal(85))["anomalies"], [])
+        self.assertEqual(margin_watchdog.evaluate({**row, "model": "google/x"}, Decimal(85))["anomalies"], ["missing_cost"])
+
+
+class NetDepositRowTests(unittest.TestCase):
+    def test_fully_refunded(self):
+        row = {"amount": 1000, "provider": "yookassa", "note": None, "refunded_at": None, "marked": False, "taken": 0}
+        self.assertFalse(database._fully_refunded(row))
+        self.assertFalse(database._fully_refunded({**row, "note": "refund:a=400;", "taken": 400, "refunded_at": "x"}))
+        self.assertTrue(database._fully_refunded({**row, "note": "refund:a=400;refund:b=600;", "taken": 100}))
+        stars = {**row, "provider": "telegram_stars"}
+        self.assertFalse(database._fully_refunded(stars))
+        for proof in ({"refunded_at": "x"}, {"marked": True}, {"taken": 5}):
+            self.assertTrue(database._fully_refunded({**stars, **proof}))
 
 
 if __name__ == "__main__":

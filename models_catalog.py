@@ -667,8 +667,8 @@ def voice_public():
 EDIT = (
     ModelSpec("edit_speed", "edit", "google/gemini-3.1-flash-lite-image", "⚡ Скорость", "image",
               "Скорость • Быстрая правка фото", "⚡", brand="editor", hint="мгновенная правка для соцсетей", fallback_usd=Decimal("0.025"), legacy_media=True),
-    ModelSpec("edit_quality", "edit", "google/gemini-3-pro-image", "💎 Качество", "image",
-              "Качество • Высокая детализация и ретушь", "💎", brand="editor", hint="высокая детализация и ретушь", fallback_usd=Decimal("0.067"), legacy_media=True),
+    ModelSpec("edit_quality", "edit", "google/gemini-3-pro-image", "💎 Качество", "image_value",   # Nano Banana Pro cost and margin (~231 coins)
+              "Качество • Высокая детализация и ретушь", "💎", brand="editor", hint="высокая детализация и ретушь", fallback_usd=Decimal("0.134"), legacy_media=True),
     ModelSpec("edit_banana3", "edit", "google/gemini-nano-banana-3", "🍌 Nano Banana 3", "image",
               "Nano Banana 3 • Точная правка и стили по фото", "🍌", brand="editor", hint="Точная правка по фото", fallback_usd=Decimal("0.045"), legacy_media=True, web_only=True),
 )
@@ -692,8 +692,27 @@ def set_edit_conf(data) -> None:
     _edit_conf["default"] = default if default in (enabled or PICKER_TIERS) else None
 
 
+# «Удалить фон» in «Быстро» mode (browser studio): the cutout (U²-Netp, Apache-2.0) is computed in the user's browser and uploaded finished, so there
+# is no provider call and no API cost — only a flat symbolic fee. Deliberately outside CATALOG / EDIT_TIERS: the bot, the Mini App and the admin price
+# tables never offer it.
+RMBG_LOCAL = ModelSpec("edit_rmbg_local", "edit", "local/u2netp", "⚡ Быстро", "image", "Быстро • Вырезание фона в браузере", "⚡",
+                       brand="editor", hint="прозрачный PNG", fallback_usd=Decimal(0), provider="local", web_only=True, legacy_media=True)
+RMBG_LOCAL_DEFAULT_CREDITS = 15   # 10 coins = 1 RUB
+
+
+def rmbg_local_credits() -> int:
+    """RMBG_LOCAL_CREDITS env, 1..100 coins; anything else means the default."""
+    raw = (os.getenv("RMBG_LOCAL_CREDITS") or "").strip()
+    return int(raw) if raw.isdigit() and 1 <= int(raw) <= 100 else RMBG_LOCAL_DEFAULT_CREDITS
+
+
+def edit_spec(tier):
+    """The spec of a browser photo-editor tier (KeyError for an unknown one)."""
+    return RMBG_LOCAL if tier == "local" else EDIT_TIERS[tier]
+
+
 def edit_tier_enabled(tier) -> bool:
-    return tier in EDIT_TIERS and (tier == "upscale" or _edit_conf["enabled"] is None or tier in _edit_conf["enabled"])
+    return tier == "local" or tier in EDIT_TIERS and (tier == "upscale" or _edit_conf["enabled"] is None or tier in _edit_conf["enabled"])
 
 
 def default_edit_tier() -> str:
@@ -751,6 +770,7 @@ def parse_edit_chain(raw, browser=True):
 
 CATALOG = (*TEXT, *IMAGE, *IMAGE_WEB, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *VOICE_WEB, *EDIT, UPSCALE)
 ALL = {spec.key: spec for spec in CATALOG}
+ALL[RMBG_LOCAL.key] = RMBG_LOCAL   # resolvable by jobs, not listed in the catalog
 for _spec in CATALOG:   # explicit direct-provider model ids of a spec become known to the registry
     for _route in _spec.routes:
         if _route.model:
@@ -944,6 +964,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
     tier_usd = res_tier_usd(spec, resolution)
     if resolution and (spec.kind != "image" or tier_usd is None or not tier_route_ready(spec)):
         return Quote(spec, spec.model, Decimal(0), 0, available=False)   # a tier the slot does not sell / cannot serve is never swapped for another one
+    if spec.provider == "local":
+        return Quote(spec, spec.model, Decimal(0), rmbg_local_credits(), available=True)   # flat fee, zero API cost, independent of the FX rate
     if spec.kind == "voice":
         # per-character tariff: `chars` = the exact length of the text being voiced (None -> the 1000-character reference price)
         count = 1000 if chars is None else int(chars)
