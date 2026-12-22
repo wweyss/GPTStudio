@@ -2385,10 +2385,11 @@ function modelCards(kinds){const box=el('div',{}),grid=el('div',{});let tab='all
 function relative(s){const d=s?new Date(s):null;return d&&!isNaN(d)?d.toLocaleString('ru-RU'):''}
 // ---- notification center: one glass card system (top right) + a bell with the history; toast() keeps its name and shows a small card
 const NC={items:[],unread:0,lastId:0,shown:new Set(),timer:0,first:true,promos:false};
-const NC_ICON={generation_done:'✨',bonus:'🎁',trend_approved:'🌟',trend_rejected:'⚑',promo:'📣',info:'ℹ️'};
+const NC_ICON={generation_done:'✨',bonus:'🎁',trend_approved:'🌟',trend_rejected:'⚑',promo:'📣',info:''};
+const ncIc=k=>{const t=NC_ICON[k];return el('span',{className:'ncic','aria-hidden':'true',textContent:t===undefined||t===''?'':t},...(t===undefined||t===''?[el('img',{className:'ncbrand',src:'/gptstudio-logo.svg',alt:''})]:[]))};
 function ncStack(){let x=$('ncstack');if(!x){x=el('div',{id:'ncstack',className:'ncstack','aria-live':'polite'});document.body.append(x)}return x}
 function notify(o){const st=ncStack(),c=el('div',{className:'ncard '+(o.kind||'info'),role:'status'});
- if(o.thumb)c.append(el('img',{className:'ncth',src:o.thumb,alt:''}));else c.append(el('span',{className:'ncic','aria-hidden':'true',textContent:NC_ICON[o.kind]||NC_ICON.info}));
+ if(o.thumb)c.append(el('img',{className:'ncth',src:o.thumb,alt:''}));else c.append(ncIc(o.kind));
  const tx=el('div',{className:'nctx'},el('b',{textContent:String(o.title==null?'':o.title)}));if(o.body)tx.append(el('span',{textContent:String(o.body)}));
  const rm=()=>{clearTimeout(c._t);c.classList.remove('on');setTimeout(()=>c.remove(),300)};
  if(o.action)tx.append(el('button',{type:'button',className:'ncact',textContent:o.action.label,onclick:()=>{rm();o.action.fn()}}));
@@ -2403,7 +2404,7 @@ function ncPaint(){const b=$('nc-badge');if(b){b.hidden=!NC.unread;b.textContent
  const pn=$('nc-panel');if(!pn||pn.hidden)return;pn.textContent='';const ra=el('button',{type:'button',textContent:'Прочитать все',onclick:async()=>{await api('/api/web/notifications/read',{method:'POST',body:'{}'});NC.items.forEach(x=>x.read=true);NC.unread=0;ncPaint()}});
  pn.append(el('div',{className:'nch'},el('span',{textContent:'Уведомления'}),NC.unread?ra:null));
  if(!NC.items.length){pn.append(el('div',{className:'ncempty',textContent:'Пока нет уведомлений. Здесь появятся готовые генерации, бонусы и новости.'}));return}
- NC.items.forEach(x=>{const it=el('button',{type:'button',className:'ncitem'+(x.read?'':' unread')},el('span',{className:'ncic','aria-hidden':'true',textContent:NC_ICON[x.kind]||NC_ICON.info}),
+ NC.items.forEach(x=>{const it=el('button',{type:'button',className:'ncitem'+(x.read?'':' unread')},ncIc(x.kind),
   el('span',{className:'nctx'},el('b',{textContent:x.title||''}),x.body?el('span',{className:'ncb',textContent:x.body}):null,el('time',{textContent:ncAge(x.at),dateTime:x.at||''})));
   it.onclick=async()=>{pn.hidden=true;$('nc-bell').setAttribute('aria-expanded','false');if(!x.read){x.read=true;NC.unread=Math.max(0,NC.unread-1);ncPaint();api('/api/web/notifications/read',{method:'POST',body:JSON.stringify({ids:[x.id]})})}if(x.link&&/^#[a-z]{2,20}$/.test(x.link))location.hash=x.link};pn.append(it)})}
 async function ncPoll(){if(!state.user||document.hidden)return;const r=await api('/api/web/notifications');if(!r.ok)return;const items=r.items||[];
