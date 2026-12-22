@@ -158,6 +158,9 @@ See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
 ### Глобальные лайки (миграция `0048_entity_likes`)
 - Лайки живут только на сервере: официальные карточки — `site_trend_likes`, опубликованные работы пользователей (галерея, треки) — `entity_likes` с PK `(entity_type, entity_id, user_id)`; итог считается агрегатом, не хранится. `POST /api/likes/toggle {entity_type: site_trend|user_trend, entity_id}` → `{liked, likes_count}` (вход + same-origin/CSRF, гость — 401, чужая/не опубликованная работа — 404). `trends-feed` и `public/trends` отдают `likes_count`, feed ещё и `liked`. Клиент без `localStorage`: оптимистичное обновление, затем значение сервера; гость при клике получает окно входа.
 
+### Тренды Motion Control (миграция `0049_trend_drive_video`)
+Карточка `site_trends` может нести видео движения (`drive_key/mime`): админ загружает MP4 3–30 с («Видео движения»), нужны тип «Видео» (результат), модель Motion Control и промпт; смена модели удаляет клип, удаление карточки — тоже. Отдаётся `drive_url` (`/api/public/site-trends/{id}/media?part=drive`, только включённые карточки). «Повторить» (`danceToStudio` в `app.html`) выбирает `kling26mc_720`, кладёт клип в `refs.ref_video` (цена по длительности, сервер перемеряет файл) и не подменяет модель; у гостя id карточки лежит в `sessionStorage gs.dance` и восстанавливается после входа (`restoreDance`).
+
 ### Стена студии и пилюли режимов
 `liveShowcase(k)` показывает идеи только своего типа (`POOL_MODE`: картинка / обработка → image, видео → video; текст — смесь). Переключение пилюли переносит набранный текст в режим без собственного черновика (`carryPrompt`). Claude 5.6: ключи слотов `sonnet55` / `opus55` сохранены, старые имена 5.5 разрешаются через `CLAUDE_ALIASES`.
 
