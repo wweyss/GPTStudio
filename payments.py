@@ -1,10 +1,16 @@
 """Telegram Stars (XTR) top-up packages; credits always go to paid_credits."""
+import hashlib
+import json
+import logging
 import math
+import os
 from dataclasses import dataclass
 from decimal import Decimal
 
 import cbr_rate
 import pricing
+
+log = logging.getLogger(__name__)
 
 CURRENCY = "XTR"
 PAYLOAD_PREFIX = "topup"
@@ -104,6 +110,41 @@ def invoice_kwargs(user_id, package, payload=None):
         "provider_token": "",
         "prices": [LabeledPrice(label=title, amount=package.stars)],
     }
+
+
+# ---- payments Telegram took but we could not credit yet: one private JSON file per charge under <RESULT storage>/stars-pending
+def _pending_path(root, charge_id):
+    return os.path.join(root, "stars-pending", hashlib.sha256(charge_id.encode()).hexdigest() + ".json")
+
+
+def save_pending(root, record):
+    path = _pending_path(root, record["telegram_payment_charge_id"])
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(record, fh)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(path + ".tmp", path)
+
+
+def load_pending(root):
+    folder = os.path.join(root, "stars-pending")
+    records = []
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+        if name.endswith(".json"):
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                    records.append(json.load(fh))
+            except (OSError, ValueError):
+                log.error("unreadable pending payment file %s", name)
+    return records
+
+
+def drop_pending(root, charge_id):
+    try:
+        os.remove(_pending_path(root, charge_id))
+    except FileNotFoundError:
+        pass
 
 
 def payment_valid(payment, user_id):

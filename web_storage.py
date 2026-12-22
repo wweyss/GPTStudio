@@ -91,7 +91,7 @@ class ResultStorage:
         keep = {str(k).replace("\\", "/") for k in keep or ()}
         for folder, dirs, files in os.walk(self.root):
             if os.path.realpath(folder) == os.path.realpath(self.root):
-                dirs[:] = [d for d in dirs if d != "site"]  # admin-managed trend media (<root>/site) is permanent, never swept
+                dirs[:] = [d for d in dirs if d not in ("site", "stars-pending")]  # admin trend media and uncredited payments are never swept
             for name in files:
                 path = os.path.join(folder, name)
                 if os.path.relpath(path, self.root).replace(os.sep, "/") in keep:

@@ -6,6 +6,9 @@ services:
     image: gptstudio-bot:latest
     container_name: gptstudio_bot
     env_file: .env
+    environment:
+      # Host Nginx reaches the container through the Docker bridge; the port is published on 127.0.0.1 only.
+      TRUSTED_PROXY_IPS: "127.0.0.1,::1,172.16.0.0/12"
     restart: unless-stopped
     ports:
       # Mini App web service: reachable only from the host (Nginx proxies https://gptstudioai.ru -> here).

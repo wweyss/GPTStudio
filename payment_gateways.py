@@ -113,6 +113,12 @@ class YooKassa:
         return await _request("GET", f"{YOOKASSA_API}/payments/{payment_id}", auth=self._auth())
 
 
+    async def get_refund(self, refund_id):
+        if not re.fullmatch(r"[0-9a-zA-Z_.-]{8,64}", str(refund_id or "")):
+            raise GatewayError("bad refund id")
+        return await _request("GET", f"{YOOKASSA_API}/refunds/{refund_id}", auth=self._auth())
+
+
 class CryptoPay:
     """Crypto Pay (CryptoBot) invoices priced in RUB; the customer pays in any enabled asset."""
 

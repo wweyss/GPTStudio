@@ -1957,6 +1957,12 @@ class Database:
             """, c=code_hmac, t=telegram_id)).first()
             return row is not None
 
+    async def telegram_challenge_kind(self, code_hmac):
+        """'telegram_login' | 'telegram_link' of a live, unconfirmed challenge, else None (the bot words its warning by it)."""
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT kind FROM auth_challenges WHERE code_hmac=:c AND kind IN ('telegram_login','telegram_link') AND consumed_at IS NULL "
+                                      "AND telegram_id IS NULL AND expires_at > now() ORDER BY id DESC LIMIT 1", c=code_hmac)).scalar_one_or_none()
+
     async def take_telegram_challenge(self, challenge_id, kind, user_id=None):
         """Single-use consume of a confirmed challenge. Returns its telegram_id, 'pending' (not confirmed yet) or None (gone/foreign)."""
         async with self.engine.begin() as conn:
@@ -2157,6 +2163,47 @@ class Database:
             await query(conn, "UPDATE payment_intents SET status=:s, refunded_at=now(), updated_at=now(), note=:n WHERE provider='telegram_stars' AND external_id=:c",
                         s="reconciliation" if deficit else "refunded", n=f"deficit {deficit}" if deficit else None, c=charge_id)
             revoked = await self._revoke_referral_bonus(conn, user_id, charge_id)
+            return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
+
+    async def refund_yookassa_payment(self, payment_id, refund_id, amount_minor):
+        """YooKassa returned money for a credited payment: take the matching main credits back, once per refund_id.
+        Mirrors refund_stars_payment: never below zero, a shortfall leaves the intent in 'reconciliation', the first-payment
+        referral bonus is revoked. Processed refunds are remembered in payment_intents.note as `refund:<id>=<coins>;`
+        (also when nothing could be debited, where no ledger row exists)."""
+        charge_id = f"yk:{payment_id}"
+        async with self.engine.begin() as conn:
+            paid = (await query(conn, "SELECT l.user_id, l.amount, COALESCE(u.merged_into, l.user_id) FROM ledger l "
+                                      "JOIN users u ON u.user_id=l.user_id WHERE l.charge_id=:c", c=charge_id)).one_or_none()
+            if paid is None:
+                return {"done": False, "debited": 0, "deficit": 0, "unknown": True}
+            payer, credits, owner = paid[0], int(paid[1]), paid[2]
+            await query(conn, "SELECT 1 FROM wallets WHERE user_id=:u FOR UPDATE", u=owner)
+            intent = (await query(conn, "SELECT id, amount_minor, status, note FROM payment_intents "
+                                        "WHERE provider='yookassa' AND external_id=:e FOR UPDATE", e=payment_id)).mappings().one_or_none()
+            if intent is None:
+                return {"done": False, "debited": 0, "deficit": 0, "unknown": True}
+            note = intent["note"] or ""
+            if f"refund:{refund_id}=" in note:
+                return {"done": False, "debited": 0, "deficit": 0}
+            already = sum(int(n) for n in re.findall(r"refund:[^=;]+=(\d+);", note))
+            total = int(intent["amount_minor"])
+            coins = max(0, min(-(-credits * int(amount_minor) // total), credits - already))   # ceil, capped at what was credited
+            wallet = (await query(conn, "SELECT paid_credits FROM wallets WHERE user_id=:u", u=owner)).scalar_one()
+            take = min(coins, int(wallet))
+            if take:
+                inserted = (await query(conn, """
+                    INSERT INTO ledger(user_id, amount, reason, stars, refund_charge_id)
+                    VALUES (:u, :a, :r, 0, :m) ON CONFLICT (refund_charge_id) WHERE refund_charge_id IS NOT NULL DO NOTHING RETURNING id
+                """, u=owner, a=-take, r=f"Возврат ЮKassa (charge {charge_id})", m=f"yk:{refund_id}")).scalar_one_or_none()
+                if inserted is None:
+                    return {"done": False, "debited": 0, "deficit": 0}
+                await query(conn, "UPDATE wallets SET paid_credits=paid_credits-:t, balance=balance-:t WHERE user_id=:u", t=take, u=owner)
+            deficit = coins - take
+            status = ("reconciliation" if deficit or intent["status"] == "reconciliation"
+                      else "refunded" if already + coins >= credits else "paid")
+            await query(conn, "UPDATE payment_intents SET status=:s, refunded_at=now(), updated_at=now(), note=:n WHERE id=:i",
+                        s=status, n=f"{note}refund:{refund_id}={coins};", i=intent["id"])
+            revoked = await self._revoke_referral_bonus(conn, payer, charge_id)
             return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
     # ------------------------------------------------------------------ idempotent paid prompt enhancer
