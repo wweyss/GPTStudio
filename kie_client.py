@@ -35,6 +35,11 @@ POLL_INTERVAL = 4.0
 MEDIA_DEADLINE = 900.0       # hard cap for a media task (seconds); afterwards the reservation is refunded
 CHAT_DEADLINE = 120
 log = logging.getLogger(__name__)
+FILE_TYPE_ERROR = "Неподдерживаемый формат файла. Загрузите фото в формате JPG/PNG и видео в формате MP4."
+
+
+def _file_type_rejected(msg) -> bool:
+    return "file type not supported" in str(msg or "").lower()
 
 
 def api_key() -> str:
@@ -300,7 +305,7 @@ async def _json_request(sess, method, path, **kw):
         _note_rejection(method, path, code, payload.get("msg"))
         if code == 402:   # insufficient Kie credits: our balance problem, never the user's request
             raise AIError("Сервис временно недоступен. Попробуйте позже.")
-        error = AIError("Сервис отклонил запрос.")
+        error = AIError(FILE_TYPE_ERROR if _file_type_rejected(payload.get("msg")) else "Сервис отклонил запрос.")
         error.status, error.raw = code, _safe_msg(payload.get("msg"))   # lets an image caller drop an optional field the schema rejects
         raise error
     return payload.get("data")
@@ -359,7 +364,7 @@ async def wait_task(sess, task_id, deadline=MEDIA_DEADLINE, interval=POLL_INTERV
                 log.warning("kie task cost was not recorded")
             return found
         if state == "fail":
-            raise AIError("Не удалось выполнить генерацию. Попробуйте позже.")
+            raise AIError(FILE_TYPE_ERROR if _file_type_rejected(data.get("failMsg")) else "Не удалось выполнить генерацию. Попробуйте позже.")
         if waited >= deadline:
             raise UnknownOutcome("Генерация занимает больше обычного.")
         await asyncio.sleep(interval)

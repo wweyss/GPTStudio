@@ -619,7 +619,7 @@ class WebPlatform(AdminMixin):
         with open(path, "rb") as fh:
             head = fh.read(16)
         from ai_provider import sniff_image_mime
-        mime = mini_app.sniff_audio_mime(head) or sniff_image_mime(head) or ("video/mp4" if head[4:8] == b"ftyp" else None)   # the Suno cover recording, the photo of a Kie upscale, or a video reference clip
+        mime = mini_app.sniff_audio_mime(head) or sniff_image_mime(head) or (("video/quicktime" if head[8:12] == b"qt  " else "video/mp4") if head[4:8] == b"ftyp" else None)   # the Suno cover recording, the photo of a Kie upscale, or a video reference clip
         if mime is None:
             raise web.HTTPNotFound()
         return web.FileResponse(path, headers={"Content-Type": mime, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
