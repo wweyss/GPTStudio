@@ -26,6 +26,7 @@ import anti_abuse as aa
 import chat_roles
 import projects as proj
 import trend_import as ti
+import mini_app
 import models_catalog as mc
 import price_experiments
 import signed_input
@@ -2602,6 +2603,39 @@ class WebPlatform(AdminMixin):
             return reply(404, {"ok": False, "error": "Не найдено."})
         return reply(200, {"ok": True, "liked": result[0], "likes_count": result[1]})
 
+    async def trend_export(self, request):
+        """GET ?template= -> price and state; POST {template} -> buy the watermark-free pass (TREND_EXPORT_CREDITS, only after a real deposit).
+        The video itself is rendered in the browser, so this gates the normal UI flow, not the pixels."""
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите."})
+        buying = request.method == "POST"
+        if buying and not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        template = request.query.get("template")
+        if buying:
+            try:
+                body = await request.json()
+                template = body.get("template")
+            except Exception:
+                template = None
+        if template not in mini_app.trend_templates():
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        price, label = mini_app.trend_export_credits(), f"Экспорт тренда «{template}»"
+        unlocked = price > 0 and await self.db.has_trend_pass(uid, label)
+        if not buying:
+            return reply(200, {"ok": True, "price": price, "unlocked": unlocked, "eligible": unlocked or await self.db.has_net_deposit(uid)})
+        if price <= 0:
+            return reply(409, {"ok": False, "error": "Экспорт без водяного знака сейчас недоступен."})
+        if unlocked:
+            return reply(200, {"ok": True, "unlocked": True, "charged": 0})
+        if not await self.db.has_net_deposit(uid):
+            return reply(402, {"ok": False, "code": "deposit_required", "error": "Экспорт без водяного знака открывается после первого пополнения."})
+        state = await self.db.buy_trend_pass(uid, price, label)
+        if state == "funds":
+            return reply(402, {"ok": False, "code": "funds", "error": f"Недостаточно монеток на основном балансе: нужно {price}."})
+        return reply(200, {"ok": True, "unlocked": True, "charged": price if state == "charged" else 0})
+
     async def likes_toggle(self, request):
         """POST /api/likes/toggle {entity_type: site_trend|user_trend, entity_id} -> {liked, likes_count}; guests get 401 (no local-only likes)."""
         uid, token = await self.session(request)
@@ -3008,6 +3042,8 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/web/site-trends/{tid}/use", self.site_trend_use)
         add("POST", "/api/web/trends/{tid}/like", self.site_trend_like)
         add("POST", "/api/likes/toggle", self.likes_toggle)
+        add("GET", "/api/web/trend-export", self.trend_export)
+        add("POST", "/api/web/trend-export", self.trend_export)
         add("GET", "/api/web/admin/theme-stats", self.admin_theme_stats)
         add("POST", "/api/web/admin/theme-split", self.admin_theme_split)
         add("POST", "/api/web/admin/bg-glow", self.admin_bg_glow)

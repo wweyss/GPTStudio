@@ -2280,7 +2280,7 @@ async def web_submit(uid, form):
         return 403, {"ok": False, "error": "Сначала отправь боту /start."}
     action = form["action"]
     if action == "photo_edit":
-        spec = mc.EDIT_TIERS[form["edit_tier"]]
+        spec = mc.edit_spec(form["edit_tier"])
     elif action == "generate":
         spec = mc.ALL[form["model"]]
     elif action == "text_request":
