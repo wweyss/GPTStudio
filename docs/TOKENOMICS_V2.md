@@ -20,7 +20,7 @@ credits = ceil( (API_USD * (CBR_USD * 1.035) * 1.055 * 1.15) / ((1 - margin) * 0
 | Категория (`pricing.MARGINS`) | Маржа | Минимум за запрос | Модели |
 |---|---|---|---|
 | `mass_text` — массовый текст | **78 %** | **10 🪙** (1.00 ₽) | Claude Haiku 5.5, DeepSeek V4, DeepSeek V4.1 Flash, Gemini 4 Neon, Qwen 4 35B, Perplexity Sonar |
-| `flagship_text` — флагманский текст | **75 %** (V2.2) | **20 🪙** (2.00 ₽); ответ — по длине: **20 / 30 / 40 🪙** | Claude Sonnet 5.5, Claude Fable 5.2, Claude Opus 5.5, GPT-4o, GPT Astra 6.3, GPT Sol 6.2, DeepSeek R1 Логика, Qwen 4 Max, Perplexity Sonar Pro |
+| `flagship_text` — флагманский текст | **75 %** (V2.2) | **20 🪙** (2.00 ₽); ответ — по длине: **20 / 30 / 40 🪙** | Claude Sonnet 5.6, Claude Fable 5.2, Claude Opus 5.6, GPT-4o, GPT Astra 6.3, GPT Sol 6.2, DeepSeek R1 Логика, Qwen 4 Max, Perplexity Sonar Pro |
 | `image` — «локомотив», базовые изображения | **63 %** | — (популярные ≈ 75–100 🪙 = 7.50–10.00 ₽) | Nano Banana Lite, Nano Banana 2, Seedream 5.0, FLUX 1 Dev, FLUX 3.1, FLUX 3.1 Fast, GPT Image 2.6 Flash, Kling Image O3, Grok Imagine Image 2.0 |
 | `image_pro` — флагманские изображения | **68 %** | — (≈ 130–200 🪙 = 13.00–20.00 ₽) | Nano Banana 3, Nano Banana Pro, Seedream 5.5, GPT Image 2 |
 | `video` | **48 %** | — | Veo 3.1 Lite / Fast / 3.1, HappyWan 4.0, Wan 3.0, Seedance 2.5 (+ Flash), Hailuo, Kling 2.1 / 4.0, Runway Gen-4.5, Grok Imagine Video 1.5 / Lite |

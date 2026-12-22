@@ -13,7 +13,7 @@ CFG = SimpleNamespace(providers=())
 
 class ReasoningRequestTests(unittest.TestCase):
     def test_reasoning_is_requested_only_for_supporting_families_and_only_on_demand(self):
-        for model in ("deepseek/deepseek-r1", "anthropic/claude-sonnet-5.5", "anthropic/claude-opus-4", "openai/o3-mini",
+        for model in ("deepseek/deepseek-r1", "anthropic/claude-sonnet-5.6", "anthropic/claude-opus-4", "openai/o3-mini",
                       "openai/gpt-5.1", "google/gemini-2.5-pro", "qwen/qwen3-235b-a22b"):
             self.assertTrue(ai_provider.supports_reasoning(model), model)
             self.assertIn("reasoning", ai_provider.request_body(CFG, model, "fast", [], "hi", reasoning=True))

@@ -31,6 +31,7 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash) || /[?&](data|tok|sig)
 <meta name="twitter:title" content="GPT Studio — все нейросети в одном месте">
 <meta name="twitter:description" content="Общайся, создавай изображения, видео и музыку. Воплощай идеи без границ.">
 <meta name="twitter:image" content="https://gptstudioai.ru/social-preview-v3.jpg">
+<script>if((window.CSS&&CSS.supports('-webkit-touch-callout','none'))||matchMedia('(max-width:768px)').matches)document.documentElement.classList.add('gs-flat')</script>
 <style>
 :root{--bg:#0b0d10;--hdr:rgba(11,11,13,.78);--panel:#141416;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--ac:245,158,11;--ac-hi-rgb:251,191,36;--ac-hi:#FBBF24;--ac-mid:#F59E0B;--ac-lo:#EA580C;--cu:255,146,63;--on-ac:#1a0f05;--ga:#FFB020;--gb:#F59E0B;--gc:#FF6A00;--mc-bg:#17171c;--motion-fast:150ms;--motion-normal:240ms;--motion-slow:450ms;--ease-premium:cubic-bezier(.22,1,.36,1)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -636,7 +637,7 @@ html,body{-webkit-user-select:none;user-select:none}
 *:focus:not(:focus-visible){outline:none!important}
 div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible,aside:focus-visible{outline:none!important}
 </style>
-<link rel="stylesheet" href="/themes.css?v=20261218-2">
+<link rel="stylesheet" href="/themes.css?v=20261222">
 <link rel="stylesheet" href="/gs-music.css?v=1">
 <script defer src="/gs-music.js?v=1"></script>
 <link rel="stylesheet" href="/gs-support.css?v=1">
@@ -702,7 +703,7 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
   <button type="button" class="mtile" data-model="astra" data-mode="text" data-icon="astra"><span class="mi"></span><span class="mt"><b><span class="nm">GPT Astra 6.3</span><span class="mbi rec" title="Выбор GPT Studio" role="img" data-crown></span></b><small>Флагман для сложных задач и рассуждений</small></span></button>
   <button type="button" class="mtile" data-model="banana3" data-mode="image" data-icon="banana"><span class="mi"></span><span class="mt"><b><span class="nm">Nano Banana 3</span><span class="mbi rec" title="Выбор GPT Studio" role="img" data-crown></span><span class="mbi new">NEW</span></b><small>Фотореализм и ретушь изображений</small></span></button>
   <button type="button" class="mtile" data-model="primary" data-mode="text" data-icon="deepseek"><span class="mi"></span><span class="mt"><b><span class="nm">DeepSeek V4</span></b><small>Быстрый код, логика и переписка</small></span></button>
-  <button type="button" class="mtile" data-model="sonnet55" data-mode="text" data-icon="anthropic"><span class="mi"></span><span class="mt"><b><span class="nm">Claude Sonnet 5.5</span></b><small>Сильный русский язык, тексты и редактура</small></span></button>
+  <button type="button" class="mtile" data-model="sonnet55" data-mode="text" data-icon="anthropic"><span class="mi"></span><span class="mt"><b><span class="nm">Claude Sonnet 5.6</span></b><small>Код, рассуждения, интерфейсы и тексты</small></span></button>
   <button type="button" class="mtile" data-model="veo" data-mode="video" data-icon="veo"><span class="mi"></span><span class="mt"><b><span class="nm">Veo 3.1 Lite</span><span class="mbi new" title="Новинка">NEW</span></b><small>Кинематографичные видео со звуком</small></span></button>
 </div>
  <p class="tmore"><a class="linkbtn" href="/studio?tab=models">Все нейросети →</a></p>
@@ -888,7 +889,7 @@ function badgeTag(i){return (i.is_new?' · NEW':'')+(i.recommended?' · 👑':''
 const CROWN='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-1.6 10.5H4.6L3 7zm2 12.5h14V21H5v-1.5z"/></svg>';
 function badgeEls(i){const s=mk('span',{className:'mbs'});if(i.is_new)s.append(mk('span',{className:'mbi new',title:'Новинка',textContent:'NEW'}));if(i.recommended)s.append(mk('span',{className:'mbi rec',title:'Выбор GPT Studio',role:'img',innerHTML:CROWN}));if(i.old&&i.disc)s.append(mk('span',{className:'mbi disc',title:'Скидка провайдера: -'+i.disc+'%',textContent:'-'+i.disc+'%'}));return s}
 let allItems=[];const sg=document.getElementById('model-grid');window.addEventListener('gs-sort',()=>drawGrid());
-const TAGLINES={primary:'Сильный код и быстрая логика',haiku:'Быстрый и аккуратный Claude',r1:'Пошаговые рассуждения и математика',gpt4o:'Универсальный флагман для текстов',sonnet55:'Русский язык, код и редактура',flux31:'Флагман FLUX: точные детали и референсы',flux31_fast:'Быстрый FLUX для черновиков и серий',seedream55:'Иллюстрации, стили и текст на картинке',kling_image:'Карточки товаров и рекламные кадры',seedance_flash:'Быстрый Seedance по тексту или кадру',wan3:'Динамика и работа камеры',voice_tts:'Диктор: живая русская речь',voice_clone:'Озвучка вашим голосом по образцу',astra:'Флагман для сложных задач',flux:'Быстрая генерация на каждый день',seedream:'Аниме и стилизация',gemini_image:'Фотореализм и текст на картинке',gpt_image:'Премиум-дизайн и точные детали',banana3:'Максимальный фотореализм',banana_pro:'Премиум-детализация и редактура',wan:'Быстрое видео за минуту',grok_video:'Экшн и динамичные сцены',seedance:'Тренды, люди и движение',hailuo:'Кино и реалистичная физика',veo:'Кинематографичное качество',edit_speed:'Быстрая правка и замена фона',edit_quality:'Максимум деталей и ретушь'};
+const TAGLINES={primary:'Сильный код и быстрая логика',haiku:'Быстрый и аккуратный Claude',r1:'Пошаговые рассуждения и математика',gpt4o:'Универсальный флагман для текстов',sonnet55:'Код, рассуждения, интерфейсы и русский язык',flux31:'Флагман FLUX: точные детали и референсы',flux31_fast:'Быстрый FLUX для черновиков и серий',seedream55:'Иллюстрации, стили и текст на картинке',kling_image:'Карточки товаров и рекламные кадры',seedance_flash:'Быстрый Seedance по тексту или кадру',wan3:'Динамика и работа камеры',voice_tts:'Диктор: живая русская речь',voice_clone:'Озвучка вашим голосом по образцу',astra:'Флагман для сложных задач',flux:'Быстрая генерация на каждый день',seedream:'Аниме и стилизация',gemini_image:'Фотореализм и текст на картинке',gpt_image:'Премиум-дизайн и точные детали',banana3:'Максимальный фотореализм',banana_pro:'Премиум-детализация и редактура',wan:'Быстрое видео за минуту',grok_video:'Экшн и динамичные сцены',seedance:'Тренды, люди и движение',hailuo:'Кино и реалистичная физика',veo:'Кинематографичное качество',edit_speed:'Быстрая правка и замена фона',edit_quality:'Максимум деталей и ретушь'};
 function modelBlurb(i){const t=TAGLINES[i.key];if(t)return t;const d=String(i.desc||'').split(/\s[—•]\s/).slice(1).join(' — ').trim();return d||i.hint||''}
 function drawGrid(){
  const g=sg;if(!g)return;g.textContent='';

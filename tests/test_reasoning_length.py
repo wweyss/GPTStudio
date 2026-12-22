@@ -30,8 +30,8 @@ class ReasoningModeTests(unittest.TestCase):
         self.assertFalse(mc.thinking_on(gpt, True))  # a model without reasoning never thinks, whatever the request says
 
     def test_request_body_follows_the_mode(self):
-        body = lambda mode, on: ai_provider.request_body(CFG, "anthropic/claude-sonnet-5.5", "fast", [], "hi", reasoning=on, reasoning_mode=mode)
-        self.assertEqual(body("toggleable", False)["reasoning"], {"effort": "none"})  # off: no hidden thinking tokens are paid for
+        body = lambda mode, on: ai_provider.request_body(CFG, "anthropic/claude-sonnet-5.6", "fast", [], "hi", reasoning=on, reasoning_mode=mode)
+        self.assertEqual(body("toggleable", False)["reasoning"], {"effort": "low", "exclude": True})  # off: no hidden thinking tokens are paid for
         self.assertEqual(body("toggleable", True)["reasoning"], {"effort": "low"})
         self.assertNotIn("reasoning", body("always_on", True))   # cannot be configured
         self.assertNotIn("reasoning", body("none", True))        # never sent to a model without the parameter

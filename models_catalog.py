@@ -153,14 +153,14 @@ TEXT = (
     ModelSpec("deepseek_flash", "text", "deepseek/deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash", "mass_text",
               "DeepSeek V4.1 Flash — Очень быстрые и дешёвые ответы, контекст 1M", "D", brand="deepseek", hint="быстро и дёшево",
               bonus_ok=True, fallback_rates=("0.15", "0.60"), is_new=True, reasoning="toggleable"),
-    ModelSpec("sonnet55", "text", "anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", "flagship_text",
-              "Claude Sonnet 5.5 — Актуальный Sonnet: русский язык, код, тексты и рассуждения", "✳", brand="anthropic", hint="код, тексты, редактура",
+    ModelSpec("sonnet55", "text", "anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6", "flagship_text",
+              "Claude Sonnet 5.6 — Лучше пишет код, рассуждает и помогает с интерфейсами; сильный русский язык", "✳", brand="anthropic", hint="код, тексты, редактура",
               fallback_rates=("2", "10"), is_new=True, recommended=True, vision=True, reasoning="toggleable"),  # replaces Claude Sonnet 4.6 (one Sonnet in the catalog)
     ModelSpec("fable52", "text", "anthropic/claude-fable-5.2", "Claude Fable 5.2", "flagship_text",
               "Claude Fable 5.2 — Топовый Claude для сложных задач", "✳", brand="anthropic", hint="топовый Claude",
               fallback_rates=("8", "40"), is_new=True, vision=True, reasoning="toggleable"),
-    ModelSpec("opus55", "text", "anthropic/claude-opus-5.5", "Claude Opus 5.5", "flagship_text",
-              "Claude Opus 5.5 — Самый глубокий Claude: сложный код, анализ и длинные тексты", "✳", brand="anthropic", hint="глубокий анализ и код", fallback_rates=("5", "25"), is_new=True, vision=True, reasoning="toggleable", web_only=True),  # fallback rates are an estimate: live OpenRouter prices win
+    ModelSpec("opus55", "text", "anthropic/claude-opus-5.6", "Claude Opus 5.6", "flagship_text",
+              "Claude Opus 5.6 — Самый глубокий Claude: сложный код, многошаговые рассуждения и разбор интерфейсов", "✳", brand="anthropic", hint="глубокий анализ и код", fallback_rates=("4", "20"), is_new=True, vision=True, reasoning="toggleable", web_only=True),  # live OpenRouter prices win
     ModelSpec("sol62", "text", "openai/gpt-6.2-sol", "GPT Sol 6.2", "flagship_text",
               "OpenAI GPT Sol 6.2 — Мощный GPT по доступной цене", "GPT", brand="openai", hint="мощный GPT",
               fallback_rates=("2", "10"), is_new=True, vision=True, reasoning="toggleable"),
@@ -763,7 +763,10 @@ def text_chain(spec) -> list:
     return provider_registry.text_chain(spec.model, configured)
 TEXT_BY_KEY = {spec.key: spec for spec in TEXT}
 TEXT_BY_MODEL = {spec.model: spec for spec in TEXT}
-LEGACY_SLOTS = {"gpt": "primary", "claude": "sonnet55"}  # slots stored before the Sprint 3 catalog / removed Sonnet 4.6 -> the current Sonnet
+# Claude 5.5 was replaced by 5.6 in place: the slot keys (stored in preferences / jobs) stay, old model names and ids resolve to them.
+CLAUDE_ALIASES = {f"{prefix}claude-{name}-{version}": key for name, key in (("sonnet", "sonnet55"), ("opus", "opus55"))
+                  for prefix in ("", "anthropic/") for version in ("5.5", "5.6")}
+LEGACY_SLOTS = {"gpt": "primary", "claude": "sonnet55", **CLAUDE_ALIASES}  # slots stored before the Sprint 3 catalog / removed Sonnet 4.6 -> the current Sonnet
 
 
 def fal_enabled() -> bool:

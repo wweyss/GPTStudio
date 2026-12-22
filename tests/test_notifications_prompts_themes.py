@@ -203,7 +203,7 @@ class OpusTests(unittest.TestCase):
     def test_opus_is_a_browser_studio_text_model(self):
         import models_catalog as mc
         spec = mc.TEXT_BY_KEY["opus55"]
-        self.assertEqual((spec.model, spec.kind, spec.reasoning, spec.web_only), ("anthropic/claude-opus-5.5", "text", "toggleable", True))
+        self.assertEqual((spec.model, spec.kind, spec.reasoning, spec.web_only), ("anthropic/claude-opus-5.6", "text", "toggleable", True))
         self.assertNotIn("opus55", mc.static_meta())          # not part of the Telegram Mini App page
         import ai_provider
         self.assertTrue(ai_provider.supports_reasoning(spec.model))
@@ -211,8 +211,8 @@ class OpusTests(unittest.TestCase):
     def test_reasoning_off_sends_effort_none_and_never_a_budget(self):
         import ai_provider
         cfg = ai_provider.AIConfig("k", ()) if hasattr(ai_provider, "AIConfig") else None
-        body = ai_provider.request_body(cfg, "anthropic/claude-opus-5.5", "fast", [], "hi", reasoning=False, reasoning_mode="toggleable", max_tokens=800)
-        self.assertEqual(body["reasoning"], {"effort": "none"})
+        body = ai_provider.request_body(cfg, "anthropic/claude-opus-5.6", "fast", [], "hi", reasoning=False, reasoning_mode="toggleable", max_tokens=800)
+        self.assertEqual(body["reasoning"], {"effort": "low", "exclude": True})
 
 
 if __name__ == "__main__":

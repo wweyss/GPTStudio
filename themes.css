@@ -116,3 +116,13 @@ a:focus:not(:focus-visible),button:focus:not(:focus-visible),summary:focus:not(:
 .lib .lglass{border-radius:16px;padding:10px 14px 8px;margin:6px 0 12px;background:rgba(18,20,28,.5);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.1)}
 /* ambient glow reaches the very top edge */
 .rbn,.aur{top:0}
+
+/* iPhone / iOS Safari and narrow screens (html.gs-flat, set by app.html and landing.html): no live blur, solid surfaces instead */
+html.gs-flat :is(*,#_),html.gs-flat :is(*,#_)::before,html.gs-flat :is(*,#_)::after,html.gs-flat dialog::backdrop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.gs-flat :is(.top,header,aside,.gbar,.litebar,.ucomp,.ushow,.ushow-chip,.umodes,.ubgseg,.uplate,.ppop,.bpop,.ddm,.tpop,.mppanel,.famsub,.apop,.umenu,.lmenu,.lselbar,.selbar,.prjpop,.gqpanel,.sw-panel,.enhmenu,.cc-menu,.ncpanel,.ncard,.chatpanel,.lglass,.gm-pc,.gm-tc,.uwel,.stopplate,#gp-bar,dialog){background-color:color-mix(in srgb,var(--panel) 96%,transparent)!important}
+/* the live wall behind the composer: a dim layer instead of blurring dozens of moving cards every frame */
+html.gs-flat .ustage.bgon .lshow.bgblur{filter:none;transform:none}
+html.gs-flat :is(.aur i,.rbn-g,.rbn-e){animation:none!important}
+html.gs-flat :is(.ustage,.cmain,.chatpanel,.gqpanel){-webkit-overflow-scrolling:touch}
+/* off-screen library tiles are not laid out or painted (the grid rows have a fixed height) */
+html.gs-flat .lib .lgrid:not(.lview-list)>.lcell{content-visibility:auto}

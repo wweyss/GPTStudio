@@ -15,6 +15,7 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash)) { location.replace('/
 <script>try{var r=new URLSearchParams(location.search).get('ref');if(r&&/^(?:WEB-)?[0-9]{1,15}$/i.test(r)){r=r.toUpperCase();localStorage.setItem('gs_ref',r);document.cookie='gs_ref='+r+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}catch(e){}</script>
 <script>/* theme before first paint: ?theme= > localStorage gs_theme > default (shared with landing.html) */(function(){var d=document.documentElement,t='default';try{var T=['default','burgundy','emerald','sapphire','ruby','orchid','indigo','platinum','titanium','crimson','aqua','amethyst'],q=new URLSearchParams(location.search).get('theme'),s=null;try{var g=localStorage.getItem('gs_glow');if(g==='classic')d.setAttribute('data-glow','classic');s=localStorage.getItem('gs_theme');if(s==='luxury'){s='burgundy';localStorage.setItem('gs_theme',s)}}catch(e){}if(q==='luxury')q='burgundy';if(q&&T.indexOf(q)>-1){t=q;try{localStorage.setItem('gs_theme',q)}catch(e){}}else if(s&&T.indexOf(s)>-1)t=s;else t=null}catch(e){}if(t)d.setAttribute('data-theme',t)})();</script>
 <script>try{var f=localStorage.getItem('gs.font');if(localStorage.getItem('gs.dys')==='1')f='dys';if(f==='montserrat'||f==='dys')document.documentElement.setAttribute('data-font',f)}catch(e){}</script>
+<script>if((window.CSS&&CSS.supports('-webkit-touch-callout','none'))||matchMedia('(max-width:768px)').matches)document.documentElement.classList.add('gs-flat')</script>
 <style>
 :root{--ok:#2fd47a;--ok-rgb:47,212,122;--bg:#0b0d10;--panel:#151518;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--side:256px;--side-c:68px;--motion-fast:150ms;--motion-normal:240ms;--motion-slow:450ms;--ease-premium:cubic-bezier(.22,1,.36,1)}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
@@ -1379,7 +1380,7 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 .sthread .smsg{margin:6px 0;padding:8px 12px;border-radius:12px;background:rgba(var(--ac-hi-rgb),.12)}.sthread .smsg.user{background:rgba(255,255,255,.05)}.sthread .smsg div{white-space:pre-wrap}.sthread .smsg .fb{margin-left:6px}
 .sthread .sreply{display:flex;gap:8px;margin-top:8px}.sthread .sreply input{flex:1;min-width:0}
 </style>
-<link rel="stylesheet" href="/themes.css?v=20261218-2">
+<link rel="stylesheet" href="/themes.css?v=20261222">
 <link rel="stylesheet" href="/gs-music.css?v=1">
 <script src="/gs-music.js?v=1"></script>
 <link rel="stylesheet" href="/gs-support.css?v=1">
@@ -2155,7 +2156,7 @@ function sortBar(onchange){const box=el('div',{className:'sortbar',role:'group',
   b.onclick=()=>{const nx=sortMode()===m?'':m;try{localStorage.setItem('gs.sort',nx)}catch(e){}box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b&&nx===m)));onchange()};box.append(b)});return box}
 function jobModel(j){return j.model_name||modelName(j.model)||'нейросеть'}
 function modelName(k){const m=state.catalog.find(i=>i.key===k);return m?m.name:''}
-const TAGLINES={primary:'Сильный код и быстрая логика',haiku:'Быстрый и аккуратный Claude',r1:'Пошаговые рассуждения и математика',gpt4o:'Универсальный флагман для текстов',sonnet55:'Русский язык, код и редактура',astra:'Флагман для сложных задач',flux:'Быстрая генерация на каждый день',seedream:'Аниме и стилизация',gemini_image:'Фотореализм и текст на картинке',gpt_image:'Премиум-дизайн и точные детали',banana3:'Максимальный фотореализм',banana_pro:'Премиум-детализация и редактура',wan:'Быстрое видео за минуту',seedance:'Тренды, люди и движение',hailuo:'Кино и реалистичная физика',veo:'Кинематографичное качество',flux31:'Флагман FLUX: точные детали и референсы',flux31_fast:'Быстрый FLUX для черновиков и серий',seedream55:'Иллюстрации, стили и текст на картинке',kling_image:'Карточки товаров и рекламные кадры',seedance_flash:'Быстрый Seedance по тексту или кадру',wan3:'Динамика и работа камеры',voice_tts:'Диктор: живая русская речь',voice_clone:'Озвучка вашим голосом по образцу',kling_5:'Кино и стартовый кадр',kling_10:'Кино и стартовый кадр',suno:'Песни с вокалом и текстом, с обложкой',minimax_music:'Музыка и инструментал по описанию',ace_step:'Быстрые и недорогие треки по описанию',edit_speed:'Быстрая правка и замена фона',edit_quality:'Максимум деталей и ретушь'};
+const TAGLINES={primary:'Сильный код и быстрая логика',haiku:'Быстрый и аккуратный Claude',r1:'Пошаговые рассуждения и математика',gpt4o:'Универсальный флагман для текстов',sonnet55:'Код, рассуждения, интерфейсы и русский язык',astra:'Флагман для сложных задач',flux:'Быстрая генерация на каждый день',seedream:'Аниме и стилизация',gemini_image:'Фотореализм и текст на картинке',gpt_image:'Премиум-дизайн и точные детали',banana3:'Максимальный фотореализм',banana_pro:'Премиум-детализация и редактура',wan:'Быстрое видео за минуту',seedance:'Тренды, люди и движение',hailuo:'Кино и реалистичная физика',veo:'Кинематографичное качество',flux31:'Флагман FLUX: точные детали и референсы',flux31_fast:'Быстрый FLUX для черновиков и серий',seedream55:'Иллюстрации, стили и текст на картинке',kling_image:'Карточки товаров и рекламные кадры',seedance_flash:'Быстрый Seedance по тексту или кадру',wan3:'Динамика и работа камеры',voice_tts:'Диктор: живая русская речь',voice_clone:'Озвучка вашим голосом по образцу',kling_5:'Кино и стартовый кадр',kling_10:'Кино и стартовый кадр',suno:'Песни с вокалом и текстом, с обложкой',minimax_music:'Музыка и инструментал по описанию',ace_step:'Быстрые и недорогие треки по описанию',edit_speed:'Быстрая правка и замена фона',edit_quality:'Максимум деталей и ретушь'};
 function tagline(m){return TAGLINES[m.key]||m.hint||''}
 function modelBlurb(i){const t=TAGLINES[i.key];if(t)return t;const d=String(i.desc||'').split(/\s[—•]\s/).slice(1).join(' — ').trim();return d||i.hint||''}
 // 44x44 example preview: themed gradient placeholder first, a real /static/trends/previews/<key>.webp fades in once it loads
@@ -2585,7 +2586,7 @@ function enhanceBtn(k,ta,d,note,upd){d.enhMode=d.enhMode==='creative'?'creative'
   menu=el('div',{className:'enhmenu',role:'menu','aria-label':'Режим улучшения',hidden:true});
  const price=v=>Number(state.enhancePrices[v])>0?Number(state.enhancePrices[v]):0;
  const paint=()=>{main.textContent='';main.append(ico('wand'));main.title='Улучшить промпт'+(price(d.enhMode)?' · '+price(d.enhMode)+' 🪙':'');
-  menu.textContent='';[['fast','Быстро'],['creative','Креативно']].forEach(([v,t])=>{const b=el('button',{type:'button',role:'menuitemradio','aria-checked':String(d.enhMode===v),className:d.enhMode===v?'sel':'',title:v==='fast'?'Самая выгодная быстрая нейросеть на сегодня: точная детализация':'Claude Sonnet 5.5: художественное переосмысление'},t+(price(v)?' · '+price(v)+' ':''),price(v)?coin():null);
+  menu.textContent='';[['fast','Быстро'],['creative','Креативно']].forEach(([v,t])=>{const b=el('button',{type:'button',role:'menuitemradio','aria-checked':String(d.enhMode===v),className:d.enhMode===v?'sel':'',title:v==='fast'?'Самая выгодная быстрая нейросеть на сегодня: точная детализация':'Claude Sonnet 5.6: художественное переосмысление'},t+(price(v)?' · '+price(v)+' ':''),price(v)?coin():null);
    b.onclick=()=>{d.enhMode=v;setOpen(false);paint();upd();run()};menu.append(b)})};
  const setOpen=o=>{menu.hidden=!o;wrap.classList.toggle('open',o);main.setAttribute('aria-expanded',String(o))};
  main.onclick=e=>{e.stopPropagation();const o=menu.hidden;document.dispatchEvent(new CustomEvent('gs-closepop'));setOpen(o)};
@@ -2709,6 +2710,8 @@ function thinkPill(d,k,onPick){const root=el('span',{className:'thinkw'}),
 const PROMPT_MAX_H=180;   // composer prompt: ~8 lines, then it scrolls (CSS max-height matches)
 function draftOf(k){return state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]})}
 let libEmbed=false;
+// a mode pill keeps the typed text in the composer: it follows the user into a mode without its own text (an own draft there is never overwritten)
+function carryPrompt(from,mode,key){if(mode==='music'||mode==='voice')return;const to=draftOf(key);if(!to.prompt||to.prompt===to.carried)to.prompt=to.carried=from.prompt||''}
 // small UI switches kept per device (localStorage may be unavailable: default = off)
 function uiFlag(k){try{return localStorage.getItem(k)==='1'}catch(e){return false}}
 function setUiFlag(k,v){try{localStorage.setItem(k,v?'1':'0')}catch(e){}}
@@ -2741,7 +2744,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const tabs=el('div',{className:'umodes',role:'tablist','aria-label':'Режим'});
  const ind=el('span',{className:'uind','aria-hidden':'true'});tabs.append(ind);
  tabs.classList.toggle('enter',!state.indPrev);
- MODES.forEach(([m,t,key],i)=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(tstart?m==='text':m===mode)});b.style.setProperty('--i',i);b.onclick=()=>{if(m===mode&&!tstart)return;if(!lib&&(m==='music'||m==='voice')&&mode!=='music'&&mode!=='voice'){history.replaceState(null,'','#audio?tool='+(m==='music'?'music':'tts'));route();return}if(tstart&&m===mode){state.textStart=false;history.replaceState(null,'','#'+key);route();return}const a=tabs.querySelector('[aria-selected=true]');if(a)state.indPrev={l:a.offsetLeft,w:a.offsetWidth};state.compH=ucomp.offsetHeight;if(lib&&key!=='chat'){comp.remove();studioView(v,key,true);return}history.replaceState(null,'','#'+key);route()};tabs.append(b)});
+ MODES.forEach(([m,t,key],i)=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(tstart?m==='text':m===mode)});b.style.setProperty('--i',i);b.onclick=()=>{if(m===mode&&!tstart)return;if(!lib&&(m==='music'||m==='voice')&&mode!=='music'&&mode!=='voice'){history.replaceState(null,'','#audio?tool='+(m==='music'?'music':'tts'));route();return}if(tstart&&m===mode){state.textStart=false;history.replaceState(null,'','#'+key);route();return}const a=tabs.querySelector('[aria-selected=true]');if(a)state.indPrev={l:a.offsetLeft,w:a.offsetWidth};state.compH=ucomp.offsetHeight;carryPrompt(d,m,key);if(lib&&key!=='chat'){comp.remove();studioView(v,key,true);return}history.replaceState(null,'','#'+key);route()};tabs.append(b)});
  const placeInd=anim=>{const a=tabs.querySelector('[aria-selected=true]');if(!a||!a.offsetWidth)return;if(tabs.scrollWidth>tabs.clientWidth)tabs.scrollLeft=a.offsetLeft-(tabs.clientWidth-a.offsetWidth)/2;const pv=state.indPrev;state.indPrev=null;
   const set=(l,w)=>{ind.style.width=w+'px';ind.style.transform='translate3d('+l+'px,0,0)';tabs.style.setProperty('--pill-left',l+'px');tabs.style.setProperty('--pill-width',w+'px')};
   if(anim&&pv){ind.style.transition='none';set(pv.l,pv.w);void ind.offsetWidth;ind.style.transition='';requestAnimationFrame(()=>set(a.offsetLeft,a.offsetWidth))}else{ind.style.transition='none';set(a.offsetLeft,a.offsetWidth);void ind.offsetWidth;ind.style.transition=''}};
@@ -3072,7 +3075,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  // the capsule stays hidden (but keeps its space, so nothing jumps) until «Начать общение» or a suggestion is picked
  const intro=on=>{comp.classList.toggle('introhide',!!on);document.body.dataset.activeView=on?'chat-welcome':'chat-active'};
  const start=()=>{if(wrapF.querySelector('.welcome'))wrapF.textContent='';intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
- const welcome=reveal=>{chatReady=true;++typeTok;wrapF.textContent='';intro(!reveal);if(reveal)return;const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
+ const welcome=reveal=>{reveal=reveal||!!d.prompt;chatReady=true;++typeTok;wrapF.textContent='';intro(!reveal);if(reveal)return;const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
   wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,roleGrid(d),go2))};
  const STARTERS=[['💻 Код и отладка','Помоги найти ошибку в моём коде и объясни, как её исправить. Вот код:\n'],['✍️ Тексты и правки','Отредактируй мой текст: сделай его яснее и живее, сохранив смысл. Вот текст:\n'],['💡 Идеи','Предложи 10 свежих идей для моего проекта и кратко опиши плюсы каждой. Тема: '],['🌐 Перевод и краткий пересказ','Переведи на русский и кратко перескажи главное в 5 пунктах:\n'],['🎓 Объясни по шагам','Объясни пошагово и простым языком, с примерами. Тема: ']];
@@ -3928,7 +3931,7 @@ function ccMenu(anchor,items,onClose){document.querySelectorAll('.cc-menu').forE
  items.forEach(([t,fn])=>m.append(el('button',{type:'button',role:'menuitem',textContent:t,onclick:e=>{e.stopPropagation();close();fn()}})));
  document.body.append(m);const r=anchor.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
  m.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';m.style.top=Math.max(8,Math.min(innerHeight-h-8,r.bottom+6))+'px';
- setTimeout(()=>document.addEventListener('pointerdown',away,true),0);document.addEventListener('keydown',key,true);window.addEventListener('scroll',close,true)}
+ setTimeout(()=>document.addEventListener('pointerdown',away,true),0);document.addEventListener('keydown',key,true);window.addEventListener('scroll',close,{capture:true,passive:true})}
 function cardChrome(c,o){const logo=el('span',{className:'cc-logo',title:o.modelName||''},logoBadge(o.modelKey)),col=el('div',{className:'cc-col'}),more=ccBtn('more','Ещё',b=>{c.classList.add('cc-open');ccMenu(b,o.menu,()=>c.classList.remove('cc-open'))});
  if(o.menuOnly){c.append(el('div',{className:'cc-col'},more));return}// Trends: only the «•••» menu (author / staff); the title is the card's own hover caption
  if(o.onDownload)col.append(ccBtn('download','Скачать',o.onDownload));
@@ -3991,22 +3994,27 @@ function trendCard(t,i,onOpen,plain,fixAr){const c=el('article',{className:'tmc'
  const touch=matchMedia('(hover:none)');
  c.onclick=e=>{if(e.target.closest('.cc-col,.cc-menu'))return;if(touch.matches&&!c.classList.contains('tap')){document.querySelectorAll('.tmc.tap').forEach(x=>x.classList.remove('tap'));c.classList.add('tap');return}onOpen(t,c)};
  c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen(t,c)}};return c}
-let _tvo=null;function tvo(){return _tvo||(_tvo=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting)v.play().catch(()=>{});else v.pause()}),{rootMargin:'120px'}))}
+let _tvo=null;function tvo(){if(_tvo)return _tvo;const flat=document.documentElement.classList.contains('gs-flat'),seen=new Set(),max=flat?2:Infinity;
+ const sync=()=>{let n=0;seen.forEach(v=>{if(!v.isConnected){seen.delete(v);return}if(n<max){n++;if(v.paused)v.play().catch(()=>{})}else v.pause()})};
+ return _tvo=new IntersectionObserver(es=>{es.forEach(e=>{const v=e.target;if(e.isIntersecting)seen.add(v);else{seen.delete(v);v.pause()}});sync()},{rootMargin:flat?'0px':'120px'})}
 // ---- one live pool of published cards (/api/public/site-trends?placement=trend): the Studio start screen, «Идеи» and the landing hero all use it
 let _tpool=null,_tpoolAt=0;
 function trendPool(){if(_tpool&&Date.now()-_tpoolAt<60000)return _tpool;_tpoolAt=Date.now();
  return _tpool=fetch('/api/public/site-trends?placement=trend',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>d&&d.ok&&Array.isArray(d.items)?d.items.filter(t=>String(t.media_url||'').startsWith('/api/public/site-trends/')):[]).catch(()=>[])}
+// the Studio wall follows the selected mode pill: «Видео» shows video examples, «Картинка» / «Обработка фото» show pictures; «Текст» has no own examples and keeps the mix
+const POOL_MODE={images:'image',editor:'image',video:'video'};
+function modePool(k){return trendPool().then(all=>POOL_MODE[k]?all.filter(t=>t.mode===POOL_MODE[k]):all)}
 function shuffle(a){const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}return r}
 // the Studio start screen: a seamless block of live cards (no frames), randomly shuffled on every open, slowly replaced one by one without any clicks
 function worksShowcase(k){const box=el('section',{className:'lshow smas-wrap wbg',hidden:true,'aria-label':'Ваши работы'}),grid=el('div',{className:'wbg-g'});box.append(grid);
  api('/api/miniapp/history?limit=48').then(d=>{const tiles=((d&&d.items)||[]).filter(j=>isMedia(j)&&!(j.files||[]).some(f=>/^audio\//.test(f.mime))).flatMap(j=>(j.files||[]).map((f,i)=>({j,f,i}))).filter(x=>/^(image|video)\//.test(x.f.mime)).slice(0,48);
-  if(tiles.length){tiles.forEach(({j,f,i})=>grid.append(f.mime.startsWith('video/')?el('video',{src:dlUrl(j,1,i),muted:true,preload:'metadata','aria-hidden':'true'}):el('img',{src:dlUrl(j,1,i),alt:'',loading:'lazy'})));box.hidden=false;return}
-  grid.className='tmas smas';return trendPool().then(all=>{if(!all.length)return;shuffle(all).slice(0,60).forEach((t,i)=>grid.append(trendCard(t,i,openTrend,true)));box.hidden=false})}).catch(()=>{});
+  if(tiles.length){tiles.forEach(({j,f,i})=>grid.append(f.mime.startsWith('video/')?el('video',{src:dlUrl(j,1,i),muted:true,playsInline:true,preload:'metadata','aria-hidden':'true'}):el('img',{src:dlUrl(j,1,i),alt:'',loading:'lazy'})));box.hidden=false;return}
+  grid.className='tmas smas';return modePool(k).then(all=>{if(!all.length)return;shuffle(all).slice(0,60).forEach((t,i)=>grid.append(trendCard(t,i,openTrend,true)));box.hidden=false})}).catch(()=>{});
  return box}
 function liveShowcase(k){if(k==='music'||k==='voice')return null;
  const box=el('section',{className:'lshow smas-wrap',hidden:true,'aria-label':'Вселенная идей: готовые работы'}),grid=el('div',{className:'tmas smas',role:'list'});
  box.append(grid);
- trendPool().then(all=>{if(!all.length)return;shuffle(all).slice(0,60).forEach((t,i)=>grid.append(trendCard(t,i,openTrend,true)));box.hidden=false});
+ modePool(k).then(all=>{if(!all.length)return;shuffle(all).slice(0,60).forEach((t,i)=>grid.append(trendCard(t,i,openTrend,true)));box.hidden=false});
  return box}
 // «+ Предложить свою идею»: the user picks one of their finished works; it goes to the moderation queue
 async function suggestTrend(){if(!state.user){openAuth();return}
@@ -4508,7 +4516,7 @@ next.textContent=i===TOUR_STEPS.length-1?'Начать работу':'Далее
   root.dataset.step=String(i+1);place();requestAnimationFrame(()=>{place();root.classList.add('on')});next.focus({preventScroll:true})};
  const end=()=>{tourDone();document.removeEventListener('keydown',key,true);removeEventListener('resize',place);removeEventListener('scroll',place,true);if(extra)extra.classList.remove('tour-hl');if(drawerOpen)closeDrawer();root.remove();tourOn=false;try{if(prevFocus&&prevFocus.focus)prevFocus.focus({preventScroll:true})}catch(e){}};
  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();end()}else if(e.key==='Tab'){const b=[skip,...(card._ui?[...card._ui.querySelectorAll('button')]:[]),next];const k=b.indexOf(document.activeElement);e.preventDefault();b[(k+(e.shiftKey?b.length-1:1))%b.length].focus()}};
- document.addEventListener('keydown',key,true);addEventListener('resize',place);addEventListener('scroll',place,true);
+ document.addEventListener('keydown',key,true);addEventListener('resize',place);addEventListener('scroll',place,{capture:true,passive:true});
  skip.onclick=end;next.onclick=()=>{if(i>=TOUR_STEPS.length-1){end();return}i++;show()};show()}
 function maybeAutoTour(){if(tourSeen()||!state.user)return;setTimeout(()=>{if(!tourSeen()&&!document.querySelector('dialog[open]'))startTour()},700)}
 // === NEW YEAR THEME START ===

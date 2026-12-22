@@ -80,7 +80,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
                                                      "deepseek_flash", "sonnet55", "fable52", "opus55", "sol62", "gemini4", "qwen4_max", "qwen4_fast", "grok43", "grok47", "codex", "sonar_web", "sonar_pro_web"])
         self.assertEqual([s.model for s in mc.TEXT], ["deepseek/deepseek-chat", "anthropic/claude-haiku-5.5", "deepseek/deepseek-r1",
                                                       "openai/gpt-4o", "openai/gpt-6.3-astra", "qwen/qwen3-235b-a22b", "qwen/qwen-max",
-                                                      "deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-sonnet-5.5", "anthropic/claude-fable-5.2", "anthropic/claude-opus-5.5",
+                                                      "deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-sonnet-5.6", "anthropic/claude-fable-5.2", "anthropic/claude-opus-5.6",
                                                       "openai/gpt-6.2-sol", "google/gemini-4-neon", "qwen/qwen4-max", "qwen/qwen4-35b-a3b", "x-ai/grok-4.3", "x-ai/grok-4.7", "openai/gpt-5.3-codex",
                                                       "perplexity/sonar", "perplexity/sonar-pro"])
         self.assertEqual([s.bonus_ok for s in mc.TEXT], [True, True, False, False, False, True, False, True, False, False, False, False, False, False, True, False, False, False, True, False])

@@ -40,7 +40,7 @@ class PromptLimitTests(unittest.TestCase):
 class ReasoningBudgetTests(unittest.TestCase):
     def test_visible_answer_budget_is_reserved_above_the_thinking_limit(self):
         for level in ("low", "medium", "high"):
-            body = ai_provider.request_body(CFG, "anthropic/claude-sonnet-5.5", "fast", [], "hi", max_tokens=8000, reasoning=True,
+            body = ai_provider.request_body(CFG, "anthropic/claude-sonnet-5.6", "fast", [], "hi", max_tokens=8000, reasoning=True,
                                             reasoning_mode="toggleable", reasoning_effort=level)
             think = body["reasoning"]["max_tokens"]
             self.assertGreaterEqual(body["max_tokens"] - think, ai_provider.VISIBLE_RESERVE)
@@ -50,12 +50,15 @@ class ReasoningBudgetTests(unittest.TestCase):
         self.assertLess(low, high)
 
     def test_small_budgets_and_effort_only_families_fall_back_to_effort(self):
-        self.assertEqual(ai_provider.reasoning_param("anthropic/claude-sonnet-5.5", 1000, "medium"), {"effort": "medium"})
+        self.assertEqual(ai_provider.reasoning_param("anthropic/claude-sonnet-5.6", 1000, "medium"), {"effort": "medium"})
         self.assertEqual(ai_provider.reasoning_param("openai/gpt-5.1", 9000, "high"), {"effort": "high"})
 
     def test_off_means_effort_none_and_deeper_levels_cost_more_to_reserve(self):
-        off = ai_provider.request_body(CFG, "anthropic/claude-sonnet-5.5", "fast", [], "hi", reasoning=False, reasoning_mode="toggleable")
-        self.assertEqual(off["reasoning"], {"effort": "none"})
+        off = ai_provider.request_body(CFG, "anthropic/claude-sonnet-5.6", "fast", [], "hi", reasoning=False, reasoning_mode="toggleable")
+        self.assertEqual(off["reasoning"], {"effort": "low", "exclude": True})   # Claude 5.6: thinking is mandatory, "none" is not supported
+        self.assertNotIn("temperature", ai_provider.request_body(CFG, "anthropic/claude-sonnet-5.6", "fast", [], "hi", temperature=0.9))
+        self.assertEqual(ai_provider.request_body(CFG, "openai/gpt-6.2-sol", "fast", [], "hi", reasoning_mode="toggleable")["reasoning"], {"effort": "none"})
+        self.assertEqual(__import__("models_catalog").text_spec("anthropic/claude-opus-5.5").key, "opus55")
         rates = (Decimal("0.000003"), Decimal("0.000015"))
         prices = [pricing.length_price(rates, 0, Decimal(90), "flagship_text", 500, "medium", lv) for lv in (False, "low", "medium", "high")]
         self.assertEqual(prices, sorted(prices))
@@ -92,7 +95,7 @@ class EmptyContentTests(unittest.IsolatedAsyncioTestCase):
         session.__aenter__ = AsyncMock(return_value=session)
         session.__aexit__ = AsyncMock(return_value=False)
         with patch.object(ai_provider, "client_session", return_value=session), patch.object(ai_provider, "proxy_url", return_value=None):
-            return await ai_provider._generate_once(SimpleNamespace(api_key="k", providers=()), "anthropic/claude-sonnet-5.5", "fast", [], "hi")
+            return await ai_provider._generate_once(SimpleNamespace(api_key="k", providers=()), "anthropic/claude-sonnet-5.6", "fast", [], "hi")
 
     async def test_empty_content_with_reasoning_is_an_error_so_the_reserve_is_refunded(self):
         for message in ({"content": "", "reasoning": "Шаг 1. Разбираю задачу."}, {"content": None, "reasoning_details": [{"text": "детали рассуждения"}]}):
@@ -114,7 +117,7 @@ class SharedContextTests(unittest.IsolatedAsyncioTestCase):
         db.ai_history = AsyncMock(return_value=rows)
         db.new_dialog = AsyncMock()
         spec = mc.TEXT_BY_KEY["sonnet55"]
-        q = SimpleNamespace(model="anthropic/claude-sonnet-5.5", rates=None, extra_usd=0, window=200000, live_rates=False)
+        q = SimpleNamespace(model="anthropic/claude-sonnet-5.6", rates=None, extra_usd=0, window=200000, live_rates=False)
         seen = {}
 
         async def fake_generate(config, model, mode, context, prompt, **opts):

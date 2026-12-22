@@ -129,7 +129,7 @@ class ReasoningTests(unittest.TestCase):
         spec = mc.TEXT_BY_KEY["sonnet55"]
         self.assertEqual(reasoning_caps.caps(spec), (True, True))
         body = ai_provider.request_body(_cfg(), spec.model, "fast", [], "hi", reasoning_mode="toggleable", reasoning=False, max_tokens=500)
-        self.assertEqual(body["reasoning"], {"effort": "none"})
+        self.assertEqual(body["reasoning"], {"effort": "low", "exclude": True})
 
     def test_storefront_exposes_the_flags(self):
         import asyncio

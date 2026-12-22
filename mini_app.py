@@ -619,6 +619,9 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     if images and not video_frame and not image_refs and not text_files:
         raise FormError("Фото принимает только фоторедактор, стартовый кадр видео и модели с загрузкой референса.")
     if action == "text_request":
+        from models_catalog import CLAUDE_ALIASES
+        if fields.get("model") in CLAUDE_ALIASES:   # a draft or preset that still names Claude 5.5
+            fields = {**fields, "model": CLAUDE_ALIASES[fields["model"]]}
         if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue", "length", "reasoning", "role"}:
             raise FormError("Неподдерживаемый параметр.")
         if "role" in fields:  # browser only: a «Роль» of the chat; its prompt is looked up on the server by this id
