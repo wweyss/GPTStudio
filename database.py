@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0048_entity_likes"
+SCHEMA_REVISION = "0049_trend_drive_video"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -1634,15 +1634,15 @@ class Database:
     # ------------------------------------------------------------------ admin-managed trend cards (hero «летающие карточки» + «Идеи» catalog)
     SITE_TREND_COLUMNS = ("id, placement, kind, title, badge, category, description, prompt, model, official, media_key, media_mime, "
                           "before_key, before_mime, sort_order, enabled, created_by, created_at, updated_at, in_trends, in_hero, ref_id, "
-                          "source_hash, media_sha, manual_edit, demo_prompt, reference_count, disabled_reason, uses, likes_count")
+                          "source_hash, media_sha, manual_edit, demo_prompt, reference_count, disabled_reason, uses, likes_count, drive_key, drive_mime")
     SITE_TREND_INSERT = ("placement", "kind", "title", "badge", "category", "description", "prompt", "model", "official", "media_key", "media_mime",
                          "before_key", "before_mime", "sort_order", "enabled", "in_trends", "in_hero", "ref_id", "source_hash", "media_sha",
-                         "manual_edit", "demo_prompt", "reference_count", "disabled_reason")
+                         "manual_edit", "demo_prompt", "reference_count", "disabled_reason", "drive_key", "drive_mime")
     SITE_TREND_FIELDS = ("kind", "title", "badge", "category", "description", "prompt", "model", "official", "media_key", "media_mime",
                          "before_key", "before_mime", "sort_order", "enabled", "in_trends", "in_hero", "ref_id", "source_hash", "media_sha",
-                         "manual_edit", "demo_prompt", "reference_count", "disabled_reason")
+                         "manual_edit", "demo_prompt", "reference_count", "disabled_reason", "drive_key", "drive_mime")
     SITE_TREND_DEFAULTS = {"in_trends": True, "in_hero": False, "ref_id": None, "source_hash": None, "media_sha": None, "manual_edit": False,
-                           "demo_prompt": "", "reference_count": 0, "disabled_reason": ""}
+                           "demo_prompt": "", "reference_count": 0, "disabled_reason": "", "drive_key": None, "drive_mime": None}
 
     async def list_site_trends(self, placement=None, enabled_only=False):
         """placement: 'trend' -> cards switched on for the Trends showcase, 'hero' -> cards in the Hero rotation, None -> the whole catalog."""

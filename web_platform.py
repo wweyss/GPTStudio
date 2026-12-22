@@ -2200,6 +2200,8 @@ class WebPlatform(AdminMixin):
                 "likes_count": int(row.get("likes_count") or 0)}
         if row.get("before_key"):
             item["before_url"] = f"/api/public/site-trends/{row['id']}/media?part=before&v={stamp}"
+        if row.get("drive_key") and spec and spec.model == mc.MOTION_MODEL:
+            item["drive_url"] = f"/api/public/site-trends/{row['id']}/media?part=drive&v={stamp}"
         if admin:
             item.update(enabled=bool(row["enabled"]), mine=viewer is not None and row.get("created_by") == viewer, manual=bool(row.get("manual_edit")),
                         disabled_reason=row.get("disabled_reason") or "", has_demo=bool(row.get("demo_prompt")))
@@ -2222,7 +2224,7 @@ class WebPlatform(AdminMixin):
         except (ValueError, OverflowError):
             row = None
         part = request.query.get("part")
-        key, mime = (row["before_key"], row["before_mime"]) if row and part == "before" else (row["media_key"], row["media_mime"]) if row else (None, None)
+        key, mime = (row.get(part + "_key"), row.get(part + "_mime")) if row and part in ("before", "drive") else (row["media_key"], row["media_mime"]) if row else (None, None)
         storage = self.site_storage()
         path = storage.path(key) if storage and row and row["enabled"] and key else None
         if not path or not os.path.isfile(path):
@@ -2255,7 +2257,7 @@ class WebPlatform(AdminMixin):
             part = await reader.next()
             if part is None:
                 break
-            limit = self.SITE_VIDEO_MAX if part.name in ("media", "before") else self.SITE_TEXT_MAX
+            limit = self.SITE_VIDEO_MAX if part.name in ("media", "before", "drive") else self.SITE_TEXT_MAX
             buf = bytearray()
             while True:
                 chunk = await part.read_chunk(65536)
@@ -2264,7 +2266,7 @@ class WebPlatform(AdminMixin):
                 buf.extend(chunk)
                 if len(buf) > limit:
                     raise ValueError("size")
-            if part.name in ("media", "before"):
+            if part.name in ("media", "before", "drive"):
                 if buf:
                     files[part.name] = bytes(buf)
             elif part.name in (*self.SITE_LIMITS, "placement", "kind", "sort_order", "enabled", "official", "in_trends", "in_hero"):
@@ -2318,7 +2320,32 @@ class WebPlatform(AdminMixin):
             return None, "Тип карточки не совпадает с загруженным файлом."
         if kind == "before_after" and not has_before:
             return None, "Для «До / После» загрузите оба фото."
-        return data, None
+        error = self.clean_drive(data, files, row)
+        return (None, error) if error else (data, None)
+
+    def clean_drive(self, data, files, row):
+        """The motion clip of a Motion Control card (MP4, 3-30 s, read from the file itself). Sets drive_* in `data`; -> an error or None.
+        A card switched to another model drops its clip, as a card that stops being a pair drops its «До» photo."""
+        had = bool(row and row.get("drive_key"))
+        if "drive" not in files and not had:
+            return None
+        spec = mc.ALL.get(data.get("model", row["model"] if row else ""))
+        if spec is None or spec.model != mc.MOTION_MODEL:
+            if "drive" in files:
+                return "Видео движения доступно только для модели Motion Control."
+            data["drive_key"] = data["drive_mime"] = None
+            return None
+        if data["kind"] != "video":
+            return "С видео движения тип карточки — «Видео» (результат на питомце)."
+        if not data.get("prompt", row["prompt"] if row else ""):
+            return "Для тренда с видео движения нужен промпт."
+        if "drive" in files:
+            try:
+                mini_app.check_reference_media("ref_video", files["drive"], *mc.MOTION_SECONDS)
+            except mini_app.FormError as exc:
+                return str(exc)
+            data["drive_mime"] = "video/mp4"
+        return None
 
     async def admin_site_save(self, request):
         """POST (create) / PUT (update) of one card: multipart fields + optional files `media` (the photo / video / «После») and `before`."""
@@ -2352,9 +2379,10 @@ class WebPlatform(AdminMixin):
         if "media" in files:
             data["media_sha"] = hashlib.sha256(files["media"]).hexdigest()
         try:
-            for name, key_col in (("media", "media_key"), ("before", "before_key")):
+            for name in ("media", "before", "drive"):
+                key_col = name + "_key"
                 if name in files:
-                    data[key_col] = storage.save(files[name], data["media_mime" if name == "media" else "before_mime"])
+                    data[key_col] = storage.save(files[name], data[name + "_mime"])
                     new_keys.append(data[key_col])
             if row is not None and data["kind"] != "before_after" and row["before_key"]:
                 data["before_key"], data["before_mime"] = None, None  # the pair is no longer a pair
@@ -2372,7 +2400,7 @@ class WebPlatform(AdminMixin):
             log.exception("site trend was not saved")
             return reply(500, {"ok": False, "error": "Не удалось сохранить карточку."})
         if row is not None:  # replaced files are no longer referenced (unless another card still uses the same file)
-            await self.release_media(storage, [row[c] for c in ("media_key", "before_key") if row.get(c) and saved and saved.get(c) != row[c]])
+            await self.release_media(storage, [row[c] for c in ("media_key", "before_key", "drive_key") if row.get(c) and saved and saved.get(c) != row[c]])
         return reply(200 if row else 201, {"ok": True, "item": self.site_item(saved, True, uid)})
 
     async def admin_site_delete(self, request):
@@ -2385,7 +2413,7 @@ class WebPlatform(AdminMixin):
             row = None
         if row is None:
             return reply(404, {"ok": False, "error": "Не найдено."})
-        await self.release_media(self.site_storage(), [row["media_key"], row.get("before_key")])
+        await self.release_media(self.site_storage(), [row["media_key"], row.get("before_key"), row.get("drive_key")])
         return reply(200, {"ok": True})
 
     async def release_media(self, storage, keys):
@@ -2394,7 +2422,7 @@ class WebPlatform(AdminMixin):
         if not keys or storage is None:
             return
         try:
-            used = {k for r in await self.db.list_site_trends(None) for k in (r.get("media_key"), r.get("before_key")) if k}
+            used = {k for r in await self.db.list_site_trends(None) for k in (r.get("media_key"), r.get("before_key"), r.get("drive_key")) if k}
         except Exception:
             log.warning("media usage could not be checked; files are kept", exc_info=True)
             return
