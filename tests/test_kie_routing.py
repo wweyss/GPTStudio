@@ -165,6 +165,11 @@ class MusicFallbackTests(unittest.TestCase):
 
 
 class PollingDeadlineTests(unittest.TestCase):
+    def setUp(self):   # these tests pin the legacy /api/v1/generate record shape
+        patcher = patch.dict(os.environ, {"SUNO_API": "legacy"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_suno_poll_deadline_is_an_unknown_outcome_not_a_blind_refund(self):
         async def pending(*a, **k):
             return {"status": "PENDING"}
@@ -395,3 +400,65 @@ class WebBackendRoutingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SunoUnifiedApiTests(unittest.TestCase):
+    """Kie unified Market API (docs.kie.ai/suno-api): createTask `ai-music-api/*` + recordInfo state / response.data[]."""
+
+    def test_inputs_follow_the_documented_snake_case_schema(self):
+        with patch.dict(os.environ, {}, clear=True):
+            custom = mp.suno_v2_input("pop, female vocal", "строка 1\nстрока 2")
+            self.assertEqual((custom["model"], custom["custom_mode"], custom["instrumental"], custom["lyrics"], custom["style"]),
+                             ("V6", True, False, "строка 1\nстрока 2", "pop, female vocal"))
+            self.assertLessEqual(len(custom["title"]), 80)
+            auto = mp.suno_v2_input("x" * 900, "")
+            self.assertEqual((auto["custom_mode"], auto["instrumental"], len(auto["prompt"])), (False, False, 500))
+            inst = mp.suno_v2_input("lo-fi instrumental beat", "")
+            self.assertEqual((inst["custom_mode"], inst["instrumental"], bool(inst["title"]), "prompt" in inst), (True, True, True, False))
+            cover = mp.suno_v2_cover_input("поп", "", "https://gptstudioai.ru/x")
+            self.assertEqual((cover["upload_url"], cover["instrumental"], "custom_mode" in cover, "callBackUrl" in cover), ("https://gptstudioai.ru/x", False, False, False))
+            with self.assertRaises(AIError):
+                mp.suno_v2_cover_input("поп", "", "http://insecure/x")
+
+    def test_discontinued_v5_from_an_old_env_is_replaced_and_legacy_is_opt_in(self):
+        with patch.dict(os.environ, {"SUNO_MODEL": "V5"}, clear=True):
+            self.assertEqual(mp.suno_v2_model(), "V6")
+            self.assertTrue(mp.suno_v2())
+        with patch.dict(os.environ, {"SUNO_MODEL": "V6_1", "SUNO_API": "legacy"}, clear=True):
+            self.assertEqual(mp.suno_v2_model(), "V6_1")
+            self.assertFalse(mp.suno_v2())
+
+    def test_poll_reads_state_and_response_data(self):
+        seen = []
+
+        async def ok(sess, method, path, **kw):
+            seen.append(path)
+            return {"state": "success", "creditsConsumed": 12, "response": {"data": [
+                {"audio_url": "https://musicfile.kie.ai/a.mp3", "image_url": "https://musicfile.kie.ai/a.jpg", "title": "T"},
+                {"audio_url": "https://musicfile.kie.ai/b.mp3"}]}}
+        out = []
+        with patch.dict(os.environ, {}, clear=True), patch.object(kie_client, "_json_request", ok):
+            first = asyncio.run(mp._suno_poll(None, "task1234", 5, interval=0, tracks_out=out))
+        self.assertTrue(seen[0].startswith("/api/v1/jobs/recordInfo?taskId="))
+        self.assertEqual((first["audio_url"], len(out)), ("https://musicfile.kie.ai/a.mp3", 2))
+
+    def test_poll_fail_is_refundable_and_pending_deadline_is_unknown(self):
+        async def fail(*a, **k):
+            return {"state": "fail", "failMsg": "x"}
+        async def pending(*a, **k):
+            return {"state": "generating"}
+        with patch.dict(os.environ, {}, clear=True):
+            with patch.object(kie_client, "_json_request", fail), self.assertRaises(AIError):
+                asyncio.run(mp._suno_poll(None, "task1234", 5, interval=0))
+            with patch.object(kie_client, "_json_request", pending), self.assertRaises(UnknownOutcome):
+                asyncio.run(mp._suno_poll(None, "task1234", 0.0, interval=0))
+
+    def test_submit_goes_through_create_task(self):
+        calls = []
+
+        async def create(sess, model_id, payload):
+            calls.append((model_id, payload))
+            return "task1234"
+        with patch.object(kie_client, "create_task", create):
+            task = asyncio.run(mp._suno_submit(None, {"model": "V6"}, mp.SUNO_V2_GENERATE))
+        self.assertEqual((task, calls), ("task1234", [("ai-music-api/generate", {"model": "V6"})]))

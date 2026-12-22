@@ -1,5 +1,6 @@
 """Suno returns two tracks per generation (stored together, lyrics + title kept) and image resolution tiers (1K / 2K / 4K) are priced and sent per tier."""
 import asyncio
+import os
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
@@ -19,6 +20,11 @@ JPG = b"\xff\xd8\xff\xe0" + b"0" * 20
 
 
 class SunoTwoTracks(unittest.TestCase):
+    def setUp(self):   # these tests pin the legacy /api/v1/generate record shape
+        patcher = patch.dict(os.environ, {"SUNO_API": "legacy"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def poll(self, tracks):
         async def ok(*a, **k):
             return {"status": "SUCCESS", "response": {"sunoData": tracks}}
