@@ -6,6 +6,7 @@ const __st=document.createElement('style');__st.textContent='.admprov{display:fl
 async function adminCall(path,method,body){const h={};if(typeof body==='string')h['Content-Type']='application/json';if(state.csrf)h['X-CSRF-Token']=state.csrf;let r;try{r=await fetch(path,{method,credentials:'same-origin',headers:h,body})}catch(e){return{ok:false,error:'Нет связи с сервисом.'}}
  let d={};try{d=await r.json()}catch(e){}return{status:r.status,...d}}
 function adminView(v){
+ const SO=!!(state.user&&state.user.support_only);
  const tabs=el('div',{className:'vseg',role:'tablist','aria-label':'Блоки админки'}),body=el('div',{className:'admbody'});
  const blocks=[['catalog','Каталог идей и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['desk','Рабочее место поддержки',adminDesk],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['bal','Балансы провайдеров',adminBalances],['prices','Цены и курс ЦБ',adminPricing],['pedit','Фоторедактор: модели',adminPhotoEdit],['themes','Статистика тем оформления',adminThemes]];
  if(!SO&&window.GPTStudioMarketing)blocks.push(['marketing','Маркетинг',box=>window.GPTStudioMarketing.mount(box,{adminCall})]);
