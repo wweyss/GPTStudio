@@ -1741,6 +1741,8 @@ body.collapsed aside .lb{max-width:0}
  body:is(.studiomode,.libmode) .ucomp.lib-settings-open .ucomp-bar .upills{display:flex!important;overflow:visible!important;position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:60;box-sizing:border-box;flex-wrap:wrap;gap:6px;min-width:0;padding:10px;border-radius:18px;background:rgba(13,15,22,.94);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.1);box-shadow:0 24px 64px rgba(0,0,0,.58)}
  body:is(.studiomode,.libmode) .ucomp .uright{flex:1 1 auto;justify-content:flex-end;min-width:0;max-width:100%}
  body:is(.studiomode,.libmode) .ucomp .uright .mpick{min-width:0;max-width:min(160px,43vw)}
+ body.studiomode .ucomp .uright .mpick{container-type:inline-size}
+ @container (max-width:96px){body.studiomode .ucomp .uright .mpbtn{justify-content:center;gap:0}body.studiomode .ucomp .uright .mpbtn>:not(.mpl){flex:0 0 0;width:0;margin:0;overflow:hidden}}
  body.libmode .lib:not(.editing) .libdock{display:none!important}
  body.libmode .lib.editing>.libdockhost{position:relative;inset:auto;grid-row:4;max-height:none;overflow:visible}
  body.libmode .lib.editing .lib-history{padding-bottom:12px}
@@ -1886,7 +1888,7 @@ body .selbar{border-radius:999px;padding:4px 6px;background:rgba(14,16,22,.82);-
 .topupdlg .pktasks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 12px}.topupdlg .pktask{flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;padding:8px 12px;border-radius:14px;text-align:left}.topupdlg .pktask[aria-pressed=true]{border-color:rgba(var(--ac),.35);background:rgba(var(--cu),.16);color:var(--copper2)}.topupdlg .pkpop{font-size:11px;color:var(--copper2)}.topupdlg .pkeq{font-size:12px;color:var(--muted);line-height:1.3}.topupdlg .pkb .pkeq{white-space:normal}
 </style>
 <script defer src="/gs-mobile.js?v=4"></script>
-<script defer src="/gs-studio.js?v=1"></script>
+<script defer src="/gs-studio.js?v=3"></script>
 <style>
 /* Keep the bottom fade behind the expanding navigation. */
 body[data-active-view="trends"]::after,body[data-active-view="studio"].studiofloat::after{z-index:20}
@@ -2740,7 +2742,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const ind=el('span',{className:'uind','aria-hidden':'true'});tabs.append(ind);
  tabs.classList.toggle('enter',!state.indPrev);
  MODES.forEach(([m,t,key],i)=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(tstart?m==='text':m===mode)});b.style.setProperty('--i',i);b.onclick=()=>{if(m===mode&&!tstart)return;if(!lib&&(m==='music'||m==='voice')&&mode!=='music'&&mode!=='voice'){history.replaceState(null,'','#audio?tool='+(m==='music'?'music':'tts'));route();return}if(tstart&&m===mode){state.textStart=false;history.replaceState(null,'','#'+key);route();return}const a=tabs.querySelector('[aria-selected=true]');if(a)state.indPrev={l:a.offsetLeft,w:a.offsetWidth};state.compH=ucomp.offsetHeight;if(lib&&key!=='chat'){comp.remove();studioView(v,key,true);return}history.replaceState(null,'','#'+key);route()};tabs.append(b)});
- const placeInd=anim=>{const a=tabs.querySelector('[aria-selected=true]');if(!a||!a.offsetWidth)return;const pv=state.indPrev;state.indPrev=null;
+ const placeInd=anim=>{const a=tabs.querySelector('[aria-selected=true]');if(!a||!a.offsetWidth)return;if(tabs.scrollWidth>tabs.clientWidth)tabs.scrollLeft=a.offsetLeft-(tabs.clientWidth-a.offsetWidth)/2;const pv=state.indPrev;state.indPrev=null;
   const set=(l,w)=>{ind.style.width=w+'px';ind.style.transform='translate3d('+l+'px,0,0)';tabs.style.setProperty('--pill-left',l+'px');tabs.style.setProperty('--pill-width',w+'px')};
   if(anim&&pv){ind.style.transition='none';set(pv.l,pv.w);void ind.offsetWidth;ind.style.transition='';requestAnimationFrame(()=>set(a.offsetLeft,a.offsetWidth))}else{ind.style.transition='none';set(a.offsetLeft,a.offsetWidth);void ind.offsetWidth;ind.style.transition=''}};
  requestAnimationFrame(()=>placeInd(true));window.addEventListener('resize',()=>{if(tabs.isConnected)placeInd(false)});

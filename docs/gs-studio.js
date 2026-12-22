@@ -40,10 +40,6 @@
  .ucomposer .gs-options svg,.ucomposer .gs-options b{color:var(--copper,#ff79a1)}
  .ucomposer:not(.libdock) .ubody textarea{font-size:16px}
  .ucomposer:not(.libdock) .mpbtn{min-height:44px;border-radius:16px}
- .ucomposer:not(.libdock) .umodes{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:20px;gap:3px;padding:4px;width:100%;box-sizing:border-box;height:auto!important;max-height:none!important}
- .ucomposer:not(.libdock) .umodes .uind{display:none}
- .ucomposer:not(.libdock) .umodes button{min-height:44px;min-width:0;padding:4px 2px;white-space:normal;font-size:13px;border-radius:15px;line-height:1.15;justify-content:center;text-align:center}
- .ucomposer:not(.libdock) .umodes button[aria-selected=true]{background:linear-gradient(125deg,var(--ac-mid),var(--ac-lo))!important;color:var(--on-ac)!important}
  .ucomposer:not(.libdock){max-height:calc(100dvh - 82px - var(--dock-h,68px));overflow-y:auto;overscroll-behavior:contain}
  .ucomposer:not(.libdock):has(.enhtog.open){overflow:visible}
  body:has(.gs-sheet[open]){overflow:hidden}
