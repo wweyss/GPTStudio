@@ -186,6 +186,7 @@ class RefundLedgerTests(unittest.IsolatedAsyncioTestCase):
         await self.db.ensure_user(1, "friend")
         await self.db.ensure_user(7, "t", 1)
         intent = await self.db.create_payment_intent(7, "yookassa", "p1000", 1000, 10000, "RUB")
+        await self.db.set_intent_external(intent["id"], "pay-12345678")   # as checkout does; refunds find the intent by it
         await self.db.credit_stars_payment(7, 1000, 10000, "yk:pay-12345678", intent_id=intent["id"], currency="RUB", provider="yookassa")
 
     async def test_partial_then_full_refund_once_each_with_referral_revoked(self):
