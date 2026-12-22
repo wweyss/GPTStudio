@@ -1,6 +1,7 @@
 """Validate untrusted Telegram Mini App messages and signed display snapshots."""
 import chat_roles
 import reasoning_caps
+import reel
 import json
 import logging
 import os
@@ -288,7 +289,7 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "draft": 36}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
 COVER_SECONDS = (3.0, 120.0)
@@ -542,6 +543,12 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
                                 VIDEO_LONG, VIDEO_WEB, VOICE_KEYS, VOICE_WEB)
     IMAGE_ALL = (*IMAGE, *IMAGE_WEB) if browser else IMAGE  # fal.ai image models exist in the browser studio only
     action = fields.get("action")
+    if browser and action in reel.ACTIONS:   # «Рилсо- и фильмомейкер»: its own strict schema, no files
+        if images or docs or samples or refs:
+            raise FormError("Неподдерживаемый параметр.")
+        if not REQUEST_ID.fullmatch(fields.get("request_id", "")):
+            raise FormError("Некорректный идентификатор запроса.")
+        return reel.validate_form(fields, FormError)
     if action not in ((*WEB_ACTIONS[:2], "text_request") if browser else WEB_ACTIONS):
         raise FormError("Неподдерживаемое действие.")
     rid = fields.get("request_id", "")

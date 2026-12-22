@@ -160,3 +160,6 @@ See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
 
 ### Стена студии и пилюли режимов
 `liveShowcase(k)` показывает идеи только своего типа (`POOL_MODE`: картинка / обработка → image, видео → video; текст — смесь). Переключение пилюли переносит набранный текст в режим без собственного черновика (`carryPrompt`). Claude 5.6: ключи слотов `sonnet55` / `opus55` сохранены, старые имена 5.5 разрешаются через `CLAUDE_ALIASES`.
+
+### «Рилсо- и фильмомейкер» (`reel.py`, только браузер, без миграций)
+Два действия `POST /api/miniapp/generate` на обычной очереди: `reel_draft` (`prompt`, `ratio` 9:16|16:9, `count` 1..6, `model` картинки) — сценарий JSON и по кадру на сцену; `reel_render` (`draft`, `model` видео со стартовым кадром, `voice`) — кадры копируются из СВОЕГО черновика, на сцену видео + ElevenLabs, затем музыка и `video_stitch.render_reel` (общий размер / 30 fps, звук клипов отбрасывается, ducking, вшитые субтитры DejaVu). Резерв всей котировки (цены шагов заморожены в `params.quote.steps`), один capture только за вошедшие в результат шаги. `progress`: `{step, scene, request_id, key, usd, credits}`; начатый шаг без `request_id` после рестарта не повторяется и не оплачивается; сбой ffmpeg → повтор без AI, после отказа reconciliation отдаются отдельные клипы и списывается только видео.
