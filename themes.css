@@ -126,3 +126,5 @@ html.gs-flat :is(.aur i,.rbn-g,.rbn-e){animation:none!important}
 html.gs-flat :is(.ustage,.cmain,.chatpanel,.gqpanel){-webkit-overflow-scrolling:touch}
 /* off-screen library tiles are not laid out or painted (the grid rows have a fixed height) */
 html.gs-flat .lib .lgrid:not(.lview-list)>.lcell{content-visibility:auto}
+
+.ncic .ncbrand{width:70%;height:70%;object-fit:contain;display:block}
