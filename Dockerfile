@@ -2,8 +2,8 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# ffmpeg: last-frame extraction and concatenation of long-video segments (video_stitch.py)
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+# ffmpeg: long-video segments and the reel assembly (video_stitch.py); DejaVu: Cyrillic burned-in subtitles
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

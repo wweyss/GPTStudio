@@ -293,6 +293,7 @@ def public_job(row, watermark_job=None):
             "created_at": row["created_at"].isoformat(), "files": files if ready else [],
             "text": result.get("text") if ready else None,
             "tracks": _public_tracks(result) if ready else [],
+            "reel": result.get("reel") if ready else None,   # scene script of the reel maker (no storage keys)
             "reasoning": result.get("reasoning") if ready and isinstance(result.get("reasoning"), str) else None,
             "truncated": bool(ready and result.get("truncated")),
             "stop_reason": (result.get("stop_reason") if result.get("stop_reason") in STOP_REASONS

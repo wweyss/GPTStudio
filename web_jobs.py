@@ -28,6 +28,7 @@ import chat_roles
 import fal_client
 import models_catalog as mc
 import music_provider
+import reel
 from pricing import LENGTH_MIN, NET_RUB_PER_CREDIT, fixed_price, length_price
 import moderation
 import signed_input
@@ -103,7 +104,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
         body["resolution"] = form["resolution"]
     if form.get("voice"):
         body["voice"] = form["voice"]
-    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio"):
+    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "draft"):
         if form.get(extra):
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
@@ -114,8 +115,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-class StitchPending(Exception):
-    """All video segments are finished and stored, only the ffmpeg join failed: retried later without calling the AI."""
+StitchPending = video_stitch.StitchPending   # everything paid is stored, only ffmpeg failed: retried later without calling the AI
 
 
 def _transparent_png(data) -> bool:
@@ -318,6 +318,8 @@ class WebJobs:
     async def submit(self, uid, form):
         if not self.backend.available() or not self.storage.root:
             return 503, {"ok": False, "error": "Генерация временно недоступна."}
+        if form["action"] in reel.ACTIONS:
+            return await reel.submit(self, uid, form)
         prompt = form.get("prompt") or ""
         length = form.get("length") if form["action"] == "text_request" else None
         if length is not None and length not in aa.TEXT_LENGTH_LIMITS:
@@ -457,6 +459,20 @@ class WebJobs:
             self._drop_inputs(keys + refs)
             if trial and state != "existing":
                 await self.db.release_trial(uid)
+        refusal = self._refusal(state, total)
+        if refusal:
+            return refusal
+        if state == "created":
+            if form["action"] == "text_request" and hasattr(self.db, "save_user_message"):
+                try:   # the question is committed on receipt: a refresh / timeout never loses it (the answer joins it when the job settles)
+                    await self.db.save_user_message(uid, row["id"], form["prompt"], model_slot=spec.key)
+                except Exception:
+                    log.warning("web chat question was not saved on receipt (it is saved with the answer)", exc_info=True)
+            self._enqueue(row)
+        return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
+
+    def _refusal(self, state, total):
+        """(status, body) for a job the database did not accept, else None."""
         if state == "funds":
             return 402, {"ok": False, "error": f"Недостаточно монеток: нужно {total}."}
         if state == "conflict":
@@ -467,14 +483,7 @@ class WebJobs:
             return 429, {"ok": False, "error": aa.ERR_USER_LIMIT.format(limit=self.guard.user_cr_per_hour)}
         if state in ("budget", "overload"):
             return 503, {"ok": False, "error": aa.ERR_OVERLOAD if state == "budget" else "Сервис перегружен, попробуйте позже."}
-        if state == "created":
-            if form["action"] == "text_request" and hasattr(self.db, "save_user_message"):
-                try:   # the question is committed on receipt: a refresh / timeout never loses it (the answer joins it when the job settles)
-                    await self.db.save_user_message(uid, row["id"], form["prompt"], model_slot=spec.key)
-                except Exception:
-                    log.warning("web chat question was not saved on receipt (it is saved with the answer)", exc_info=True)
-            self._enqueue(row)
-        return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
+        return None
 
     @staticmethod
     def _ref_seconds(ref):
@@ -583,6 +592,8 @@ class WebJobs:
 
     @staticmethod
     def label(spec, form):
+        if form["action"] in reel.ACTIONS:
+            return reel.label(form)
         if form["action"] == "photo_edit":
             steps = mc.parse_edit_chain(form["edit_preset"]) or [form["edit_preset"]]
             return f"Фоторедактор · {spec.title} · " + " + ".join(mc.BROWSER_EDIT_ACTIONS[k][0] for k in steps if k in mc.BROWSER_EDIT_ACTIONS)
@@ -643,24 +654,27 @@ class WebJobs:
         label = self.label(spec, form) if spec else "AI"
         unknown_kind = getattr(spec, "kind", None) in ("video", "music", "voice")
         try:
-            paid_refs = len(params.get("inputs") or []) if getattr(spec, "ref_input_usd", 0) else 0
-            tier = {"resolution": params["resolution"]} if params.get("resolution") else {}
-            ref_seconds = math.ceil(sum(r.get("seconds") or 0 for r in params.get("refs") or [] if r.get("role") == "ref_video"))
-            q = await self._quote(spec, job["user_id"], getattr(spec, "kind", None) == "voice", job.get("prompt") or "", paid_refs, tier, ref_seconds)
-            pinned = params.get("quote") or {}
-            keep = self._resumable(job) or await self._has_subjobs(job)
-            if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
-                raise AIError("model changed since the quote")  # never a silent substitution: the reservation goes back
-            held = int(job.get("reserved_paid") or 0) + int(job.get("reserved_bonus") or 0)
-            holder = {}
-            try:
-                if held:   # a fallback link may not cost more than the reserved coins are worth
-                    holder["max_usd"] = Decimal(held) * NET_RUB_PER_CREDIT / Decimal(str(await mc.get_usd_rub()))
-            except Exception:
-                log.warning("fallback ceiling unavailable: only operator-verified link costs are enforced")
-            PROVIDER_USED.set(holder)   # the provider layers record the link that really served the job (a fallback included)
-            result = await asyncio.wait_for(self._provide(job, spec, q, params), self._timeout(job, spec))
-            result["provider"], result["fallback"] = holder.get("provider"), bool(holder.get("fallback"))
+            if job["action"] in reel.ACTIONS:   # many priced steps and models: reel.py quotes, records and settles them itself
+                result = await asyncio.wait_for(reel.run(self, job, params), self._timeout(job, spec))
+            else:
+                paid_refs = len(params.get("inputs") or []) if getattr(spec, "ref_input_usd", 0) else 0
+                tier = {"resolution": params["resolution"]} if params.get("resolution") else {}
+                ref_seconds = math.ceil(sum(r.get("seconds") or 0 for r in params.get("refs") or [] if r.get("role") == "ref_video"))
+                q = await self._quote(spec, job["user_id"], getattr(spec, "kind", None) == "voice", job.get("prompt") or "", paid_refs, tier, ref_seconds)
+                pinned = params.get("quote") or {}
+                keep = self._resumable(job) or await self._has_subjobs(job)
+                if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
+                    raise AIError("model changed since the quote")  # never a silent substitution: the reservation goes back
+                held = int(job.get("reserved_paid") or 0) + int(job.get("reserved_bonus") or 0)
+                holder = {}
+                try:
+                    if held:   # a fallback link may not cost more than the reserved coins are worth
+                        holder["max_usd"] = Decimal(held) * NET_RUB_PER_CREDIT / Decimal(str(await mc.get_usd_rub()))
+                except Exception:
+                    log.warning("fallback ceiling unavailable: only operator-verified link costs are enforced")
+                PROVIDER_USED.set(holder)   # the provider layers record the link that really served the job (a fallback included)
+                result = await asyncio.wait_for(self._provide(job, spec, q, params), self._timeout(job, spec))
+                result["provider"], result["fallback"] = holder.get("provider"), bool(holder.get("fallback"))
         except (UnknownOutcome, StitchPending, asyncio.TimeoutError) as caught:
             # the provider may have accepted (and may still finish) the request: never re-send, never refund blindly
             log.warning("web job outcome unknown (%s): needs review", type(caught).__name__)
@@ -686,6 +700,8 @@ class WebJobs:
 
     @staticmethod
     def _timeout(job, spec):
+        if job["action"] in reel.ACTIONS:
+            return reel.timeout(job)
         if job["action"] == "photo_edit":
             return JOB_TIMEOUTS["edit"] * max(1, len(mc.parse_edit_chain((job.get("params") or {}).get("edit_preset")) or []))
         if ((job.get("params") or {}).get("count") or 1) > 1 and (job["action"] == "photo_edit" or getattr(spec, "kind", None) == "image"):

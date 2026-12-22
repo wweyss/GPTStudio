@@ -30,6 +30,7 @@ import fal_client
 import kie_client
 import provider_prices
 import reasoning_caps
+import reel
 import music_provider
 import provider_routing
 import openrouter_pricing
@@ -2437,6 +2438,14 @@ class WebBackend:
         if mc.is_fal_model(model):  # FLUX.1 Dev (fal.ai): text-to-image, or image-to-image when a reference photo is attached
             return await fal_client.generate_flux(prompt, ratio, refs)
         return await generate_image(ai_config, model, prompt, ratio, refs, resolution)
+
+    async def reel_script(self, spec, q, system, prompt):
+        """-> (answer, api_usd, estimated): the scene script of the reel maker, one flat-priced answer without dialog history."""
+        result = await generate_with_usage(ai_config, q.model, "fast", [], prompt, model_name=spec.title, max_tokens=reel.SCRIPT_TOKENS_OUT,
+                                           reasoning=False, reasoning_mode=reasoning_caps.mode(spec, q.model), reasoning_off=reasoning_caps.caps(spec, q.model)[1],
+                                           prompt_cache=mc.cache_mode(spec), chain=mc.text_chain(spec), system=system)
+        api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
+        return result.text, api_usd, estimated
 
     async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None, to_disk=False):
         return await fal_client.generate_voice(mode, text, voice, sample, on_request=on_request, resume=resume, to_disk=to_disk)

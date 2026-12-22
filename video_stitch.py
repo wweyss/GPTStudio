@@ -4,6 +4,7 @@ Every ffmpeg call runs under one global semaphore (memory protection) and a hard
 temporary directory that is always removed. Nothing here talks to a paid API.
 """
 import asyncio
+import math
 import os
 import shutil
 import tempfile
@@ -17,19 +18,23 @@ class StitchError(Exception):
     pass
 
 
+class StitchPending(Exception):
+    """Every paid part is finished and stored, only ffmpeg failed: retried later without calling the AI."""
+
+
 def available() -> bool:
     return shutil.which("ffmpeg") is not None
 
 
-async def _ffmpeg(*args):
+async def _ffmpeg(*args, timeout=None, cwd=None):
     async with _sem:
         try:
             proc = await asyncio.create_subprocess_exec("ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *args,
-                                                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+                                                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE, cwd=cwd)
         except OSError as error:
             raise StitchError("ffmpeg is not installed") from error
         try:
-            _, err = await asyncio.wait_for(proc.communicate(), FFMPEG_TIMEOUT)
+            _, err = await asyncio.wait_for(proc.communicate(), timeout or FFMPEG_TIMEOUT)
         except asyncio.TimeoutError:
             proc.kill()
             await proc.wait()
@@ -150,5 +155,100 @@ async def concat_files(paths: list[str], out_path: str) -> None:
             await _ffmpeg("-y", "-f", "concat", "-safe", "0", "-i", lst, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mp4", out_path)
         if not os.path.isfile(out_path) or os.path.getsize(out_path) <= 0:
             raise StitchError("empty output")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+# ------------------------------------------------------------------ reel assembly (several scenes + narration + music)
+REEL_FFMPEG_TIMEOUT = 300   # one full re-encode / mix: far longer than a stream-copy join
+REEL_SIZES = {"9:16": (1080, 1920), "16:9": (1920, 1080)}
+REEL_FPS = 30
+REEL_TAIL = 0.4             # silence after the narration before the next scene
+REEL_FONT = "DejaVu Sans"   # fonts-dejavu-core (Dockerfile): Cyrillic
+# libass lays SRT out on a 288-unit-high canvas, so these sizes scale with the frame. 9:16 keeps clear of the Reels UI at the bottom.
+REEL_STYLE = {"9:16": "FontSize=10,MarginV=48,MarginL=16,MarginR=16", "16:9": "FontSize=15,MarginV=18,MarginL=20,MarginR=20"}
+REEL_LINE = {"9:16": 42, "16:9": 70}   # characters of one subtitle cue
+REEL_DUCK = "sidechaincompress=threshold=0.03:ratio=8:attack=20:release=300"
+
+
+def _cues(text: str, limit: int) -> list[str]:
+    """Narration split at word boundaries into cues of about `limit` characters; markup characters of ASS are removed."""
+    markup = "<>{}" + chr(92)
+    words = "".join(" " if c in markup else c for c in text).split()
+    cues = []
+    for word in words:
+        if cues and len(cues[-1]) + 1 + len(word) <= limit:
+            cues[-1] += " " + word
+        else:
+            cues.append(word)
+    return cues
+
+
+def _stamp(seconds: float) -> str:
+    ms = int(round(seconds * 1000))
+    return "%02d:%02d:%02d,%03d" % (ms // 3600000, ms // 60000 % 60, ms // 1000 % 60, ms % 1000)
+
+
+def srt(text: str, seconds: float, limit: int = 42) -> str:
+    """One scene's subtitles over the narration's `seconds`, shared between the cues by their length."""
+    cues = _cues(text, limit)
+    total = sum(len(c) for c in cues) or 1
+    out, start = [], 0.0
+    for number, cue in enumerate(cues, 1):
+        end = start + seconds * len(cue) / total
+        out.append(f"{number}\n{_stamp(start)} --> {_stamp(end)}\n{cue}\n")
+        start = end
+    return "\n".join(out)
+
+
+async def render_reel(scenes: list[dict], music: str | None, out_path: str, ratio: str) -> float:
+    """scenes: [{video, narration (path or None), text}] -> one MP4 at out_path; returns its length in seconds.
+
+    Pass 1 (per scene, one at a time: bounded RAM): the clip is re-encoded to the common size / 30 fps, its own sound dropped, the
+    narration becomes the only audio and its text is burned in; a narration longer than the clip holds the last frame.
+    Pass 2: the uniform scenes are joined without another video encode and the music is mixed under them, ducked by the narration.
+    Inputs are never modified, so a failed render can simply be repeated."""
+    if not scenes:
+        raise StitchError("nothing to render")
+    width, height = REEL_SIZES[ratio]
+    work = tempfile.mkdtemp(prefix="gs-reel-")   # ffmpeg runs inside it: relative names need no filter-graph escaping
+    try:
+        names, total = [], 0.0
+        for i, scene in enumerate(scenes):
+            video = os.path.abspath(scene["video"])
+            narration = os.path.abspath(scene["narration"]) if scene.get("narration") else None
+            clip = (await probe(video))["duration"]
+            voice = (await probe(narration))["duration"] if narration else 0.0
+            seconds = math.ceil(max(clip, voice + REEL_TAIL if narration else 0.0) * REEL_FPS) / REEL_FPS
+            if seconds <= 0:
+                raise StitchError("empty scene")
+            # without narration (its step failed) the text is still shown, for the length of the clip
+            await asyncio.to_thread(_write, os.path.join(work, f"s{i}.srt"),
+                                    srt(scene.get("text") or "", voice or seconds, REEL_LINE[ratio]).encode("utf-8"))
+            vf = (f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps={REEL_FPS},"
+                  f"tpad=stop_mode=clone:stop_duration={seconds:.3f},trim=duration={seconds:.3f},setpts=PTS-STARTPTS")
+            if scene.get("text"):
+                vf += f",subtitles=s{i}.srt:force_style='FontName={REEL_FONT},Outline=1.2,Shadow=0,Alignment=2,{REEL_STYLE[ratio]}'"
+            vf += ",format=yuv420p[v]"
+            source = ["-i", narration] if narration else ["-f", "lavfi", "-t", f"{seconds:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+            graph = vf + f";[1:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration={seconds:.3f}[a]"
+            name = f"seg{i}.mkv"   # PCM audio: no AAC priming gaps at the joins
+            await _ffmpeg("-y", "-i", video, *source, "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
+                          "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-r", str(REEL_FPS), "-c:a", "pcm_s16le",
+                          name, timeout=REEL_FFMPEG_TIMEOUT, cwd=work)
+            names.append(name)
+            total += seconds
+        await asyncio.to_thread(_write, os.path.join(work, "list.txt"), "".join(f"file '{n}'\n" for n in names).encode())
+        args = ["-y", "-f", "concat", "-safe", "0", "-i", "list.txt"]
+        if music:
+            args += ["-stream_loop", "-1", "-i", os.path.abspath(music), "-filter_complex",
+                     "[0:a]asplit=2[voice][key];[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.35[music];"
+                     f"[music][key]{REEL_DUCK}[ducked];[voice][ducked]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
+                     "-map", "0:v", "-map", "[a]"]
+        await _ffmpeg(*args, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", f"{total:.3f}",
+                      "-movflags", "+faststart", "-f", "mp4", os.path.abspath(out_path), timeout=REEL_FFMPEG_TIMEOUT, cwd=work)
+        if not os.path.isfile(out_path) or os.path.getsize(out_path) <= 0:
+            raise StitchError("empty output")
+        return total
     finally:
         shutil.rmtree(work, ignore_errors=True)
