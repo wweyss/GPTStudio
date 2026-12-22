@@ -2454,7 +2454,9 @@ class WebBackend:
         sound = {"audio": True} if audio else {}
 
         async def kie_call(slot, task=None, links=None):  # text-to-video only (Motion Control: photo + clip links); a start frame stays with the native provider
-            if links is not None and not task:
+            if links is not None and not task and mc.ALL[slot].model == mc.OMNI_MODEL:
+                payload = kie_client.omni_payload(prompt, duration, resolution, links.get("ref_image"), links.get("ref_video"), ratio)
+            elif links is not None and not task:
                 payload = kie_client.motion_payload(prompt, resolution, links.get("ref_image"), links.get("ref_video"))
             else:
                 payload = {} if task else kie_client.video_payload(kie_client.media_route(slot), prompt, duration, resolution, audio, ratio)
@@ -2466,9 +2468,10 @@ class WebBackend:
         only = self._kie_slot(model, duration, resolution)
         if only:   # a Kie-only model: text-to-video, one provider, no fallback; a saved task id (kie:...) is polled again, never recreated
             motion = mc.ALL[only].model == mc.MOTION_MODEL   # Kling 2.6 Motion Control: the character photo + the driving clip, as signed links, nothing else
-            if first_frame is not None or last_frame is not None or (references and not motion) or (motion and not references and not resume):
+            omni = mc.ALL[only].model == mc.OMNI_MODEL   # Omni Reference: optional photo / clip links, or text alone
+            if first_frame is not None or last_frame is not None or (references and not (motion or omni)) or (motion and not references and not resume):
                 raise AIError("Для Motion Control нужны фото персонажа и видео с движением." if motion else "Эта модель создаёт видео только по тексту.")
-            links = dict(references or []) if motion else None
+            links = dict(references or []) if motion or (omni and references) else None
             saved_id = str(resume) if resume else ""
             result = await kie_call(only, saved_id[len(kie_client.TASK_PREFIX):] if saved_id.startswith(kie_client.TASK_PREFIX) else None, links)
             note_provider("kie")

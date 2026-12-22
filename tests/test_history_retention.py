@@ -149,7 +149,7 @@ class RetentionApi(PlatformCase):
     async def test_topup_examples_come_from_the_charging_quote_and_floor(self):
         from decimal import Decimal
         import models_catalog as mc
-        prices = {"banana3": 12, "kling_5": 130, "primary": 7}
+        prices = {"banana3": 12, "wan": 130, "primary": 7}
 
         async def fake(spec, *a, **k):
             return mc.Quote(spec, spec.model, Decimal(1), prices[spec.key], available=spec.key != "primary")
@@ -158,7 +158,7 @@ class RetentionApi(PlatformCase):
             body = await (await self.client.get("/api/web/topup")).json()
         first = body["packages"][0]
         self.assertEqual(first["examples"], [{"label": "фото в Nano Banana 3", "count": 1000 // 12},
-                                              {"label": "видео по 5 с (Kling 2.1)", "count": 1000 // 130}])   # unavailable slot: no invented line
+                                              {"label": "видео по 5 с (HappyWan 4.0)", "count": 1000 // 130}])   # unavailable slot: no invented line
         self.assertTrue(all(isinstance(e["count"], int) and e["count"] >= 1 for p in body["packages"] for e in p["examples"]))
 
     async def test_topup_window_data_is_public_display_only(self):

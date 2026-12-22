@@ -111,6 +111,7 @@ KNOWN_KIE_COSTS = {
 }
 # Kie-only slots (provider="kie" in the catalog), ids confirmed on the Kie.ai model pages 2026-12-18. The admin's Kie id (Admin -> Prices) overrides each.
 KNOWN_KIE_ROUTES = {
+    **{key: "kling-4.0/reference-to-video" for key in ("kling4omni_5", "kling4omni_10", "kling4omni_1080_5", "kling4omni_1080_10")},
     "kling45p_480": "kling-4.5-preview/text-to-video", "kling45p_5": "kling-4.5-preview/text-to-video", "kling45p_10": "kling-4.5-preview/text-to-video",
     "pixverse7_5": "pixverse-v7/text-to-video", "pixverse7_10": "pixverse-v7/text-to-video",
     **{f"pixverse7_{sec}_{tier}": "pixverse-v7/text-to-video" for sec in (5, 10) for tier in ("480", "1080", "2k")},
@@ -136,6 +137,22 @@ def motion_payload(prompt, resolution, image_url, video_url) -> dict:
     payload = {"input_urls": [image_url], "video_urls": [video_url], "character_orientation": "video", "mode": resolution if resolution in ("720p", "1080p") else "720p"}
     if prompt:
         payload["prompt"] = prompt
+    return payload
+
+
+def omni_payload(prompt, duration, resolution, image_url=None, video_url=None, ratio=None) -> dict:
+    """`kling-4.0/reference-to-video` input (docs.kie.ai, 2026-12-22): signed links in `image_urls` / `video_urls`, mentioned in the prompt as
+    @image_1 / @video_1 (added when the user did not write them). Without `aspect_ratio` the shape follows the materials."""
+    payload = {"prompt": prompt, "duration": int(duration), "resolution": resolution or "720p"}
+    for url, field, mention in ((image_url, "image_urls", "@image_1"), (video_url, "video_urls", "@video_1")):
+        if url:
+            payload[field] = [url]
+            if mention not in payload["prompt"]:
+                payload["prompt"] += " " + mention
+    if video_url:
+        payload["keep_original_sound"] = True
+    if ratio:
+        payload["aspect_ratio"] = ratio
     return payload
 
 

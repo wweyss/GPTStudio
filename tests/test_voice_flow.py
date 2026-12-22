@@ -34,7 +34,7 @@ def wav(seconds, rate=8000):
 class ImageRequestTests(unittest.TestCase):
     def test_flux31_text_and_edit(self):
         ep, body = fal_client.image_request("blackforestlabs/flux-3.1/text-to-image", " кот ", "16:9")
-        self.assertEqual((ep, body), ("blackforestlabs/flux-3.1/text-to-image", {"prompt": "кот", "resolution": "1k", "output_format": "png", "aspect_ratio": "16:9"}))
+        self.assertEqual((ep, body), ("blackforestlabs/flux-3.1/text-to-image", {"prompt": "кот", "resolution": "1k", "output_format": "png", "safety_tolerance": 4, "aspect_ratio": "16:9"}))
         ep, body = fal_client.image_request("blackforestlabs/flux-3.1/fast/text-to-image", "кот", "1:1", [(b"x", "image/png"), (b"y", "image/jpeg")])
         self.assertEqual(ep, "blackforestlabs/flux-3.1/fast/edit-image")
         self.assertEqual(len(body["image_urls"]), 2)
