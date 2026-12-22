@@ -93,6 +93,14 @@ class BudgetExceeded(Exception):
         self.kind = kind
 
 
+def _fully_refunded(row) -> bool:
+    """One payment row of has_net_deposit. Telegram refunds Stars in full; YooKassa may refund in parts (coins per refund in the intent note)."""
+    if row["provider"] == "yookassa":
+        noted = sum(int(n) for n in re.findall(r"refund:[^=;]+=(\d+);", row["note"] or ""))
+        return max(noted, int(row["taken"])) >= int(row["amount"])
+    return bool(row["refunded_at"] or row["marked"] or int(row["taken"]) > 0)
+
+
 class Database:
     def __init__(self, url=None):
         self.engine = create_async_engine(
@@ -2162,6 +2170,10 @@ class Database:
             deficit = int(paid[0]) - take
             await query(conn, "UPDATE payment_intents SET status=:s, refunded_at=now(), updated_at=now(), note=:n WHERE provider='telegram_stars' AND external_id=:c",
                         s="reconciliation" if deficit else "refunded", n=f"deficit {deficit}" if deficit else None, c=charge_id)
+            if not take:   # everything spent: no debit row, and an old payment may have no intent -> mark the payment itself as refunded
+                await query(conn, "UPDATE ledger SET refund_charge_id=:m WHERE charge_id=:c AND user_id=:u AND refund_charge_id IS NULL "
+                                  "AND NOT EXISTS(SELECT 1 FROM payment_intents WHERE provider='telegram_stars' AND external_id=:c)",
+                            m=marker, c=charge_id, u=user_id)
             revoked = await self._revoke_referral_bonus(conn, user_id, charge_id)
             return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
@@ -2832,6 +2844,24 @@ class Database:
                 SELECT EXISTS(SELECT 1 FROM ledger WHERE user_id=:u AND charge_id IS NOT NULL AND amount > 0)
                     OR EXISTS(SELECT 1 FROM payment_intents WHERE user_id=:u AND status='paid')
             """, u=user_id)).scalar_one())
+
+    async def has_net_deposit(self, user_id):
+        """True only with at least one confirmed external payment (Stars / RUB) that is not fully refunded. The gate for paid-only
+        features such as a watermark-free export: bonus and admin grants carry no charge_id, so they never count."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT p.amount,
+                       i.provider, i.note, i.refunded_at,
+                       EXISTS(SELECT 1 FROM ledger x WHERE x.refund_charge_id = 'refund:' || p.charge_id) AS marked,
+                       (SELECT COALESCE(-SUM(r.amount), 0) FROM ledger r WHERE r.refund_charge_id IS NOT NULL AND r.amount < 0
+                          AND strpos(r.reason, '(charge ' || p.charge_id || ')') > 0) AS taken
+                FROM ledger p
+                LEFT JOIN payment_intents i ON (i.provider = 'telegram_stars' AND i.external_id = p.charge_id)
+                                            OR (i.provider = 'yookassa' AND 'yk:' || i.external_id = p.charge_id)
+                WHERE p.charge_id IS NOT NULL AND p.amount > 0
+                  AND p.user_id IN (SELECT user_id FROM users WHERE user_id = :u OR merged_into = :u)
+            """, u=user_id)).mappings().all()
+        return any(not _fully_refunded(r) for r in rows)
 
     async def trial_available(self, user_id):
         """The account may still take the free trial: real identity, nothing claimed for it, never paid (the IP cap is checked on claim)."""

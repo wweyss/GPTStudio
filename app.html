@@ -1385,6 +1385,7 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 <script src="/gs-music.js?v=1"></script>
 <link rel="stylesheet" href="/gs-support.css?v=1">
 <script src="/gs-support.js?v=1"></script>
+<script src="/gs-cutout.js?v=1"></script>
 <style>
 .prof .gs-catalog-link{display:none}
 @media(max-width:899px){
@@ -2443,13 +2444,15 @@ async function afterLogin(){const had=state.pending;document.body.classList.remo
  if(had){state.pending=null;await loadCatalog();const draft=state.drafts[had.k]||{};const m=state.catalog.find(i=>i.key===had.model);
   if(m&&m.price===had.price&&!m.unavailable){location.hash='#'+had.k;await route();await send(had.k,true)}else{route();notice('Цена или доступность изменились — проверьте и нажмите «Сгенерировать» ещё раз.')}}else if(!(await heroHandoff()))route()}
 async function applyPriceTest(){if(!state.user)return;const d=await api('/api/web/price-test').catch(()=>null);if(!d||!d.items)return;state.catalog.forEach(m=>{const t=d.items[m.key];if(!t)return;m.price=t.price;if(t.resprices&&m.resprices)Object.keys(t.resprices).forEach(r=>{m.resprices[r]=t.resprices[r]})})}
-async function loadCatalog(){const d=await fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).catch(()=>({}));state.catalog=(d.items||[]).filter(i=>!i.bot_only);state.presets=d.edit_presets||[];state.maxChain=d.max_chain_steps||3}
+async function loadCatalog(){const d=await fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).catch(()=>({}));state.catalog=(d.items||[]).filter(i=>!i.bot_only);state.presets=d.edit_presets||[];state.maxChain=d.max_chain_steps||3;state.cutPrice=d.rmbg_local_price||0}
 function notice(t){const n=$('st-note');if(n)n.textContent=t}
 // ---- studio
 const MUSIC_TAGS=['Поп','Рок','Хип-хоп','Электроника','Lo-fi','Джаз','Классика','Кино','Инструментал'];
 const KIND={chat:'text',images:'image',video:'video',music:'music',voice:'voice',editor:'edit'};const FEED_KIND={images:'image',video:'video',music:'music',voice:'voice',editor:'edit'};const ACTION={chat:'text_request',images:'generate',video:'generate',music:'generate',voice:'generate',editor:'photo_edit'};
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>b.toString(36).padStart(2,'0')).join('')}
-function studioModels(k){return state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen)}
+// «Удалить фон» + the speed tier = «Быстро»: cut out in the browser (gs-cutout.js), the server only stores the PNG and takes the flat fee
+const cutLocal=(d,m)=>!!d&&d.preset==='rmbg'&&state.cutPrice>0&&!!window.GSCutout&&!!m&&m.edit_tier==='speed';
+function studioModels(k){const ms=state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen);return k==='editor'?ms.map(m=>cutLocal(state.drafts.editor,m)?{...m,name:'⚡ Быстро',hint:'прозрачный PNG, прямо в браузере'}:m):ms}
 // models that differ only by duration (Kling 5/10 s, ACE-Step 30/60 s) share a group: one entry in the picker, a duration pill switches the slot
 function groupSibs(m){return m&&m.group?state.catalog.filter(i=>i.group===m.group&&i.kind===m.kind&&!i.unavailable&&!i.soon):[]}
 // slots of one group differ by duration AND (video) by quality tier: the duration pill walks the slots of the current tier, the quality pill the tiers of the current duration
@@ -2617,8 +2620,8 @@ function smoothCapsule(ucomp){const h0=state.compH;state.compH=null;if(!h0||matc
   ucomp.addEventListener('transitionend',e=>{if(e.target===ucomp&&e.propertyName==='height')end()});setTimeout(end,420)})}
 // resolution tier (1K / 2K / 4K) of the image models that sell it; '' = no tier is sent and the base price applies (a Kie-only tier cannot take reference photos)
 function activeRes(k,d,m){if(k!=='images'||!m||!m.resolutions||!m.resolutions.length||!m.resprices)return '';if(m.resnorefs&&(d.files||[]).length)return '';if(!m.resolutions.includes(d.res)){const n=(d.files||[]).length,pr=x=>{const a=m.resprices[x]||[0];return a[Math.min(n,a.length-1)]||1e9};d.res=m.resolutions.reduce((c,x)=>pr(x)<pr(c)?x:c,m.resolutions[0])}return d.res}   // default = cheapest tier, so «от N» in the picker equals the composer price
-function unitPrice(k,d,m){if(!m)return 0;if(k==='editor'&&d.preset==='upscale'){const u=upscaleModel();if(u)return u.price}const rs=activeRes(k,d,m);if(rs&&m.resprices[rs]){const a=m.resprices[rs];return a[Math.min((d.files||[]).length,a.length-1)]}const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}const rv=k==='video'&&m.refsecprices&&(m.inputs||[]).includes('ref_video')&&d.refs&&d.refs.ref_video;if(rv){const a=m.refsecprices;return a[Math.min(Math.ceil(rv._sec||0),a.length-1)]}return m.price}
-function unitsOf(k,d,m){if(k==='editor'&&presetList(d).length>1)return presetList(d).length;if(k==='editor'&&d.preset==='upscale')return 1;if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
+function unitPrice(k,d,m){if(!m)return 0;if(k==='editor'&&cutLocal(d,m))return state.cutPrice;if(k==='editor'&&d.preset==='upscale'){const u=upscaleModel();if(u)return u.price}const rs=activeRes(k,d,m);if(rs&&m.resprices[rs]){const a=m.resprices[rs];return a[Math.min((d.files||[]).length,a.length-1)]}const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}const rv=k==='video'&&m.refsecprices&&(m.inputs||[]).includes('ref_video')&&d.refs&&d.refs.ref_video;if(rv){const a=m.refsecprices;return a[Math.min(Math.ceil(rv._sec||0),a.length-1)]}return m.price}
+function unitsOf(k,d,m){if(k==='editor'&&cutLocal(d,m))return 1;if(k==='editor'&&presetList(d).length>1)return presetList(d).length;if(k==='editor'&&d.preset==='upscale')return 1;if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
 const SCEN_ORDER=['erase','rmbg','hd','anime','upscale','clothes','face','bg'];
 // photo editor: one scenario, or 2-3 practical ones (chain:true) in ONE job — d.preset holds the keys joined by a comma, applied one after another
 const presetList=d=>String(d.preset||'').split(',').filter(Boolean);
@@ -2771,7 +2774,8 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
   const alt=altFor(k,m,n);if(alt){const b=el('button',{type:'button',className:'rw-b',textContent:'Переключить на подходящую модель →',title:alt.name});b.onclick=()=>{d.model=alt.key;d.rid=null;d.long=0;route()};warn.append(b)}
   warn.hidden=false};
  let resP=null;
- const upd=()=>{const m=currentModel(k);pv.textContent='';lenSync();if(resP)resP.refresh();
+ let outlineB=null;
+ const upd=()=>{const m=currentModel(k);pv.textContent='';if(outlineB)outlineB.hidden=!cutLocal(d,m);lenSync();if(resP)resP.refresh();
   vpills.forEach(x=>x.refresh());
   if(k==='chat'){const b=textBudget(m,lenOf(d),tokensIn(d,ta,m),thinkOn(m,d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('~'+(b.low<b.est?b.low+'–'+b.est:b.est)+' ',coin(),el('small',{className:'uenh'},' · спишем по факту, заморожено до '+b.std+' ',coin()),el('button',{type:'button',className:'cbtn pinfo',textContent:'ⓘ','aria-label':'Как считается цена',title:'Как считается цена',onclick:()=>openPriceInfo(m,b,d,ta)}),m.old&&m.disc?el('span',{className:'fb disc',textContent:'-'+m.disc+'%',title:'Скидка провайдера, цена «от» '+m.price+' вместо '+m.old}):null)}return}
   if(k==='voice'){const n=ta.value.trim().length;pl.textContent='Стоимость: ';
@@ -2799,7 +2803,9 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
   comp.ondragover=e=>{e.preventDefault()};comp.ondrop=e=>{e.preventDefault();up.hidden=false;add(e.dataTransfer.files)};
   const scen=state.presets.filter(p=>p.key!=='custom').sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)),scenName=p=>p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim();
   if(d.preset&&!presetList(d).every(x=>scen.some(p=>p.key===x)))d.preset='';  // by default NO scenario is chosen: a free-form request
-  const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp);   // one «Сценарий» pill (the strip toggle, added by showcase()) and the speed/quality choice lives in the model picker: no duplicates
+  const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp);
+  outlineB=el('button',{type:'button',className:'ibtn'+(d.outline?' on':''),textContent:'Белый контур','aria-pressed':String(!!d.outline),hidden:!cutLocal(d,currentModel(k))});
+  outlineB.onclick=()=>{d.outline=!d.outline;d.rid=null;outlineB.classList.toggle('on',d.outline);outlineB.setAttribute('aria-pressed',String(d.outline))};pills.append(outlineB);   // one «Сценарий» pill (the strip toggle, added by showcase()) and the speed/quality choice lives in the model picker: no duplicates
  }else{
   if(k==='images'){resP=resolutionPill(d,()=>upd());pills.append(countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),ratioPill(d,'image'),resP);
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Фото-референс'});
@@ -2993,7 +2999,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(!state.user){state.pending={k,model:m.key,price:m.price};openAuth();return}
  d.prompt=($('st-prompt')||{}).value??d.prompt;let text=d.prompt.trim();
  const pl=presetList(d).map(x=>(state.presets||[]).find(p=>p.key===x)).filter(Boolean),pr=pl.length?{needs_text:pl.some(p=>p.needs_text)}:null;
- if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if((presetList(d).length>1||d.preset==='upscale')&&d.files.length>1){notice('Для нескольких действий и апскейла оставьте одно фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
+ if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if((presetList(d).length>1||d.preset==='upscale')&&d.files.length>1){notice('Для нескольких действий и апскейла оставьте одно фото.');return}if(cutLocal(d,m)&&d.files.length>1){notice('Для быстрого удаления фона оставьте одно фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
  else if(!text&&!(k==='music'&&d.mmode==='lyrics'&&(d.tags||[]).length)){notice('Введите запрос.');return}
  if((k==='images'||k==='video')&&d.enhOn&&text!==d.enhDone){const orig0=text;const g=$('st-go');if(g)g.disabled=true;let r=null;try{r=await enhancePrompt(k,d,text,notice)}finally{if(g)g.disabled=false}if(!r)return;text=r.trim()||text;d.enhDone=text;d.prompt=text;const t0=$('st-prompt');if(t0){t0.value=text;t0.dispatchEvent(new Event('input'));showEnhanced(t0,orig0,text,d.enhMode)}try{await refresh()}catch(e){}}
  if((k==='images'||k==='video')&&prefOn('gs.pref.enh',false)&&text.length<200)text=autoEnh(k,text);
@@ -3004,11 +3010,14 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k!=='chat'&&k!=='music'&&k!=='voice'&&m&&m.maxprompt&&text.length>m.maxprompt){notice('Для модели «'+m.name+'» запрос — до '+m.maxprompt+' знаков (сейчас '+text.length+'). Сократите текст или выберите другую модель.');return}
  if(k==='video'&&m&&m.v2v&&!(d.refs||{}).ref_video){notice('Видео в видео: добавьте исходное видео (3–20 секунд).');return}
  if(k==='video'&&m&&m.motion&&!((d.refs||{}).ref_image&&(d.refs||{}).ref_video)){notice('Motion Control: добавьте фото персонажа и видео с движением.');return}
+ const local=k==='editor'&&cutLocal(d,m);let cut=null;
+ if(local){if(state.cutting)return;const g=$('st-go');state.cutting=true;if(g){g.disabled=true;g.setAttribute('aria-busy','true')}notice('Вырезаю фон прямо в браузере… Первый раз загрузится около 15 МБ.');
+  try{cut=await GSCutout.cutout(d.files[0],{outline:!!d.outline})}catch(e){notice(e&&e.user?e.message:'Не удалось вырезать фон. Выберите «Качество».');return}finally{state.cutting=false;if(g){g.disabled=false;g.removeAttribute('aria-busy')}}}
  d.rid=d.rid||rid();const fd=new FormData();fd.append('action',ACTION[k]);fd.append('request_id',d.rid);fd.append('prompt',text);
- if(k==='editor'){fd.append('edit_tier',d.preset==='upscale'?'upscale':(m&&m.edit_tier)||'speed');fd.append('edit_preset',d.preset||'custom');d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
+ if(local){fd.append('edit_tier','local');fd.append('edit_preset','rmbg');fd.append('images[]',new File([cut],'cutout.png',{type:'image/png'}))}else if(k==='editor'){fd.append('edit_tier',d.preset==='upscale'?'upscale':(m&&m.edit_tier)||'speed');fd.append('edit_preset',d.preset||'custom');d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
  if(k==='images'){fd.append('ratio',d.ratio||'auto');const rs=activeRes(k,d,m);if(rs)fd.append('resolution',rs)}
  if(k==='images'&&m.ref)d.files.forEach(f=>fd.append('images[]',f));
- if(k==='images'||k==='editor')fd.append('count',String(k==='editor'&&(presetList(d).length>1||d.preset==='upscale')?1:[1,2,4].includes(d.count)?d.count:1));
+ if((k==='images'||k==='editor')&&!local)fd.append('count',String(k==='editor'&&(presetList(d).length>1||d.preset==='upscale')?1:[1,2,4].includes(d.count)?d.count:1));
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
  if(k==='video'&&d.vratio&&!(m.v2v||m.motion))fd.append('ratio',d.vratio);
  if(k==='video'&&m.audio_toggle&&d.mute)fd.append('audio','0');

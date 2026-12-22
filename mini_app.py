@@ -297,7 +297,7 @@ WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked 
 REF_LIMITS = {"ref_image": MAX_IMAGE_FILE, "ref_video": 50 * 1024 * 1024, "ref_audio": 10 * 1024 * 1024}   # reference media of a video request (bytes per file)
 VIDEO_RATIOS = ("16:9", "9:16", "1:1")
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
-STATIC_FILES = {"/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/gs-support.js": "docs/gs-support.js", "/gs-support.css": "docs/gs-support.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
+STATIC_FILES = {"/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/gs-support.js": "docs/gs-support.js", "/gs-cutout.js": "docs/gs-cutout.js", "/gs-support.css": "docs/gs-support.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
 PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
 VOICE_NAME = re.compile(r"[A-Za-z]{1,20}\.mp3")
@@ -559,8 +559,11 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     if action == "photo_edit":
         preset = fields.get("edit_preset", "")
         steps = parse_edit_chain(preset, browser)   # one scenario, or 2-3 chainable ones in one job (browser only); `upscale` only with its own tier
-        if fields.get("edit_tier") not in EDIT_TIERS or steps is None or not edit_tier_enabled(fields.get("edit_tier")) or (steps == ["upscale"]) != (fields.get("edit_tier") == "upscale"):
+        if fields.get("edit_tier") not in (*EDIT_TIERS, "local") or steps is None or not edit_tier_enabled(fields.get("edit_tier")) or (steps == ["upscale"]) != (fields.get("edit_tier") == "upscale"):
             raise FormError("Выбери уровень и сценарий редактора.")
+        if fields["edit_tier"] == "local" and not (browser and steps == ["rmbg"] and len(images) == 1 and fields.get("count", "1") == "1"
+                                                   and sniff_image_mime(images[0]) == "image/png"):
+            raise FormError("Быстрое удаление фона работает с одним фото в студии.")
         if not 1 <= len(images) <= MAX_EDIT_FORM_IMAGES or (len(images) != 1 and (len(steps) > 1 or steps == ["upscale"])):
             raise FormError("Прикрепи 1 фото." if len(steps) > 1 or steps == ["upscale"] else "Прикрепи 1 или 2 фото.")
         if len(prompt) > media_max or (any(BROWSER_EDIT_ACTIONS[k][2] for k in steps) and not prompt):
@@ -751,6 +754,11 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     return out
 
 
+CUTOUT_DIR = os.path.join("static", "rmbg")   # self-hosted background removal (see static/rmbg/README.md)
+CUTOUT_FILES = {"worker.js": "text/javascript", "ort.wasm.min.js": "text/javascript", "ort-wasm-simd-threaded.mjs": "text/javascript",
+                "ort-wasm-simd-threaded.wasm": "application/wasm", "u2netp.onnx": "application/octet-stream"}
+
+
 def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, profile=None):
     """aiohttp application: static page + POST /api/miniapp/generate.
 
@@ -772,8 +780,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return web.Response(body=body, content_type="text/html", charset="utf-8", headers={**headers, **(extra or {})})
 
     web_on = bool(platform and platform.config.enabled)
-    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
-                                          "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}
+    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+                                          "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'"}
 
     async def index(request):
         # Telegram launches carry ?data/sig/tok (or a fragment the landing page redirects on): they always get the Mini App.
@@ -833,6 +841,15 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             raise web.HTTPNotFound()
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff", "Content-Type": "audio/mpeg"})
 
+    async def cutout_file(request):
+        name = request.match_info["name"]
+        mime = CUTOUT_FILES.get(name)
+        path = os.path.join(root, CUTOUT_DIR, name)
+        if not mime or not os.path.isfile(path):
+            raise web.HTTPNotFound()
+        # explicit MIME: with nosniff a wrong guess would block the module / WASM
+        return web.FileResponse(path, headers={"Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff", "Content-Type": mime})
+
     async def health(request):
         return web.json_response({"ok": True})
 
@@ -840,7 +857,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return web.json_response(body, status=status, headers={"Cache-Control": "no-store"})
 
     async def public_catalog(request):
-        from models_catalog import BROWSER_EDIT_ACTIONS, CHAIN_PRESETS, MAX_CHAIN_STEPS, MAX_EDIT_IMAGES, compact_catalog
+        from models_catalog import BROWSER_EDIT_ACTIONS, CHAIN_PRESETS, MAX_CHAIN_STEPS, MAX_EDIT_IMAGES, compact_catalog, rmbg_local_credits
         try:
             items = await catalog() if catalog else []
         except Exception:
@@ -849,7 +866,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         if not items:
             return web.json_response({"ok": False, "error": "Каталог временно недоступен."}, status=503, headers={"Cache-Control": "no-store"})
         presets = [{"key": k, "label": v[0], "needs_text": bool(v[2]), "chain": k in CHAIN_PRESETS} for k, v in BROWSER_EDIT_ACTIONS.items()]
-        body = {"ok": True, "items": items, "c": compact_catalog(items), "edit_presets": presets, "max_edit_images": MAX_EDIT_IMAGES, "max_ref_images": MAX_FORM_IMAGES,
+        body = {"ok": True, "items": items, "c": compact_catalog(items), "edit_presets": presets, "rmbg_local_price": rmbg_local_credits(), "max_edit_images": MAX_EDIT_IMAGES, "max_ref_images": MAX_FORM_IMAGES,
                 "max_chain_steps": MAX_CHAIN_STEPS}
         return web.json_response(body, headers={"Cache-Control": "public, max-age=30", "X-Content-Type-Options": "nosniff"})
 
@@ -1154,6 +1171,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     app.router.add_get("/static/trends/previews/{name}", preview_file)
     app.router.add_get("/static/styles/{name}", style_file)
     app.router.add_get("/static/voices/{name}", voice_file)
+    app.router.add_get("/static/rmbg/{name}", cutout_file)
     app.router.add_get("/api/miniapp/catalog", public_catalog)
     app.router.add_post("/api/miniapp/generate", generate)
     app.router.add_post("/api/miniapp/profile", miniapp_profile)
