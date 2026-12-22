@@ -1,7 +1,7 @@
 """Music generation: Suno through Kie.ai (vocal tracks, writes its own lyrics or uses the given ones, returns cover art) and
 MiniMax Music and the fast ACE-Step on fal.ai (fal-ai/minimax-music, fal-ai/ace-step). Suno is enabled only when KIE_API_KEY
 (or the legacy SUNO_API_KEY) is set; MiniMax only when FAL_KEY is set. A failed model never hands the job to another one: the job fails and is refunded in full; tracks and covers are copied to our storage at once (Kie links live 14 days).
-Kie Suno request shape (docs.kie.ai, not verifiable offline - check on the first real call): POST /api/v1/generate with prompt,
+Kie Suno default: unified createTask API (see suno_v2_*; SUNO_API=legacy keeps the old flow). Legacy request shape: POST /api/v1/generate with prompt,
 style, title, customMode, instrumental, model, callBackUrl; in custom mode `prompt` carries the lyrics."""
 import asyncio
 import logging
@@ -143,6 +143,53 @@ def suno_cover_body(prompt: str, lyrics: str, upload_url: str) -> dict:
     return {**base, "customMode": False, "prompt": prompt[:500]}
 
 
+# Kie unified Market API (docs.kie.ai/suno-api, 2026-12): POST /api/v1/jobs/createTask {model, input{snake_case}}, polled through
+# GET /api/v1/jobs/recordInfo (state success|fail, tracks in response.data[]). The legacy /api/v1/generate flow is kept behind SUNO_API=legacy.
+SUNO_V2_MODEL = "V6"            # V5 and older are marked "Discontinued" in the new docs
+SUNO_V2_GENERATE = "ai-music-api/generate"
+SUNO_V2_COVER = "ai-music-api/upload-and-cover-audio"
+SUNO_TITLE = "GPT Studio"
+
+
+def suno_v2() -> bool:
+    return (os.getenv("SUNO_API", "").strip().lower() or "v2") != "legacy"
+
+
+def suno_v2_model() -> str:
+    value = os.getenv("SUNO_MODEL", "").strip()
+    return value if value and value != "V5" else SUNO_V2_MODEL   # a stale V5 value from the old .env must not keep the dead model
+
+
+def suno_v2_input(prompt: str, lyrics: str = "") -> dict:
+    """`input` of ai-music-api/generate. Custom lyrics: custom_mode + lyrics + style + title; an instrumental request: custom_mode, instrumental, style, title;
+    otherwise simple mode where `prompt` is the idea (<= 3000, we cap at 500) and the lyrics are written by Suno."""
+    base = {"model": suno_v2_model()}
+    if lyrics:
+        return {**base, "custom_mode": True, "instrumental": False, "style": prompt[:1000], "lyrics": lyrics[:5000], "title": SUNO_TITLE}
+    if INSTRUMENTAL_HINT.search(prompt):
+        return {**base, "custom_mode": True, "instrumental": True, "style": prompt[:1000], "title": SUNO_TITLE}
+    return {**base, "custom_mode": False, "instrumental": False, "prompt": prompt[:500]}
+
+
+def suno_v2_cover_input(prompt: str, lyrics: str, upload_url: str) -> dict:
+    """`input` of ai-music-api/upload-and-cover-audio: `upload_url` (our signed link, <= 8 min), no custom_mode field; style / title / lyrics optional."""
+    if not isinstance(upload_url, str) or not upload_url.startswith("https://"):
+        raise AIError("Не удалось подготовить запись вокала. Попробуйте позже.")
+    body = {"upload_url": upload_url, "model": suno_v2_model(), "instrumental": False}
+    if lyrics:
+        return {**body, "style": prompt[:1000], "title": SUNO_TITLE, "lyrics": lyrics[:5000]}
+    return {**body, "prompt": prompt[:500]}
+
+
+def suno_v2_tracks(data) -> list:
+    """Tracks of a finished unified task: `response.data[]` (audio_url / image_url / title / prompt / id); `response.sunoData` as a fallback."""
+    response = data.get("response") if isinstance(data, dict) else None
+    if not isinstance(response, dict):
+        return []
+    tracks = response.get("data") or response.get("sunoData") or []
+    return tracks if isinstance(tracks, list) else []
+
+
 # ------------------------------------------------------------------ MiniMax Music (fal.ai Queue API, reuses fal_client)
 async def _generate_minimax(prompt: str, lyrics: str, **kw) -> MusicResult:
     _, _, body = music_request_body("minimax_music", prompt, lyrics)
@@ -161,6 +208,8 @@ SUNO_FAILED = ("CREATE_TASK_FAILED", "GENERATE_AUDIO_FAILED", "CALLBACK_EXCEPTIO
 
 
 async def _suno_submit(session, body, path="/api/v1/generate"):
+    if path.startswith("ai-music-api/"):   # unified Market API: `path` is the model id, `body` its input
+        return await kie_client.create_task(session, path, body)
     data = await kie_client._json_request(session, "POST", path, json=body)
     task_id = data.get("taskId") if isinstance(data, dict) else None
     if not isinstance(task_id, str) or not SUNO_TASK_ID.fullmatch(task_id):
@@ -182,16 +231,23 @@ async def _suno_poll(session, task_id, deadline, interval=None, usd_out=None, tr
     waited, errors = 0.0, 0
     while True:
         try:
-            data = await kie_client._json_request(session, "GET", "/api/v1/generate/record-info?taskId=" + task_id)
+            if suno_v2():
+                data = await kie_client._json_request(session, "GET", "/api/v1/jobs/recordInfo?taskId=" + task_id)
+            else:
+                data = await kie_client._json_request(session, "GET", "/api/v1/generate/record-info?taskId=" + task_id)
             errors = 0
         except TransientError:
             errors += 1
             if errors >= 15:
                 raise UnknownOutcome("Сервис генерации музыки не отвечает. Задача может ещё выполняться.") from None
             data = None
-        status = str((data or {}).get("status") or "").upper() if isinstance(data, dict) else ""
+        if suno_v2():   # unified record: state success|fail, tracks in response.data[]
+            state = str((data or {}).get("state") or "").lower() if isinstance(data, dict) else ""
+            status = "SUCCESS" if state == "success" else "FAILED" if state == "fail" else ""
+        else:
+            status = str((data or {}).get("status") or "").upper() if isinstance(data, dict) else ""
         if status in ("SUCCESS", "FIRST_SUCCESS"):
-            tracks = (((data or {}).get("response") or {}).get("sunoData")) or []
+            tracks = suno_v2_tracks(data) if suno_v2() else (((data or {}).get("response") or {}).get("sunoData")) or []
             playable = _playable(tracks)
             track = playable[0] if playable else None
             if track and status == "SUCCESS":
@@ -236,7 +292,11 @@ async def _generate_suno(prompt: str, lyrics: str, *, on_request=None, resume=No
         raise AIError("Suno временно недоступна.")
     _, _, body = music_request_body("suno", prompt, lyrics)
     path = "/api/v1/generate"
-    if cover_url:   # Upload & Cover: the same task / polling / download flow, only the submit differs
+    if suno_v2():
+        body, path = suno_v2_input(prompt.strip(), (lyrics or "").strip()), SUNO_V2_GENERATE
+        if cover_url:
+            body, path = suno_v2_cover_input(prompt.strip(), (lyrics or "").strip(), cover_url), SUNO_V2_COVER
+    elif cover_url:   # legacy Upload & Cover: the same task / polling / download flow, only the submit differs
         body, path = suno_cover_body(prompt.strip(), (lyrics or "").strip(), cover_url), COVER_PATH
     try:
         async with kie_client.session(SUNO_DEADLINE + 60) as session:
