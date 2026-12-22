@@ -1161,7 +1161,7 @@ dialog.lbox .pact{display:flex;flex-wrap:wrap;gap:6px}dialog.lbox .pact .btn{pad
 .cvwait{flex-wrap:wrap}.cvqlist{flex-basis:100%;display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:8px;border-top:1px solid var(--glass-line);max-height:200px;overflow:auto}.cvqlist[hidden]{display:none}.cvq{display:flex;flex-direction:column;font-size:12.5px;text-align:left}.cvq span{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60vw}
 /* my templates: glass cards, category badge menu */
 .pcard{background:rgba(255,255,255,.04);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-color:var(--glass-line);transition:border-color .2s,background .2s,transform .2s}.pcard:hover{background:var(--panel-hi,rgba(255,255,255,.07));border-color:rgba(var(--ac),.45);transform:translateY(-1px)}
-.pcard .ph{position:relative}.cat.catb{background:none;cursor:pointer;color:var(--copper2)}.cat.catb:hover{background:rgba(var(--ac),.14)}.umenu.cmenu{top:calc(100% + 6px);bottom:auto;right:0;left:auto;min-width:170px}
+.pcard .ph{position:relative}.cat.catb{background:none;cursor:pointer;color:var(--copper2)}.cat.catb:hover{background:rgba(var(--ac),.14)}.umenu.cmenu{top:calc(100% + 6px);bottom:auto;right:0;left:auto;min-width:170px}.pcard:has(.umenu:not([hidden])){z-index:30}.lsort{text-align:left;white-space:nowrap}
 .notifyset{display:flex;align-items:center;justify-content:space-between;gap:12px}.notifyset input{width:20px;height:20px;accent-color:rgb(var(--ac))}
 
 /* ===== UI polish: focus, logo, glass sidebar, full-bleed sections, studio start ===== */
@@ -2319,7 +2319,9 @@ function promptLibrary({category,onInsert}){const root=el('div',{className:'plib
    list.append(el('div',{className:'pcard'},x,ask,el('div',{className:'ph'},dup?null:el('h3',{textContent:p.title}),catb,cmenu),el('p',{className:'pt clip'+(dup?' only':''),textContent:p.prompt_text,tabIndex:0,role:'button',title:'Открыть полный текст','aria-label':'Открыть полный текст шаблона',onclick:()=>openFullPrompt(p),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openFullPrompt(p)}}}),
     el('div',{className:'pbar'},cp,el('div',{className:'pusewrap'},use,menu))))})};
  if(!window._umenuClose){window._umenuClose=true;document.addEventListener('click',()=>document.querySelectorAll('.umenu').forEach(m=>{m.hidden=true}))}
- const catSel=el('select',{className:'lsort','aria-label':'Категория'},el('option',{value:'',textContent:'Все категории'}),...PCAT.map(([c,t])=>el('option',{value:c,textContent:t})));catSel.onchange=()=>{cat=catSel.value;draw()};
+ const catBtn=el('button',{type:'button',className:'lsort','aria-label':'Категория','aria-haspopup':'menu','aria-expanded':'false',textContent:'Все категории'}),catMenu=el('div',{className:'umenu cmenu',hidden:true,role:'menu'}),catSel=el('div',{className:'pusewrap'},catBtn,catMenu);
+ [['','Все категории'],...PCAT].forEach(([c,t])=>catMenu.append(el('button',{type:'button',role:'menuitem',textContent:t,onclick:()=>{cat=c;catBtn.textContent=t;catMenu.hidden=true;catBtn.setAttribute('aria-expanded','false');draw()}})));
+ catBtn.onclick=e=>{e.stopPropagation();const o=catMenu.hidden;document.querySelectorAll('.umenu').forEach(m=>{m.hidden=true});catMenu.hidden=!o;catBtn.setAttribute('aria-expanded',String(o))};
  const search=el('input',{type:'search',placeholder:'Поиск по шаблонам','aria-label':'Поиск по шаблонам',maxLength:100});search.oninput=()=>{q=search.value;draw()};
  const form=el('form',{className:'pnew',hidden:true});const nt=el('input',{type:'text',maxLength:120,placeholder:'Название (необязательно)','aria-label':'Название'});const nta=el('textarea',{maxLength:4000,placeholder:'Текст шаблона','aria-label':'Текст шаблона',style:'min-height:90px'});
  let ncat=category||'chat';const npills=el('div',{className:'sortbar',role:'group','aria-label':'Раздел нового промпта'});
