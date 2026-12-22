@@ -69,7 +69,7 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 ### Слои (z-index, `app.html`)
 | Слой | z-index |
 |---|---|
-| Композер `.ucomposer` (studiomode) / `:focus-within` | 8 / 70 |
+| Композер `.ucomposer` (studiomode) / `:focus-within` / открытый пикер (`:has(.mpick.open, .pp2.open)`, выше `aside.chatpanel` 25) | 8 / 70 / 70 |
 | Сайдбар `aside` | 25 |
 | Шапка `.top` | 30 (`.edge` на мобильном 31) |
 | `.chatpanel` (мобильный slide-over), `.selbar` | 60, 90 |

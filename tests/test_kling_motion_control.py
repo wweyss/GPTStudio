@@ -56,6 +56,13 @@ class Pricing(unittest.IsolatedAsyncioTestCase):
         c = (await mc.quote(cat_spec("kling26mc_1080"), catalog={}, cbr=Decimal(90), media={}, ref_seconds=5)).credits
         self.assertTrue(a < b and a < c)
 
+    async def test_web_backend_quote_takes_ref_seconds(self):
+        # the real backend behind web_jobs (not a mock): without ref_seconds in its signature the job failed with a 500 TypeError
+        s = cat_spec("kling26mc_720")
+        q = await main.WebBackend().quote(s, ref_seconds=11, uid=1)
+        self.assertEqual(q.credits, (await mc.quote(s, uid=1, ref_seconds=11)).credits)
+        self.assertGreater(q.credits, (await main.WebBackend().quote(s, ref_seconds=None)).credits)
+
 
 def fields(model="kling26mc_720", **extra):
     return {"action": "generate", "model": model, "prompt": "p", "request_id": "req-12345678", **extra}
