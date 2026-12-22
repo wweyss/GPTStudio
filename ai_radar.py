@@ -25,6 +25,13 @@ KEYWORDS = re.compile(
     r"релиз|выш(?:ла|ел)|запуст|новая модель|веса)\b", re.I)
 SEEN_LIMIT = 3000
 MAX_AGE_DAYS = 7
+DEDUP_WINDOW = 48 * 3600  # one announcement per model version across all sources
+TIERS = ("opus", "sonnet", "haiku", "fable")
+FAMILIES = ("claude", *TIERS, "gpt", "gemini", "gemma", "grok", "llama", "qwen", "deepseek", "mistral", "kimi", "glm", "kling",
+            "veo", "sora", "seedance", "seedream", "wan", "hailuo", "happywan", "pixverse", "runway", "flux", "suno", "imagen")
+VARIANTS = {*TIERS, "mini", "nano", "pro", "flash", "lite", "max", "turbo", "fast", "codex", "image", "video", "audio",
+            "coder", "scout", "maverick", "sol", "terra", "luna"}
+_TOKEN = re.compile(r"[a-z]+|\d+(?:\.\d+)*[a-z]?")
 
 
 def enabled():
@@ -48,9 +55,10 @@ def load_state(path=None):
     try:
         with open(path or state_path(), encoding="utf-8") as f:
             data = json.load(f)
-        return {"seen": list(data.get("seen", [])), "models": data.get("models") or None}
-    except (OSError, ValueError, AttributeError):
-        return {"seen": [], "models": None}
+        return {"seen": list(data.get("seen", [])), "models": data.get("models") or None,
+                "announced": dict(data.get("announced") or {})}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"seen": [], "models": None, "announced": {}}
 
 
 def save_state(state, path=None):
@@ -65,6 +73,48 @@ def save_state(state, path=None):
 
 def matches_keywords(text):
     return bool(KEYWORDS.search(text or ""))
+
+
+def model_mentions(text):
+    """[(key, matched text)] for every versioned model named in text; "claude-sonnet-5-6" == "Sonnet 5.6"."""
+    text = text or ""
+    tokens = list(_TOKEN.finditer(text.lower()))
+    out, i = [], 0
+    while i < len(tokens):
+        family = tokens[i].group()
+        if family not in FAMILIES:
+            i += 1
+            continue
+        start, end = tokens[i].start(), tokens[i].end()
+        variants = {family} if family in TIERS else set()
+        family = "claude" if family in TIERS else family
+        version, j = [], i + 1
+        while j < len(tokens):
+            tok, gap = tokens[j].group(), text[end:tokens[j].start()]
+            if gap.strip(" -_.:") or len(gap) > 2:
+                break
+            if tok in VARIANTS:
+                variants.add(tok)
+            elif tok == "v":
+                pass
+            elif tok[0].isdigit() and len(tok.split(".")[0]) <= 2 and (
+                    not version or (version[-1][1] == j - 1 and gap == "-" and tok.isdigit())):
+                version.append((tok, j))
+            elif tok != "claude":
+                break
+            end = tokens[j].end()
+            j += 1
+        if version:
+            number = re.sub(r"(\.0)+$", "", ".".join(t for t, _ in version))
+            out.append(("|".join([family, number, *sorted(variants)]), text[start:end]))
+        i = j
+    return out
+
+
+def model_keys(it):
+    mid = it["key"][len("model:"):] if it["key"].startswith("model:") else ""
+    text = mid.split("/")[-1].split(":")[0] if mid else it["title"]
+    return list(dict.fromkeys(k for k, _ in model_mentions(text)))
 
 
 def _price(value):
@@ -189,17 +239,31 @@ def pick(items, seen, *, filter_keywords=True):
 
 
 def format_alert(it):
+    """Telegram HTML: admin header plus one <code> post template (tap to copy). Nothing is published automatically."""
     title = it["title"]
-    ad = f"{title}: попробуйте в GPT Studio — {STUDIO_URL}"
-    if len(ad) > 150:
-        ad = f"{title[:150 - len(STUDIO_URL) - 3 - 20].rstrip()}… {STUDIO_URL}"[:150]
-    lines = [f"📡 [{it['badge']}] {title}"]
-    if it.get("specs"):
-        lines.append(f"Specs: {it['specs']}")
-    lines += [f"Source: {it['url']}", "", "— Draft channel post —",
-              f"🔥 Новинка: {title}", "Уже можно пробовать в GPT Studio — фото, видео, музыка и чат в одном месте.",
-              f"👉 {STUDIO_URL}", "", f"— Ad (≤150) —\n{ad}"]
-    return "\n".join(lines)
+    if it["key"].startswith("model:"):
+        name = title.split(": ", 1)[-1]  # "Anthropic: Claude Sonnet 5.6" -> "Claude Sonnet 5.6"
+        highlight = "новая видеомодель" if it["specs"] == "video model" else "свежая версия — подробности и характеристики по ссылке выше"
+        context = re.search(r"context ([\d,]+)", it["specs"])
+        if context:
+            highlight = f"помнит большой объём текста: контекст до {context.group(1).replace(',', ' ')} токенов"
+    else:
+        mentions = model_mentions(title)
+        name = mentions[0][1] if mentions else title
+        highlight = title if name != title else "свежий релиз в мире нейросетей"
+    e = lambda v: html.escape(str(v), quote=False)
+    post = "\n".join([
+        f"🔥 В GPT Studio добавили {name}", "",
+        "Коротко — чем интересна:",
+        f"• {highlight}",
+        "• Работает без VPN и зарубежных карт, с оплатой по факту за запросы", "",
+        "Потестировать можно уже сейчас в Студии — в одном окне с фото, видео и музыкой 👇",
+        STUDIO_URL])
+    return "\n".join([
+        f"📡 <b>Новая модель:</b> {e(name)}",
+        f"💰 <b>Спеки:</b> {e(it.get('specs') or 'не указаны')}",
+        f"🔗 <b>Источник:</b> {e(it['url'])}", "",
+        f"<code>{e(post)}</code>"])
 
 
 MAX_ALERTS = 6      # per poll cycle
@@ -272,8 +336,19 @@ async def run_once(notify, *, session=None, path=None, fetch=collect):
     if first:  # seed: everything currently published counts as seen
         state["seen"] += [i["key"] for i in items if i["key"] not in state["seen"]]
         fresh = []
+    now = time.time()
+    announced = {k: t for k, t in state.get("announced", {}).items() if now - t < DEDUP_WINDOW}
+    claimed, unique = set(announced), []
+    for it in fresh:
+        keys = set(model_keys(it))
+        if keys and keys <= claimed:  # same model already announced via another source
+            state["seen"].append(it["key"])
+            continue
+        claimed |= keys
+        unique.append(it)
+    state["announced"] = announced
     sent = 0
-    batch, backlog = fresh[:MAX_ALERTS], fresh[MAX_ALERTS:]
+    batch, backlog = unique[:MAX_ALERTS], unique[MAX_ALERTS:]
     for it in batch:
         if sent:
             await asyncio.sleep(SEND_DELAY)
@@ -283,6 +358,7 @@ async def run_once(notify, *, session=None, path=None, fetch=collect):
             log.warning("radar: alert not delivered", exc_info=True)
             continue  # stays unseen: retried next poll
         state["seen"].append(it["key"])
+        announced.update(dict.fromkeys(model_keys(it), now))
         sent += 1
     if backlog:  # older backlog (e.g. a newly added feed/channel): mark seen, don't flood
         log.info("radar: %d items over the per-cycle cap marked seen", len(backlog))

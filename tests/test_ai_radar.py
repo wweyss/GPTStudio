@@ -27,14 +27,52 @@ class RadarTests(unittest.TestCase):
     def test_format_free_template(self):
         it = r.model_item("v/foo", models("v/foo")["v/foo"])
         text = r.format_alert(it)
-        self.assertIn("[OpenRouter]", text)
         self.assertIn("$1.00 in / $2.00 out", text)
         self.assertIn("https://openrouter.ai/v/foo", text)
         self.assertIn(r.STUDIO_URL, text)
-        ad = text.split("(≤150) —\n")[1]
-        self.assertLessEqual(len(ad), 150)
-        long = r.format_alert(dict(it, title="x" * 200)).split("(≤150) —\n")[1]
-        self.assertLessEqual(len(long), 150)
+        self.assertIn("📡 <b>Новая модель:</b> v/foo", text)
+        self.assertEqual((text.count("<code>"), text.count("</code>")), (1, 1))
+        self.assertNotIn("Draft", text)
+        self.assertNotIn("(≤150)", text)
+        evil = r.format_alert(dict(it, title="a <b> & </code>", url="https://x/?a=1&b=<2>"))
+        self.assertEqual(evil.count("</code>"), 1)
+        self.assertIn("a &lt;b&gt; &amp;", evil)
+        self.assertIn("a=1&amp;b=&lt;2&gt;", evil)
+
+    def test_model_slugs_normalise(self):
+        keys = lambda t: [k for k, _ in r.model_mentions(t)]
+        for text in ("claude-sonnet-5-6", "sonnet 5.6", "Sonnet 5.6", "Introducing Claude Sonnet 5.6 today", "Claude 5.6 Sonnet"):
+            self.assertEqual(keys(text), ["claude|5.6|sonnet"], text)
+        self.assertEqual(keys("claude-sonnet-5-6-20261201"), ["claude|5.6|sonnet"])
+        self.assertNotEqual(keys("GPT-5.6 mini"), keys("GPT-5.6"))
+        self.assertNotEqual(keys("Sonnet 5.6"), keys("Sonnet 5.5"))
+        self.assertEqual(keys("Company picnic"), [])
+
+    def test_cross_source_dedup_48h(self):
+        from unittest import mock
+        sent, batches = [], []
+
+        async def notify(t):
+            sent.append(t)
+
+        async def fetch(session, st):
+            return batches.pop(0)
+
+        post = lambda n: {"key": f"url:{n}", "title": "Introducing Claude Sonnet 5.6", "url": f"https://x/{n}", "badge": "RSS", "specs": ""}
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "s.json")
+            r.save_state({"models": models("a"), "seen": ["url:old"]}, path)
+            run = lambda: asyncio.run(r.run_once(notify, session=object(), path=path, fetch=fetch))
+            batches += [([post(1)], models("a")),
+                        ([], models("a", "anthropic/claude-sonnet-5.6")),
+                        ([post(2)], models("a"))]
+            with mock.patch.object(r.time, "time", return_value=1000.0):
+                self.assertEqual(run(), 1)
+            with mock.patch.object(r.time, "time", return_value=1000.0 + 3600):
+                self.assertEqual(run(), 0)  # OpenRouter adds it an hour later
+            with mock.patch.object(r.time, "time", return_value=1000.0 + r.DEDUP_WINDOW + 1):
+                self.assertEqual(run(), 1)  # window expired
+        self.assertEqual(len(sent), 2)
 
     def test_tg_preview(self):
         page = '<div data-post="chan/5"><div class="tgme_widget_message_text">New model <b>released</b></div></div>'
