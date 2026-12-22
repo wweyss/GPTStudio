@@ -25,6 +25,7 @@ from aiohttp import web
 import anti_abuse as aa
 import chat_roles
 import projects as proj
+import reel
 import trend_import as ti
 import mini_app
 import models_catalog as mc
@@ -294,6 +295,9 @@ def public_job(row, watermark_job=None):
             "text": result.get("text") if ready else None,
             "tracks": _public_tracks(result) if ready else [],
             "reel": result.get("reel") if ready else None,   # scene script of the reel maker (no storage keys)
+            "progress": [{"step": p.get("step"), "scene": p.get("scene"), "done": "credits" in p, "failed": bool(p.get("failed"))}
+                         for p in row.get("progress") or [] if isinstance(p, dict)] if row["action"] in reel.ACTIONS else None,
+            "has_before": ready and bool(result.get("before") or Database_input_refs(result)),   # «До / После» in the viewer
             "reasoning": result.get("reasoning") if ready and isinstance(result.get("reasoning"), str) else None,
             "truncated": bool(ready and result.get("truncated")),
             "stop_reason": (result.get("stop_reason") if result.get("stop_reason") in STOP_REASONS
@@ -1791,7 +1795,10 @@ class WebPlatform(AdminMixin):
             return reply(401, {"ok": False, "error": "Войдите."})
         row = await self.db.get_generation(uid, request.match_info["gid"])
         try:
-            path, mime = self.input_ref_file(row or {}, int(request.match_info["n"]))
+            index, result = int(request.match_info["n"]), (row or {}).get("result") or {}
+            if index == 0 and result.get("before") and not result.get("input_refs"):   # one source photo: the «До» copy
+                row = {"result": {"input_refs": [result["before"]]}}
+            path, mime = self.input_ref_file(row or {}, index)
         except ValueError:
             path = None
         if not path:
@@ -2838,6 +2845,28 @@ class WebPlatform(AdminMixin):
         return web.FileResponse(path, headers={**NO_STORE, "Content-Type": mime,
                                                "Content-Disposition": f'{disposition}; filename="{name}"'})
 
+    async def reel_quote(self, request):
+        """POST /api/web/reel/quote {action, ...} -> {credits}. Display only: the price is computed again when the job is reserved."""
+        from mini_app import FormError
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите."})
+        if not self.writes_ok(request, token) or (request.content_length or 0) > 16384:
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        if self.jobs is None:
+            return reply(503, {"ok": False, "error": "Генерация в браузере пока не включена."})
+        try:
+            body = await request.json()
+            if not isinstance(body, dict) or body.get("action") not in reel.ACTIONS or not all(isinstance(v, str) for v in body.values()):
+                raise ValueError("schema")
+            fields = {**({"prompt": "quote"} if body["action"] == reel.DRAFT else {}), **body, "request_id": "quote"}
+            form = reel.validate_form(fields, FormError)
+        except FormError as error:
+            return reply(400, {"ok": False, "error": str(error)})
+        except (ValueError, TypeError, UnicodeError):
+            return reply(400, {"ok": False, "error": "Некорректный запрос стоимости."})
+        return reply(*await reel.preview(self.jobs, uid, form))
+
     # ----------------------------------------------------------------- «Голос»: exact price of a voice-over by its length
     VOICE_QUOTE_MAX = 6  # characters of the `chars` query value
 
@@ -3042,6 +3071,7 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/web/site-trends/{tid}/use", self.site_trend_use)
         add("POST", "/api/web/trends/{tid}/like", self.site_trend_like)
         add("POST", "/api/likes/toggle", self.likes_toggle)
+        add("POST", "/api/web/reel/quote", self.reel_quote)
         add("GET", "/api/web/trend-export", self.trend_export)
         add("POST", "/api/web/trend-export", self.trend_export)
         add("GET", "/api/web/admin/theme-stats", self.admin_theme_stats)

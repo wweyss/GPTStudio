@@ -198,7 +198,7 @@
       if (!file) return
       if (file.size > 10485760) return say('Фото питомца — до 10 МБ.')
       own.disabled = true
-      say('Вырезаю питомца прямо в браузере… Первый раз загрузится около 15 МБ.')
+      say('Мгновенно удаляем фон...')
       try {
         const url = URL.createObjectURL(await window.GSCutout.cutout(file))
         try { s.pet = trim(await loadImage(url)) } finally { URL.revokeObjectURL(url) }

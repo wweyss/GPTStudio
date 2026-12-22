@@ -16,6 +16,7 @@ import reel
 import video_stitch
 import web_jobs
 from ai_provider import AIError, UnknownOutcome
+from test_sprint6 import ORIGIN
 from test_sprint6_jobs import MP4, REAL_PNG, Backend, JobCase, JobDB
 
 MP3 = b"ID3" + b"a" * 200
@@ -273,6 +274,35 @@ class RestartTests(ReelCase):
         await self.run_job(ident, _degrade=True)
         row = self.row(ident)
         self.assertEqual((row["status"], row["charged_credits"], len(row["result"]["files"])), ("succeeded", 150, 3))
+
+
+class WizardTests(ReelCase):
+    async def quote(self, **body):
+        headers = {**ORIGIN, "X-CSRF-Token": await self.csrf()}
+        response = await self.client.post("/api/web/reel/quote", json=body, headers=headers)
+        return response.status, await response.json()
+
+    async def test_quote_matches_the_charge_and_reserves_nothing(self):
+        status, body = await self.quote(action="reel_draft", ratio="9:16", count="3")
+        self.assertEqual((status, body["credits"], self.paid()), (200, DRAFT_TOTAL, START))
+        draft = await self.ready_draft()
+        status, body = await self.quote(action="reel_render", draft=draft)
+        self.assertEqual((status, body["credits"], self.paid()), (200, RENDER_TOTAL, START - DRAFT_TOTAL))
+        self.assertEqual((await self.quote(action="reel_render", draft=str(uuid.uuid4())))[0], 404)
+        self.assertEqual((await self.quote(action="generate"))[0], 400)
+
+    async def test_edited_narration_is_voiced_and_subtitled(self):
+        draft = await self.ready_draft()
+        lines = ["Новая первая.", "Новая вторая.", "Новая третья."]
+        response, body = await self.render(draft, narrations=json.dumps(lines[:2], ensure_ascii=False))
+        self.assertEqual(response.status, 400, body)
+        response, body = await self.render(draft, narrations=json.dumps(["x" * 301, "b", "c"]))
+        self.assertEqual(response.status, 400, body)
+        self.assertEqual(self.paid(), START - DRAFT_TOTAL)
+        response, body = await self.render(draft, narrations=json.dumps(lines, ensure_ascii=False))
+        self.assertEqual(response.status, 202, body)
+        await self.settle()
+        self.assertEqual([scene["text"] for scene in self.rendered[0]], lines)
 
 
 class AccessTests(ReelCase):
