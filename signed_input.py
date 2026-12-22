@@ -36,19 +36,22 @@ def verify(token, *, now=None):
     """Storage key of a valid, unexpired token, else None."""
     secret = _secret()
     parts = str(token or "").split(".")
+    ext = parts.pop() if len(parts) == 4 else None   # cosmetic file extension added by url(): it must match the stored file
     if not secret or len(parts) != 3 or not parts[0].isdigit() or len(token) > 400:
         return None
     expiry, key_b64, mac = parts
     if int(expiry) < (time.time() if now is None else now) or not hmac.compare_digest(mac, _mac(secret, expiry, key_b64)):
         return None
     try:
-        return base64.urlsafe_b64decode(key_b64 + "=" * (-len(key_b64) % 4)).decode()
+        key = base64.urlsafe_b64decode(key_b64 + "=" * (-len(key_b64) % 4)).decode()
     except (ValueError, UnicodeDecodeError):
         return None
+    return key if ext is None or key.endswith("." + ext) else None
 
 
 def url(key: str, *, base=None):
-    """Absolute HTTPS URL of a signed link, or None."""
+    """Absolute HTTPS URL of a signed link, or None. The path ends with the file's extension: Kie.ai takes the file type from it."""
     token = sign(key)
     root = (base or os.getenv("WEB_BASE_URL") or "https://gptstudioai.ru").rstrip("/")
-    return f"{root}{PATH}{token}" if token else None
+    ext = os.path.splitext(key or "")[1]
+    return f"{root}{PATH}{token}{ext}" if token else None

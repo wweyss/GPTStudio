@@ -3,6 +3,7 @@ import chat_roles
 import reasoning_caps
 import reel
 import json
+import kie_client
 import logging
 import os
 import re
@@ -441,30 +442,32 @@ def mp3_seconds(data):
 MP4_BRANDS = (b"isom", b"iso2", b"iso4", b"iso5", b"iso6", b"mp41", b"mp42", b"avc1", b"M4V ")
 
 
-def mp4_seconds(data):
-    """Length of an MP4 from its real structure (`ftyp` brand + `moov/mvhd` duration / timescale) or None when it is not a readable MP4."""
+def _boxes(data, start, end):
+    """(kind, payload start, payload end) of the ISO-BMFF boxes in data[start:end]; stops at the first broken one."""
     import struct
-    if len(data) < 16 or data[4:8] != b"ftyp" or data[8:12] not in MP4_BRANDS:
+    pos = start
+    while pos + 8 <= end:
+        size, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        head = 8
+        if size == 1 and pos + 16 <= end:
+            size, head = struct.unpack(">Q", data[pos + 8:pos + 16])[0], 16
+        elif size == 0:
+            size = end - pos
+        if size < head or pos + size > end:
+            return
+        yield kind, pos + head, pos + size
+        pos += size
+
+
+def mp4_seconds(data, mov=False):
+    """Length of an MP4 (with `mov`, also QuickTime) from its real structure (`ftyp` brand + `moov/mvhd` duration / timescale) or None."""
+    import struct
+    if len(data) < 16 or data[4:8] != b"ftyp" or data[8:12] not in (*MP4_BRANDS, *((b"qt  ",) if mov else ())):
         return None
-
-    def boxes(start, end):
-        pos = start
-        while pos + 8 <= end:
-            size, kind = struct.unpack(">I4s", data[pos:pos + 8])
-            head = 8
-            if size == 1 and pos + 16 <= end:
-                size, head = struct.unpack(">Q", data[pos + 8:pos + 16])[0], 16
-            elif size == 0:
-                size = end - pos
-            if size < head or pos + size > end:
-                return
-            yield kind, pos + head, pos + size
-            pos += size
-
-    for kind, begin, finish in boxes(0, len(data)):
+    for kind, begin, finish in _boxes(data, 0, len(data)):
         if kind != b"moov":
             continue
-        for sub, b2, e2 in boxes(begin, finish):
+        for sub, b2, e2 in _boxes(data, begin, finish):
             if sub != b"mvhd" or e2 - b2 < 20:
                 continue
             if data[b2] == 1 and e2 - b2 >= 32:
@@ -475,20 +478,67 @@ def mp4_seconds(data):
     return None
 
 
-def check_reference_media(name, data, low, high):
+VIDEO_CODECS = {b"vide": (b"avc1", b"avc3"), b"soun": (b"mp4a",)}   # H.264 / AAC
+HEIF_BRANDS = (b"heic", b"heix", b"hevc", b"heif", b"mif1", b"msf1")
+
+
+def foreign_codec(data):
+    """True when a video / audio track of the MP4 declares a codec other than H.264 / AAC (a file without a track table is not judged)."""
+    def child(start, end, name):
+        return next(((b, e) for kind, b, e in _boxes(data, start, end) if kind == name), None)
+
+    moov = child(0, len(data), b"moov")
+    for kind, begin, finish in _boxes(data, *moov) if moov else ():
+        mdia = child(begin, finish, b"mdia") if kind == b"trak" else None
+        hdlr = mdia and child(*mdia, b"hdlr")
+        codecs = hdlr and VIDEO_CODECS.get(data[hdlr[0] + 8:hdlr[0] + 12])
+        if not codecs:
+            continue
+        box = mdia
+        for name in (b"minf", b"stbl", b"stsd"):
+            box = box and child(*box, name)
+        if box and box[1] - box[0] >= 16 and data[box[0] + 12:box[0] + 16] not in codecs:
+            return True
+    return False
+
+
+def photo_to_jpeg(data):
+    """WEBP / HEIC photo -> upright, downscaled JPEG (Kie.ai takes only JPG / PNG)."""
+    import io
+    import anti_abuse as aa
+    from PIL import Image, ImageOps
+    try:
+        if data[4:8] == b"ftyp":
+            from pillow_heif import register_heif_opener
+            register_heif_opener()
+        with Image.open(io.BytesIO(data)) as image:
+            if image.width * image.height > aa.MAX_PHOTO_PIXELS:
+                raise ValueError("too many pixels")
+            upright = ImageOps.exif_transpose(image).convert("RGB")
+        upright.thumbnail((aa.MAX_PHOTO_SIDE, aa.MAX_PHOTO_SIDE), Image.LANCZOS)
+        out = io.BytesIO()
+        upright.save(out, "JPEG", quality=92)
+    except Exception:   # corrupt file, decompression bomb or no HEIC decoder
+        raise FormError(kie_client.FILE_TYPE_ERROR) from None
+    return out.getvalue()
+
+
+def check_reference_media(name, data, low, high, *, mov=False):
     """(bytes, mime, seconds-or-None) of one video reference file or FormError: a photo by its signature, an MP4 / MP3 / WAV by its real container
     and a length of low..high seconds (read from the file itself, never from the browser)."""
     from ai_provider import sniff_image_mime
     if name == "ref_image":
         mime = sniff_image_mime(data)
+        if mime == "image/webp" or (data[4:8] == b"ftyp" and data[8:12] in HEIF_BRANDS):
+            return photo_to_jpeg(data), "image/jpeg", None
         if not mime:
-            raise FormError("Референс-картинка: JPG, PNG или WEBP.")
+            raise FormError(kie_client.FILE_TYPE_ERROR)
         return bytes(data), mime, None
     if name == "ref_video":
-        seconds = mp4_seconds(data)
-        if seconds is None:
-            raise FormError("Референс-видео: файл MP4 (H.264).")
-        label, mime = "Референс-видео", "video/mp4"
+        seconds = mp4_seconds(data, mov)
+        if seconds is None or foreign_codec(data):
+            raise FormError(f"{kie_client.FILE_TYPE_ERROR} Видео: MP4{' или MOV' if mov else ''} (H.264, звук AAC).")
+        label, mime = "Референс-видео", "video/quicktime" if data[8:12] == b"qt  " else "video/mp4"
     else:
         mime = sniff_audio_mime(data)
         if mime is None:
@@ -722,7 +772,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
             from models_catalog import MOTION_MODEL, MOTION_SECONDS, V2V_MODEL, V2V_SECONDS
             vs = video_specs.get(fields.get("model"))
             span = V2V_SECONDS if vs and vs.model == V2V_MODEL else MOTION_SECONDS if vs and vs.model == MOTION_MODEL else REF_VIDEO_SECONDS
-            out["refs"] = {name: check_reference_media(name, data, *span) for name, data in refs.items()}
+            out["refs"] = {name: check_reference_media(name, data, *span, mov=bool(vs) and vs.model == MOTION_MODEL) for name, data in refs.items()}
         if video_frame:
             mimes = [sniff_image_mime(data) for data in images]
             if not all(mimes):

@@ -2887,17 +2887,22 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
     video:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5z"/></svg>',
     audio:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></svg>'};
    const SLOTS=[{id:'start_frame',label:'Первый кадр',full:'Первый кадр (JPG, PNG, WEBP до 10 МБ)',type:'image',i:0},{id:'end_frame',label:'Последний кадр',full:'Последний кадр (JPG, PNG, WEBP до 10 МБ)',type:'image',i:1},
-    {id:'ref_image',label:'Референс-картинка',full:'Референс-картинка (JPG, PNG, WEBP до 10 МБ)',type:'image',ref:1,max:10485760},
+    {id:'ref_image',label:'Референс-картинка',full:'Референс-картинка (JPG, PNG до 10 МБ)',type:'image',ref:1,max:10485760},
     {id:'ref_video',label:'Референс-видео',full:'Референс-видео (MP4, 2–15 с, до 50 МБ)',type:'video',ref:1,max:52428800},
     {id:'ref_audio',label:'Референс-аудио',full:'Референс-аудио (MP3 или WAV, 2–15 с, до 10 МБ)',type:'audio',ref:1,max:10485760}];
-   const VL={ref_image:{label:'Референс',full:'Референс-картинка, по желанию (JPG, PNG, WEBP до 10 МБ)'},ref_video:{label:'Исходное видео',full:'Исходное видео (MP4, 3–20 с, до 50 МБ)'}},MOL={ref_image:{label:'Персонаж',full:'Персонаж: фото (JPG, PNG, WEBP до 10 МБ)'},ref_video:{label:'Видео движения',full:'Видео с движением (MP4, 3–30 с, до 50 МБ)'}},cm=()=>currentModel(k)||{},mo=()=>!!(cm().v2v||cm().motion),lab=sl=>{const L=cm().motion?MOL:cm().v2v?VL:null;return L&&L[sl.id]?{...sl,...L[sl.id]}:sl};
+   const VL={ref_image:{label:'Референс',full:'Референс-картинка, по желанию (JPG, PNG до 10 МБ)'},ref_video:{label:'Исходное видео',full:'Исходное видео (MP4, 3–20 с, до 50 МБ)'}},MOL={ref_image:{label:'Персонаж',full:'Персонаж: фото (JPG, PNG до 10 МБ)'},ref_video:{label:'Видео движения',full:'Видео с движением (MP4 или MOV, 3–30 с, до 50 МБ)'}},cm=()=>currentModel(k)||{},mo=()=>!!(cm().v2v||cm().motion),lab=sl=>{const L=cm().motion?MOL:cm().v2v?VL:null;return L&&L[sl.id]?{...sl,...L[sl.id]}:sl};
    const RTYPE={image:/^image\/(jpeg|png|webp)$/,video:/^video\/mp4$/,audio:/^audio\/(mpeg|mp3|wav|x-wav|wave)$/};
+   // the extension decides (browsers often leave HEIC / MOV without a MIME type); WEBP / HEIC references are turned into JPG on the server
+   const EXTS=sl=>sl.type==='image'?(sl.ref?/^(jpe?g|png|webp|heic|heif)$/:/^(jpe?g|png|webp)$/):sl.type==='video'?(cm().motion?/^(mp4|mov)$/:/^mp4$/):/^(mp3|wav)$/;
+   const okType=(f,sl)=>{const x=/\.([^.]+)$/.exec(f.name||'');return x?EXTS(sl).test(x[1].toLowerCase()):RTYPE[sl.type].test(f.type)};
+   const hint=el('div',{className:'uhint'});
    d.refs=d.refs||{};d.refHold=d.refHold||{};
    const up=el('div',{className:'uup uframe vslots',role:'group','aria-label':'Кадры и референсы видео'});const fb=el('button',{type:'button',className:'uplus',title:'Кадры и референсы','aria-label':'Кадры и референсы видео','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
    const ins=()=>((currentModel(k)||{}).inputs||[]);const nref=()=>Object.keys(d.refs).length;const any=()=>d.files.length>0||nref()>0;
    const size=(f)=>d.files.reduce((n,x)=>n+x.size,0)+Object.values(d.refs).reduce((n,x)=>n+x.size,0)+f.size;
-   const pick=(sl)=>{const fi=el('input',{type:'file',accept:sl.type==='image'?'image/jpeg,image/png,image/webp':sl.type==='video'?'video/mp4':'audio/mpeg,audio/wav,.mp3,.wav'});fi.onchange=async()=>{const f=fi.files[0];if(!f)return;
-     if(!RTYPE[sl.type].test(f.type)||f.size>(sl.max||10485760)){say(sl.full+'.');return}
+   const pick=(sl)=>{const fi=el('input',{type:'file',accept:sl.type==='image'?'image/jpeg,image/png,image/webp':sl.type==='video'?(cm().motion?'video/mp4,video/quicktime,.mp4,.mov':'video/mp4'):'audio/mpeg,audio/wav,.mp3,.wav'});fi.onchange=async()=>{const f=fi.files[0];if(!f)return;
+     if(!okType(f,sl)){toast('Неподдерживаемый формат файла. Загрузите фото в формате JPG/PNG и видео в формате MP4.');return}
+     if(f.size>(sl.max||10485760)){say(sl.full+'.');return}
      if(size(f)>(sl.ref?REF_TOTAL_V:REF_TOTAL)){say('Общий размер файлов — не больше '+(sl.ref?58:24)+' МБ.');return}
      if(sl.ref&&sl.type!=='image'){const sec=await mediaSeconds(f,sl.type),lo=mo()?3:2,hi=cm().motion?30:cm().v2v?20:15;if(!(sec>0)){say('Не удалось прочитать длительность файла.');return}if(sec<lo||sec>hi){say(sl.label+': длительность от '+lo+' до '+hi+' секунд.');return}f._sec=sec}
      say('');if(sl.ref)d.refs[sl.id]=f;else d.files[sl.i]=f;
@@ -2917,14 +2922,16 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
      const why=sl.id==='end_frame'&&!d.files[0]?'Сначала добавьте первый кадр':sl.ref&&d.files.length?'Референсы нельзя сочетать с кадрами':!sl.ref&&nref()?'Кадры нельзя сочетать с референсами':sl.id==='ref_audio'?'Сначала добавьте картинку или видео':'';
      const t=el('button',{type:'button',className:'vtile'+(f?' on':''),disabled:off,title:off?why:sl.full,'aria-label':sl.full});
      const x=el('span',{className:'vx',textContent:'×',role:'button','aria-label':'Убрать: '+sl.label});x.onclick=(e)=>{e.stopPropagation();drop(sl)};
-     if(f&&sl.type==='image'){const u=URL.createObjectURL(f);const im=el('img',{src:u,alt:sl.label});im.onload=()=>URL.revokeObjectURL(u);t.append(im,x)}
+     if(f&&sl.type==='image'&&!/\.hei[cf]$/i.test(f.name)){const u=URL.createObjectURL(f);const im=el('img',{src:u,alt:sl.label});im.onload=()=>URL.revokeObjectURL(u);t.append(im,x)}
      else if(f){t.classList.add('vfile');t.append(el('span',{className:'vi',innerHTML:IC[sl.type]}),el('small',{textContent:Math.round(f._sec||0)+' с'}),x)}
      else{t.append(el('span',{className:'vi',innerHTML:IC[sl.type]}),el('small',{textContent:sl.label}));t.onclick=()=>pick(sl)}
      up.append(t)});
-    const open=!!have.length&&(mo()||!!d.vopen||any());up.hidden=!open;fb.hidden=!have.length;fb.setAttribute('aria-expanded',String(open));fb.classList.toggle('on',any());ctx.warn();if(ctx.syncPrice)ctx.syncPrice();vpills.forEach(x=>x.refresh())};
+    const open=!!have.length&&(mo()||!!d.vopen||any());up.hidden=!open;
+    const vid=have.includes('ref_video')?'Видео: '+(cm().motion?'MP4, MOV':'MP4')+' ('+(mo()?3:2)+'–'+(cm().motion?30:cm().v2v?20:15)+' сек)':'';
+    hint.textContent=[have.some(x=>x==='ref_image'||x==='start_frame')?'Фото: JPG, PNG':'',vid].filter(Boolean).join(' · ');hint.hidden=!open||!hint.textContent;fb.hidden=!have.length;fb.setAttribute('aria-expanded',String(open));fb.classList.toggle('on',any());ctx.warn();if(ctx.syncPrice)ctx.syncPrice();vpills.forEach(x=>x.refresh())};
    comp.addEventListener('gs-accepted',()=>{draw()});
    fb.onclick=()=>{d.vopen=!(d.vopen||any());draw()};
-   head.push(up);ctx.onModel=draw;draw();
+   head.push(up,hint);ctx.onModel=draw;draw();
    durP=durationPill(d,k,()=>{upd();durP.refresh();mp.refresh()});const vr=videoResPill(d,()=>{upd();durP.refresh();mp.refresh()}),va=audioPill(d,()=>upd()),vrp=videoRatioPill(d);vpills=[vr,va,vrp];pills.append(vrp,durP,vr,va);}
   if(k==='music'){
    // music requests carry no duration; «Авто-текст» sends the prompt only, «Свой текст» adds lyrics (cap by model)
