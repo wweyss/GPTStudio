@@ -123,7 +123,7 @@ select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid
 .card:hover{transform:translateY(-3px);border-color:rgba(var(--cu),.5)}.card:hover::before{opacity:1}aside a:hover{color:var(--text);background:rgba(255,255,255,.04)}}
 :focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 @media (max-width:640px){#section-title{display:none}}
-@media (max-width:899px){.ucomposer{transition:opacity var(--motion-normal) var(--ease-premium),transform var(--motion-normal) var(--ease-premium),max-width .32s cubic-bezier(.22,1,.36,1),width .32s cubic-bezier(.22,1,.36,1)}body.drawer .ucomposer,body.studiomode.uwel-open .ucomposer:not(.libdock){opacity:0;transform:translateY(16px);pointer-events:none;visibility:hidden;transition:opacity var(--motion-normal) var(--ease-premium),transform var(--motion-normal) var(--ease-premium),visibility 0s linear var(--motion-normal)}}
+@media (max-width:899px){.ucomposer{transition:opacity var(--motion-normal) var(--ease-premium),transform var(--motion-normal) var(--ease-premium),max-width .32s cubic-bezier(.22,1,.36,1),width .32s cubic-bezier(.22,1,.36,1)}body.drawer .ucomposer,body.studiomode.uwel-open .ucomposer:not(.libdock){opacity:0;transform:translateY(16px);pointer-events:none;visibility:hidden;transition:opacity var(--motion-normal) var(--ease-premium),transform var(--motion-normal) var(--ease-premium),visibility 0s linear var(--motion-normal)}}@media (max-width:899px){body.studiomode.uwel-open .studio-compose-fold{display:none!important}}
 @media (max-width:899px){aside{transform:translateX(-100%);width:var(--side)!important}body.drawer aside{transform:none}body.drawer .backdrop{display:block;position:fixed;inset:72px 0 0 0;background:rgba(0,0,0,.55);z-index:20}main,body.collapsed main{margin-left:0}.cards{grid-template-columns:1fr}body.collapsed aside .lb{opacity:1;transform:none;pointer-events:auto}}
 @media (min-width:900px) and (max-width:1100px){.cards{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -1755,6 +1755,7 @@ body.collapsed aside .lb{max-width:0}
  body.libmode .lib.editing .lib-history{padding-bottom:12px}
  .ucomposer .mpick.up .mppanel{max-height:calc(100dvh - 120px);overflow-y:auto;overscroll-behavior:contain}
 }
+@media(max-width:640px){body.studiomode .ucomposer .mppanel,body.studiomode .ucomposer .pp2 .mppanel.stylep{max-height:50dvh;overflow-y:auto;overscroll-behavior:contain}body.studiomode .ucomposer .stylep .sgrid{max-height:calc(50dvh - 70px)}}
 
 /* polish: welcome card on narrow phones, «Стили» popover, sidebar chats vs mini-player, 5 top-up cards */
 @media (max-width:390px){.ustage.start{padding-top:12px;padding-bottom:calc(var(--dock-h,0px) + 20px);scroll-padding:12px 0 20px}.ustage.start>.uwel:not([hidden]){max-height:none;overflow:visible;flex-shrink:0;margin:12px auto 16px;padding:14px 12px;gap:8px}.ustage.start .uwel h1{font-size:24px;line-height:1.15}.uwel-mark{width:36px;height:36px}.ustage.start .uq{padding:8px 6px;font-size:13px}.uexplore{flex-shrink:0;padding:10px 20px}}
@@ -3056,14 +3057,14 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
     box.hidden=busy||cardOff;document.body.classList.toggle('uwel-open',!box.hidden);bar.hidden=busy;if(seg.parentNode===modeHeader)modeHeader.hidden=busy;reopen.hidden=busy||!cardOff;
     if(ls&&busy)ls.hidden=true;else if(ls&&ls.querySelector('.tmc,.wbg-g>*'))ls.hidden=false;
     stage.classList.toggle('unblur',cardOff&&!busy);
-    stage.classList.toggle('show-job',busy);
+    stage.classList.toggle('show-job',busy);tab.hidden=!(fold.classList.contains('is-folded')||(!box.hidden&&matchMedia('(max-width:899px)').matches));
     if(busy){stage.classList.remove('nochat');stage.scrollTop=0;setFold(false);fitCanvas(feed)}
    };
    const fold=el('div',{className:'studio-compose-fold'}),inner=el('div',{className:'studio-compose-inner'});
    const tab=el('button',{type:'button',className:'studio-compose-tab',hidden:true,'aria-label':'Развернуть панель генерации',title:'Развернуть панель генерации',innerHTML:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>'});
    comp.before(fold);fold.append(inner);inner.append(comp);fold.after(tab);
-   const setFold=off=>{tab.classList.remove('peek');if(off&&comp.contains(document.activeElement))document.activeElement.blur();fold.classList.toggle('is-folded',off);inner.inert=off;tab.hidden=!off};
-   tab.onclick=()=>{setFold(false)};
+   const setFold=off=>{tab.classList.remove('peek');if(off&&comp.contains(document.activeElement))document.activeElement.blur();fold.classList.toggle('is-folded',off);inner.inert=off;tab.hidden=!(off||(!box.hidden&&matchMedia('(max-width:899px)').matches))};
+   tab.onclick=()=>{if(!box.hidden&&!fold.classList.contains('is-folded')){cardOff=true;try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}sync()}setFold(false)};
    explore.onclick=()=>{cardOff=true;try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}sync();setFold(false)};reopen.onclick=()=>{cardOff=false;sync();setFold(false)};
    let scrollStart=0,acc=0;const accum=dy=>{if(acc*dy<0)acc=0;acc+=dy;return acc};stage.addEventListener('wheel',e=>{if(e.ctrlKey)return;const a=accum(e.deltaY);if(a>32){acc=0;if(cardOff&&bgm==='trends'&&feed.hidden)setFold(true)}else if(a<-4&&!tab.hidden){tab.classList.add('peek');if(a<-32){acc=0;setFold(false)}}},{passive:true});
    stage.addEventListener('touchstart',e=>{scrollStart=e.touches[0]?.clientY||0},{passive:true});
@@ -4534,7 +4535,7 @@ function bubble(role,text,err,mk,opt){const ai=role!=='user',b=el('div',{classNa
  const av=ai?el('span',{className:'mav mono'},...(mk&&modelItem(mk)?[logoBadge(mk).firstChild?logoBadge(mk):'✦']:['✦'])):(state.user?el('span',{className:'mav useri'},avatarEl(state.user)):el('span',{className:'mav',textContent:'Я'}));
  return el('div',{className:'msg '+(ai?'ai':'user')+(err?' err':''),'data-mid':opt.mid||''},av,b)}
 function modeRedirect(){try{const t=new URLSearchParams(location.search).get('tab');if(t==='models'&&!location.hash)history.replaceState(null,'','/studio#models');const m=new URLSearchParams(location.search).get('mode');if(m&&!location.hash&&['chat','images','video','music','voice','editor'].includes(m))history.replaceState(null,'','/studio#'+m)}catch(e){}}
-async function route(){$('crumbs').hidden=!/^#reel(\?|$)/.test(location.hash);$('studio-mode-header').replaceChildren();$('studio-mode-header').hidden=true;libEmbed=false;chatHooks=null;hideSel();{const sc=$('side-chats');if(sc)sc.remove();document.body.classList.remove('inchat')}modeRedirect();stopFeed();stopTg();chatSendFn=null;chatRun++;if(/^#ideas(\?|$)/.test(location.hash))history.replaceState(null,'','#trends'+location.hash.slice(6));let k=(location.hash.slice(1).split('?')[0])||'studio';if(k!==state.rk){state.rk=k;for(const m of ['images','editor']){draftOf(m).showOpen=true;draftOf(m).showScroll=0}}let pjId='';{const m=/^project\/([0-9]{1,18})$/.exec(k);if(m){pjId=m[1];k='project';setActiveProject(pjId)}}const qs=new URLSearchParams(location.hash.split('?')[1]||'');
+async function route(){{const CR={reel:'Рилсы и фильмы',chat:'Чаты',editor:'Фоторедактор',trends:'Вселенная идей',ideas:'Вселенная идей',library:'Мои работы',topup:'Пополнить',profile:'Профиль',models:'Нейросети',prompts:'Мои шаблоны',audio:'Музыка и голос'};const ck=location.hash.slice(1).split('?')[0],cn=$('crumbs'),t=CR[ck];cn.hidden=!t;if(t)cn.lastElementChild.textContent=t}$('studio-mode-header').replaceChildren();$('studio-mode-header').hidden=true;libEmbed=false;chatHooks=null;hideSel();{const sc=$('side-chats');if(sc)sc.remove();document.body.classList.remove('inchat')}modeRedirect();stopFeed();stopTg();chatSendFn=null;chatRun++;if(/^#ideas(\?|$)/.test(location.hash))history.replaceState(null,'','#trends'+location.hash.slice(6));let k=(location.hash.slice(1).split('?')[0])||'studio';if(k!==state.rk){state.rk=k;for(const m of ['images','editor']){draftOf(m).showOpen=true;draftOf(m).showScroll=0}}let pjId='';{const m=/^project\/([0-9]{1,18})$/.exec(k);if(m){pjId=m[1];k='project';setActiveProject(pjId)}}const qs=new URLSearchParams(location.hash.split('?')[1]||'');
  state.textStart=(k==='home'||k==='studio'||k==='')&&!uiFlag('gs.st.chat');if(k==='home'||k==='studio')k=state.lastKey||'images';if(k==='history')k='library';
  let wallet=false;if(k==='topup'||k==='wallet'){wallet=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
  let bonus=false;if(k==='bonus'){bonus=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
