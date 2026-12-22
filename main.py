@@ -2358,7 +2358,9 @@ class WebBackend:
     def available(self):
         return bool(ai_config)
 
-    async def quote(self, spec, chars=None, refs=0, resolution="", uid=None):
+    async def quote(self, spec, chars=None, refs=0, resolution="", uid=None, ref_seconds: float | int | None = None):
+        if ref_seconds:
+            return await mc.quote(spec, refs=refs, resolution=resolution, uid=uid, ref_seconds=ref_seconds)  # a reference video is billed by its length
         if resolution:
             return await mc.quote(spec, refs=refs, resolution=resolution, uid=uid)  # a priced resolution tier (image models that sell tiers)
         if refs:

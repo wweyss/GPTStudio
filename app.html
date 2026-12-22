@@ -737,6 +737,9 @@ dialog,dialog.pdlg,.mdlg,.ppop,.bpop,.mppanel,.famsub,.lmenu,.toast,.selbar,.apo
  .chatp-off .chatpanel{pointer-events:none}.chatp-open .chatpanel{transform:none;pointer-events:auto}}
 .gs-lite .chatpanel{-webkit-backdrop-filter:none;backdrop-filter:none}
 @media (prefers-reduced-motion:reduce){.chatpanel,.chatpanel .cpin,.ustage.chatgrid.hasp{transition:none}}
+/* the chat panel is a fixed aside (z 25): the composer stops short of it, and an open picker rises above it together with its family submenu */
+@media (min-width:769px){body .ustage.chatgrid.hasp:not(.chatp-off)~.ucomposer{margin-right:280px;max-width:min(1260px,calc(100% - 304px))}}
+body .ucomposer:not(.libdock):has(:is(.mpick,.pp2).open){position:relative;z-index:70}
 @media (min-width:900px){.edge{display:none!important}}
 .sidechats{display:none}body.inchat .sidechats{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;padding:10px 6px 0;border-top:1px solid var(--line);margin-top:8px}
 body.inchat aside .gap{flex:0}.sc-h{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 8px}
