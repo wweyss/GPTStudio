@@ -50,6 +50,7 @@ class ModelSpec:
     is_new: bool = False          # display-only badge/sort flag "NEW"
     provider: str = ""            # "fal" = served by fal.ai (needs FAL_KEY); empty = OpenRouter
     group: str = ""               # display-only: slots of one model that differ only by duration share a group
+    hidden: bool = False          # legacy slot: still priced and accepted (history, drafts), but no picker offers it
     web_only: bool = False        # sold in the browser studio only (not offered in the Telegram bot / Mini App)
     ref_image: bool = False       # image: accepts 1-4 reference photos (image-to-image / multimodal input) in the browser studio
     bot_only: bool = False        # offered in the Telegram bot only (the browser studio has a unified equivalent)
@@ -83,6 +84,8 @@ class ModelSpec:
             return V2V_INPUTS   # Kling 4.0 Flash video-to-video: the source clip + an optional reference photo, never frames / audio
         if self.kind == "video" and self.model == MOTION_MODEL:
             return MOTION_INPUTS   # Kling 2.6 Motion Control: the character photo + the driving clip, never frames / audio
+        if self.kind == "video" and self.model == OMNI_MODEL:
+            return OMNI_INPUTS   # Kling 4.0 Omni Reference: optional photo and / or clip, never frames / audio
         if self.kind != "video" or ref_limit(self) < 1:
             return ()
         frames = ("start_frame", "end_frame") if self.model in END_FRAME_MODELS else ("start_frame",)
@@ -301,10 +304,10 @@ KLING_MODEL = "fal-ai/kling-video/v2.1/standard"
 VIDEO_WEB = (
     ModelSpec("kling_5", "video", KLING_MODEL, "Kling 2.1", "video", "Kling 2.1 — Кинематографичное видео по тексту или кадру", "K",
               brand="kling", hint="кино и стартовый кадр", fallback_usd=Decimal("0.25"), duration=5, provider="fal", group="kling",
-              web_only=True, is_new=True, max_prompt=2500),
+              web_only=True, hidden=True, max_prompt=2500),
     ModelSpec("kling_10", "video", KLING_MODEL, "Kling 2.1", "video", "Kling 2.1 — Кинематографичное видео по тексту или кадру", "K",
               brand="kling", hint="кино и стартовый кадр", fallback_usd=Decimal("0.50"), duration=10, provider="fal", group="kling",
-              web_only=True, is_new=True, max_prompt=2500),
+              web_only=True, hidden=True, max_prompt=2500),
 )
 # 10-second segments: the unit of the 20/30/60 s long video (see LONG_VIDEO_GROUPS). They are NOT legacy_media: such a slot is
 # sellable only while the live provider catalog confirms that 10 s is supported. fallback_usd = the live OpenRouter per-second SKU x 10 s (checked
@@ -436,6 +439,19 @@ VIDEO_WEB = (*VIDEO_WEB,
                 fallback_usd=Decimal(rate) * 5, duration=5, resolution=res, provider="kie", group="kling26mc", web_only=True, is_new=True)
       for key, res, rate in (("kling26mc_720", "720p", "0.03"), ("kling26mc_1080", "1080p", "0.045"))))
 
+# Kling 4.0 Omni Reference (Kie `kling-4.0/reference-to-video`, docs.kie.ai + kie.ai/kling-4-0, checked 2026-12-22; OpenRouter lists no Kling, fal
+# `kling/v4/reference-to-video` is dearer: $0.157 / $0.094). USD per second: (no input video, with input video). With a reference clip the input is billed
+# too: rate x (input + output) seconds, never less than 2 x output. Native audio is always on; a clip keeps its original sound.
+OMNI_MODEL = "kling-4.0/reference-to-video"
+OMNI_INPUTS = ("ref_image", "ref_video")
+OMNI_RATES = {"720p": (Decimal("0.1425"), Decimal("0.085")), "1080p": (Decimal("0.2125"), Decimal("0.1275"))}
+VIDEO_WEB = (*VIDEO_WEB,
+    *(ModelSpec(key, "video", OMNI_MODEL, "Kling 4.0 Omni Reference", "video",
+                "Kling 4.0 Omni Reference — видео по тексту с референс-фото и референс-видео, со звуком", "K", brand="kling",
+                hint=f"фото и видео-референсы, {res} {sec} сек", fallback_usd=OMNI_RATES[res][0] * sec, duration=sec, resolution=res,
+                provider="kie", audio=True, group="kling4omni", web_only=True, max_prompt=2500)
+      for key, res, sec in (("kling4omni_5", "720p", 5), ("kling4omni_10", "720p", 10), ("kling4omni_1080_5", "1080p", 5), ("kling4omni_1080_10", "1080p", 10))))
+
 # Added 2026-12-19: Veo sound CHANGES the price, so each (resolution, sound) tier is its own slot and the composer's sound pill switches between the twins (the quote,
 # reserve and provider call always use the tier that was shown). OpenRouter USD per second (no audio / with audio), x 4 s:
 # Veo 3.1 1080p 0.20 / 0.40 · 4K 0.40 / 0.60; Veo 3.1 Fast 720p 0.08 / 0.10 · 1080p 0.10 / 0.12 · 4K 0.25 / 0.30; Veo 3.1 Lite 720p 0.03 / 0.05 · 1080p 0.05 / 0.08.
@@ -553,6 +569,13 @@ def v2v_usd(spec, usd, seconds) -> Decimal:
     return Decimal(usd) / max(1, spec.duration) * seconds
 
 
+def omni_usd(spec, seconds) -> Decimal:
+    """Provider cost of an Omni Reference request. `seconds` = length of the reference clip (0 = none, priced by the output alone)."""
+    plain, with_video = OMNI_RATES[spec.resolution]
+    seconds = max(0, math.ceil(seconds or 0))
+    return with_video * max(2 * spec.duration, seconds + spec.duration) if seconds else plain * spec.duration
+
+
 def motion_usd(spec, usd, seconds) -> Decimal:
     """Provider cost of a Motion Control request: the per-second rate (slot price / nominal duration) x the driving clip's whole seconds (rounded up).
     Without a clip (catalog / «from» price) the minimum billable clip is priced."""
@@ -574,7 +597,7 @@ def ref_limit(spec) -> int:
 
 # Preferred substitutes when a model cannot take the user's photos (first suitable one that is sellable wins).
 ALT_PREFERENCE = {"image": ("banana_pro", "seedream", "banana3", "gpt_image26", "gpt_image", "kling_image"),
-                  "video": ("seedance_flash", "kling_5", "runway45", "wan3", "seedance"),
+                  "video": ("seedance_flash", "wan", "runway45", "wan3", "seedance"),
                   "edit": ("edit_quality", "edit_banana3", "edit_speed")}
 
 
@@ -767,6 +790,12 @@ def parse_edit_chain(raw, browser=True):
     if len(keys) == 1:
         return keys if keys[0] in (BROWSER_EDIT_ACTIONS if browser else EDIT_ACTIONS) else None
     return keys if browser and all(k in CHAIN_PRESETS for k in keys) else None
+
+# Video badges are set here by display title, so every duration / resolution slot of a model carries the same ones.
+VIDEO_HIT = {"HappyWan 4.0", "Kling 2.6 Motion Control", "Seedance 2.5 Flash", "Veo 3.1 Lite"}                      # «Хит»
+VIDEO_NEW = {"HappyWan 4.0", "Kling 2.6 Motion Control", "Kling 4.0 Flash (видео в видео)", "Kling 4.5 Preview", "Kling 4.0 Omni Reference"}   # «Новинка»
+VIDEO, VIDEO_WEB, VIDEO_LONG = (tuple(dc_replace(s, recommended=s.title in VIDEO_HIT, is_new=s.title in VIDEO_NEW) for s in group)
+                                for group in (VIDEO, VIDEO_WEB, VIDEO_LONG))
 
 CATALOG = (*TEXT, *IMAGE, *IMAGE_WEB, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *VOICE_WEB, *EDIT, UPSCALE)
 ALL = {spec.key: spec for spec in CATALOG}
@@ -982,6 +1011,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
             usd = v2v_usd(spec, usd, ref_seconds)   # billed by the source clip, not by a nominal duration
         if spec.model == MOTION_MODEL:
             usd = motion_usd(spec, usd, ref_seconds)   # billed by the driving clip, not by a nominal duration
+        if spec.model == OMNI_MODEL:
+            usd = omni_usd(spec, ref_seconds)   # verified per-second tariff; an observed task cost includes input seconds and is not a slot price
         usd, old, pct = _promo_usd(spec, usd)
         extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
         return _pinned(spec, Quote(spec, spec.model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=provider_enabled(spec),
@@ -1117,6 +1148,8 @@ async def storefront() -> list[dict]:
                 item["audio_pair"] = True   # the sound pill switches to the twin slot of the other sound setting (the price differs)
         if spec.bot_only:
             item["bot_only"] = True
+        if spec.hidden:
+            item["hidden"] = True
         if spec.kind == "voice":
             item.update(per1k=True, max_chars=spec.max_chars)  # price = reference price of 1000 characters; the exact one comes from /api/voice/quote
             if spec.key == "voice_tts":
@@ -1128,7 +1161,7 @@ async def storefront() -> list[dict]:
         if q.model != spec.model:
             item["actual"] = q.model.split("/")[-1]
         items.append(item)
-    sellable = {i["key"] for i in items if not i.get("unavailable") and not i.get("soon")}
+    sellable = {i["key"] for i in items if not i.get("unavailable") and not i.get("soon") and not i.get("hidden")}
     for item in items:  # one-click replacement when the model cannot take the user's photos (never an unavailable one)
         if item["kind"] in ("image", "video", "edit"):
             alt = suggest_alternative(ALL[item["key"]], 1, available=sellable)

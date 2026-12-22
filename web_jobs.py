@@ -46,6 +46,8 @@ MIN_SEGMENT_SECONDS = 1.0
 TRIAL_MODEL = "flux"         # the light image model of the free watermarked trial (Nano Banana Lite)
 SAFE_ERROR = "Временный сбой на стороне нейросети — монетки автоматически возвращены на баланс"
 ERROR_SAFETY = "Запрос отклонён фильтром безопасности нейросети — монетки возвращены на баланс"
+ERROR_CONTENT_CHECKER = "Запрос отклонён фильтром безопасности модели — попробуйте переформулировать промпт без упоминания брендов или защищённых имён"
+_CHECKER_RE = re.compile(r"content[_ -]?checker", re.I)
 ERROR_REFERENCE = "Нейросеть не смогла обработать прикреплённое фото (попробуйте другой формат или размер) — монетки возвращены на баланс"
 ERROR_OVERLOAD = "Нейросеть перегружена и не успела ответить вовремя — монетки возвращены на баланс"
 TEXT_REASONS = ("Недостаточно монеток для ответа", "Модель вернула пустой ответ", "Выбранная модель недоступна", "GPTStudio не смог выполнить запрос", "Ответ сервиса слишком большой")
@@ -63,6 +65,8 @@ def classify_error(exc):
     haystack = f"{text} {raw}"
     if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or isinstance(exc, TransientError):
         return ERROR_OVERLOAD, tech
+    if _CHECKER_RE.search(haystack):
+        return ERROR_CONTENT_CHECKER, tech
     if _SAFETY_RE.search(haystack):
         return ERROR_SAFETY, tech
     if _OVERLOAD_RE.search(haystack):
@@ -340,6 +344,8 @@ class WebJobs:
         if form["action"] == "generate" and getattr(spec, "kind", None) in ("image", "video") and len(form.get("images") or []) > (len(spec.inputs) if spec.kind == "video" else mc.ref_limit(spec)):
             limit_refs = len(spec.inputs) if spec.kind == "video" else mc.ref_limit(spec)  # the audited per-model limit (models_catalog.ref_limit): nothing is stored or billed
             return 400, {"ok": False, "error": f"Эта модель принимает не больше {limit_refs} фото." if limit_refs else "Эта модель не принимает фото."}
+        if form["action"] == "generate" and getattr(spec, "model", None) == mc.OMNI_MODEL and form.get("images"):
+            return 400, {"ok": False, "error": "Эта модель принимает фото только как референс."}
         if form.get("refs") and (getattr(spec, "kind", None) != "video" or any(name not in spec.inputs for name in form["refs"])):
             return 400, {"ok": False, "error": "Эта модель не принимает такой референс."}   # the catalog `inputs` is the one source of truth; nothing is stored or billed
         resolution = form.get("resolution") or ""
@@ -899,7 +905,7 @@ class WebJobs:
         out = []
         for item in params.get("refs") or []:
             role = item.get("role")
-            if role == "ref_image" and getattr(spec, "model", None) not in (mc.V2V_MODEL, mc.MOTION_MODEL):
+            if role == "ref_image" and getattr(spec, "model", None) not in (mc.V2V_MODEL, mc.MOTION_MODEL, mc.OMNI_MODEL):
                 data = self.storage.read(item["key"])
                 if data is None:
                     raise AIError("Референс недоступен.")

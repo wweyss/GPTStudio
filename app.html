@@ -2354,10 +2354,10 @@ function modelCards(kinds){const box=el('div',{}),grid=el('div',{});let tab='all
  const tabs=el('div',{className:'fam-tabs',role:'tablist','aria-label':'Тип нейросетей'});
  const search=el('input',{type:'search',maxLength:60,placeholder:'Поиск нейросетей','aria-label':'Поиск нейросетей'});
  search.style.cssText='width:100%;min-height:44px;border-radius:16px;margin-bottom:14px;padding:10px 14px;background:var(--panel);color:inherit;border:1px solid var(--line)';
- const newKeys=new Set(state.catalog.filter(i=>i.is_new&&!i.unavailable).slice(0,3).map(i=>i.key));
+ const newKeys=new Set(state.catalog.filter(i=>i.is_new&&!i.unavailable&&!i.hidden).slice(0,3).map(i=>i.key));
  const draw=()=>{grid.textContent='';tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===tab)));
   const want=(MTABS.find(x=>x[0]===tab)||[])[2];const q=search.value.trim().toLowerCase();
-  const live=state.catalog.filter(i=>kinds.includes(i.kind)&&!i.unavailable&&(!want||want.includes(i.kind))&&(!q||[i.name,modelBlurb(i),familyOf(i).name].join(' ').toLowerCase().includes(q)));
+  const live=state.catalog.filter(i=>kinds.includes(i.kind)&&!i.unavailable&&!i.hidden&&(!want||want.includes(i.kind))&&(!q||[i.name,modelBlurb(i),familyOf(i).name].join(' ').toLowerCase().includes(q)));
   const fams=new Map();collapseGroups(sortItems(live,sortMode())).forEach(i=>{const f=familyOf(i),key=i.kind+'|'+f.name;if(!fams.has(key))fams.set(key,{name:f.name,by:f.by,kind:i.kind,items:[]});fams.get(key).items.push(i)});
   const g=el('div',{className:'cards'});
   fams.forEach(f=>{let cur=f.items.find(x=>x.recommended)||f.items[0];
@@ -2504,12 +2504,12 @@ const KIND={chat:'text',images:'image',video:'video',music:'music',voice:'voice'
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>b.toString(36).padStart(2,'0')).join('')}
 // «Удалить фон» + the speed tier = «Быстро»: cut out in the browser (gs-cutout.js), the server only stores the PNG and takes the flat fee
 const cutLocal=(d,m)=>!!d&&d.preset==='rmbg'&&state.cutPrice>0&&!!window.GSCutout&&!!m&&m.edit_tier==='speed';
-function studioModels(k){const ms=state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen);if(k!=='editor'||!(state.drafts.editor&&state.drafts.editor.preset==='rmbg'&&state.cutPrice>0&&window.GSCutout))return ms;
+function studioModels(k){const ms=state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen&&!i.hidden);if(k!=='editor'||!(state.drafts.editor&&state.drafts.editor.preset==='rmbg'&&state.cutPrice>0&&window.GSCutout))return ms;
  // the local mode does not depend on the cloud speed tier: it is listed even when that tier is switched off
  const sp=ms.find(m=>m.edit_tier==='speed'),local={...(sp||{key:'edit_speed',kind:'edit',brand:'editor'}),edit_tier:'speed',local:true,price:state.cutPrice,name:'⚡ Быстро',hint:'прозрачный PNG, мгновенно'};
  return sp?ms.map(m=>m===sp?local:m):[local,...ms]}
 // models that differ only by duration (Kling 5/10 s, ACE-Step 30/60 s) share a group: one entry in the picker, a duration pill switches the slot
-function groupSibs(m){return m&&m.group?state.catalog.filter(i=>i.group===m.group&&i.kind===m.kind&&!i.unavailable&&!i.soon):[]}
+function groupSibs(m){return m&&m.group?state.catalog.filter(i=>i.group===m.group&&i.kind===m.kind&&!i.unavailable&&!i.soon&&!i.hidden):[]}
 // slots of one group differ by duration AND (video) by quality tier: the duration pill walks the slots of the current tier, the quality pill the tiers of the current duration
 const sameSnd=m=>x=>!m.audio_pair||!!x.audio===!!m.audio;   // Veo: sound changes the price, so with / without sound are separate slots
 function siblings(m){return groupSibs(m).filter(i=>(i.res||'')===(m.res||'')&&sameSnd(m)(i)).sort((a,b)=>a.seconds-b.seconds)}

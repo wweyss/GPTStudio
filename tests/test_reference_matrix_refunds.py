@@ -60,7 +60,7 @@ class ReferenceMatrixTests(unittest.TestCase):
         self.assertEqual(mc.suggest_alternative(mc.ALL["flux"]), "banana_pro")
         self.assertEqual(mc.suggest_alternative(mc.ALL["flux_dev"], 3), "banana_pro")
         self.assertIsNone(mc.suggest_alternative(mc.ALL["flux"], 5))
-        self.assertEqual(mc.suggest_alternative(mc.ALL["veo"], 1, available={"kling_5"}), "kling_5")   # only a sellable model is suggested
+        self.assertEqual(mc.suggest_alternative(mc.ALL["veo"], 1, available={"wan"}), "wan")   # only a sellable model is suggested
         self.assertIsNone(mc.suggest_alternative(mc.ALL["veo"], 1, available=set()))
         for kind, keys in mc.ALT_PREFERENCE.items():
             self.assertTrue(all(k in mc.ALL and mc.ALL[k].kind == kind for k in keys), kind)
@@ -224,7 +224,7 @@ class NewModelPriceTests(unittest.IsolatedAsyncioTestCase):
                "runway45": "runway/gen-4.5", "sonar_web": "perplexity/sonar", "sonar_pro_web": "perplexity/sonar-pro"}
         for key, model in ids.items():
             self.assertEqual(mc.ALL[key].model, model)
-            self.assertTrue(mc.ALL[key].web_only and mc.ALL[key].is_new)
+            self.assertTrue(mc.ALL[key].web_only and (mc.ALL[key].kind != "video" or not mc.ALL[key].is_new))
         self.assertTrue(mc.ALL["veo31_fast"].audio and mc.ALL["veo31"].audio and not mc.ALL["runway45"].audio)
 
 

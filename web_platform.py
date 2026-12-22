@@ -415,7 +415,7 @@ class WebPlatform(AdminMixin):
     async def methods(self, request):
         return reply(200, {"ok": True, "methods": self.config.methods()})
 
-    TOPUP_EXAMPLE_SLOTS = (("banana3", "фото в Nano Banana 3"), ("kling_5", "видео по 5 с (Kling 2.1)"), ("primary", "ответов в чате (DeepSeek V4)"))
+    TOPUP_EXAMPLE_SLOTS = (("banana3", "фото в Nano Banana 3"), ("wan", "видео по 5 с (HappyWan 4.0)"), ("primary", "ответов в чате (DeepSeek V4)"))
     TOPUP_EXAMPLE_TTL = 300
 
     async def topup_unit_prices(self):
@@ -2247,7 +2247,7 @@ class WebPlatform(AdminMixin):
         if scope == "mine":
             rows = [r for r in rows if r.get("created_by") == uid]
         return reply(200, {"ok": True, "items": [self.site_item(r, True, uid) for r in rows],
-                           "models": [{"key": m.key, "name": m.title, "kind": m.kind, "max_prompt": mc.prompt_cap(m)} for m in mc.CATALOG if m.kind in ("image", "video", "music")]})
+                           "models": [{"key": m.key, "name": m.title, "kind": m.kind, "max_prompt": mc.prompt_cap(m)} for m in mc.CATALOG if not m.hidden and m.kind in ("image", "video", "music")]})
 
     async def read_site_form(self, request):
         """({field: text}, {media|before: bytes}) of a multipart body; every size is enforced while streaming."""

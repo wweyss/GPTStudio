@@ -617,7 +617,7 @@ def image_request(model: str, prompt: str, ratio: str = "1:1", refs=None, resolu
     uris = _data_uris(refs)
     body = {"prompt": prompt.strip()}
     if family == "flux31":
-        body.update(resolution=(resolution or "1K").lower(), output_format="png", aspect_ratio=ratio if ratio in
+        body.update(resolution=(resolution or "1K").lower(), output_format="png", safety_tolerance=4, aspect_ratio=ratio if ratio in   # 0 strictest .. 4 (default 2 rejects benign brand names)
                     ("auto", "1:1", "4:3", "3:4", "16:9", "9:16", "4:5") else "auto")
     elif family == "seedream":
         width, height = seedream_size(ratio, resolution)

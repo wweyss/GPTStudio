@@ -32,7 +32,7 @@ class Catalog(unittest.TestCase):
 
     def test_no_other_model_gets_the_motion_inputs(self):
         for s in mc.CATALOG:
-            if s.model != mc.MOTION_MODEL:
+            if s.model not in (mc.MOTION_MODEL, mc.OMNI_MODEL):   # Omni Reference takes the same two slots, both optional
                 self.assertNotEqual(s.inputs, mc.MOTION_INPUTS, s.key)
 
 
