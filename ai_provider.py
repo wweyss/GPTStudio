@@ -1012,7 +1012,10 @@ async def generate_video(config: AIConfig, prompt: str, model: str, duration: in
                     status = await r.json()
             url = _video_url(status)
             if not url or not url.startswith("https://"):
-                raise AIError("Сервис не вернул видео. Попробуй позже.")
+                exc = AIError("Сервис не вернул видео. Попробуй позже.")
+                if status.get("error"):   # "completed" without output: the provider's reason (content filter) reaches the classifier
+                    exc.raw = _tech_raw(f"video job completed with no url: {status['error']}")
+                raise exc
             same_host = urlsplit(url).hostname == "openrouter.ai"
             async with session.get(url, proxy=proxy_url(), headers=headers(config) if same_host else None,
                                    allow_redirects=False) as r:
