@@ -131,6 +131,11 @@ def challenge_hmac(code, secret):
     return _hmac(secret, "tgchallenge", code)
 
 
+def verify_hint(code, secret):
+    """Short check code shown both on the website and in the bot, so the user can tell their own request from a phishing link."""
+    return _hmac(secret, "tgverify", code)[:4].upper()
+
+
 def new_code():
     return f"{secrets.randbelow(10 ** 6):06d}"
 

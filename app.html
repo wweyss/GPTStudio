@@ -2411,7 +2411,8 @@ function botUi(d,link,onBack){const status=el('div',{className:'muted',role:'sta
  const box=el('div',{className:'botpanel'},el('h2',{textContent:link?'Привязать Telegram':'Вход через Telegram'}),...(link&&tgBadge()?[el('div',{className:'tgb-line'},tgBadge(),el('span',{className:'muted',textContent:' разовый бонус за привязку'}))]:[]),
   el('a',{className:'btn main botgo',href:d.link,target:'_blank',rel:'noopener',textContent:d.bot?'Открыть бота @'+d.bot+' →':'Открыть бота в Telegram →'}),
   el('div',{className:'botcode',textContent:d.code.slice(0,3)+' '+d.code.slice(3)}),
-  el('p',{className:'muted',textContent:'Нажмите Start в боте или отправьте ему этот код (или команду /code '+d.code+'). Код действует 5 минут.'}),
+  el('p',{className:'muted',textContent:'Проверочный код: '+d.verify+'. Подтверждайте в боте, только если там показан такой же.'}),
+  el('p',{className:'muted',textContent:'Нажмите Start в боте или отправьте ему этот код (или команду /code '+d.code+'), затем подтвердите кнопкой. Код действует 5 минут.'}),
   el('div',{className:'botqr',innerHTML:qrSvg(d.link)}),status);
  if(onBack)box.append(el('button',{type:'button',className:'btn',textContent:'← Другие способы входа',onclick:onBack}));
  return{box,status}}
@@ -2432,6 +2433,7 @@ async function tgFlow(base,msgId,done){stopTg();const msg=$(msgId);const d=await
  if(!d.ok){msg.textContent=d.error||'Ошибка';return}
  const tb=$('tg-btn');if(tb&&base==='/api/auth/telegram')tb.href=d.link;
  msg.textContent='';if(base!=='/api/auth/telegram')msg.append(el('a',{href:d.link,target:'_blank',rel:'noopener',textContent:'Открыть бота и нажать Start',style:'color:var(--copper2)'}),' — затем вернитесь сюда.');
+ msg.append(' Проверочный код: '+d.verify+' — в боте должен быть такой же.');
  const until=Date.now()+600000;tgTimer=setInterval(async()=>{if(Date.now()>until){stopTg();msg.textContent='Код устарел. Начните заново.';if(tb&&base==='/api/auth/telegram'){tb.href='#';setTgLabel('Войти через Telegram')}return}
   const r=await api(base+'/verify',{method:'POST',body:'{}'});if(r.status===409){stopTg();msg.textContent=r.error;return}if(r.ok&&!r.pending){stopTg();msg.textContent='Готово.';await done()}else if(!r.ok){stopTg();msg.textContent=r.error||'Ошибка'}},2500)}
 async function afterLogin(){const had=state.pending;document.body.classList.remove('gated');$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';$('email-resend').hidden=true;clearInterval(window._rt);await refresh();

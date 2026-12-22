@@ -8,6 +8,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -147,9 +148,25 @@ def _sign(config, value):
     return hmac.new(config.session_secret.encode(), b"oauth:" + value.encode(), hashlib.sha256).hexdigest()
 
 
+def trusted_proxy(ip):
+    """Is the immediate peer our own reverse proxy? TRUSTED_PROXY_IPS = comma-separated IPs / CIDRs, loopback by default."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    addr = getattr(addr, "ipv4_mapped", None) or addr
+    for item in (os.getenv("TRUSTED_PROXY_IPS", "").strip() or "127.0.0.1,::1").split(","):
+        try:
+            if addr in ipaddress.ip_network(item.strip(), strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def client_ip(request):
     ip = request.remote or ""
-    if ip in ("127.0.0.1", "::1") or ip.startswith(("172.", "10.", "192.168.")):
+    if trusted_proxy(ip):
         return (request.headers.get("X-Real-IP") or ip)[:45]  # set by our own Nginx only
     return ip[:45]
 
@@ -504,8 +521,7 @@ class WebPlatform(AdminMixin):
         """YooKassa notification. The body is never trusted: the payment is re-read from the API (authoritative) before anything is credited.
         Set YOOKASSA_VERIFY_IP=1 to additionally require the published YooKassa source networks (needs a correct X-Real-IP from Nginx)."""
         if os.getenv("YOOKASSA_VERIFY_IP", "").strip() == "1":
-            ip = request.headers.get("X-Real-IP") or request.headers.get("X-Forwarded-For", "").split(",")[0] or request.remote
-            if not pg.yookassa_ip_ok(ip):
+            if not pg.yookassa_ip_ok(client_ip(request)):
                 return reply(403, {"ok": False})
         gateway = pg.YooKassa.from_env()
         if not gateway.configured or (request.content_length or 0) > 65536:
@@ -516,8 +532,10 @@ class WebPlatform(AdminMixin):
             return reply(400, {"ok": False})
         obj = body.get("object") if isinstance(body, dict) else None
         event = body.get("event") if isinstance(body, dict) else None
+        if isinstance(obj, dict) and event == "refund.succeeded":
+            return await self._yookassa_refund(gateway, obj.get("id"))
         if not isinstance(obj, dict) or event not in ("payment.succeeded", "payment.canceled"):
-            return reply(200, {"ok": True})   # waiting_for_capture, refunds, etc.: nothing to credit
+            return reply(200, {"ok": True})   # waiting_for_capture etc.: nothing to credit
         try:
             payment = await gateway.get_payment(obj.get("id"))
         except pg.GatewayError as exc:
@@ -535,6 +553,31 @@ class WebPlatform(AdminMixin):
         outcome = await self._credit_intent("yookassa", intent_id, f"yk:{payment['id']}", pg.minor_from(amount.get("value")),
                                             str(amount.get("currency") or ""), f"Пополнение ЮKassa (платёж {payment['id']})")
         return reply(200, {"ok": True, "result": outcome})
+
+    async def _yookassa_refund(self, gateway, refund_id):
+        """The refund and its payment are re-read from the API; the debit is idempotent per refund id. Non-200 = YooKassa retries."""
+        try:
+            refund = await gateway.get_refund(refund_id)
+            amount = refund.get("amount") if isinstance(refund.get("amount"), dict) else {}
+            minor = pg.minor_from(amount.get("value"))
+            payment_id = str(refund.get("payment_id") or "")
+            if refund.get("status") != "succeeded" or not refund.get("id") or not payment_id or not minor or minor <= 0 or amount.get("currency") != "RUB":
+                return reply(200, {"ok": True})
+            result = await self.db.refund_yookassa_payment(payment_id, str(refund["id"]), minor)
+            if result.get("unknown"):
+                payment = await gateway.get_payment(payment_id)
+                meta = payment.get("metadata") if isinstance(payment.get("metadata"), dict) else {}
+                intent = await self.db.payment_intent(str(meta.get("intent_id") or ""))
+                if intent and intent["provider"] == "yookassa":   # ours, but not credited yet: ask for a later retry
+                    return reply(503, {"ok": False})
+                log.error("yookassa refund %s for an unknown payment %s", refund["id"], payment_id)
+                return reply(200, {"ok": True})
+        except pg.GatewayError as exc:
+            log.warning("yookassa refund webhook: lookup failed: %s", exc)
+            return reply(502, {"ok": False})
+        if result["deficit"]:
+            log.error("yookassa refund %s: %s credits already spent, manual review", refund["id"], result["deficit"])
+        return reply(200, {"ok": True, "result": "debited" if result["done"] else "duplicate"})
 
     async def cryptobot_webhook(self, request):
         """Crypto Pay `invoice_paid` update: HMAC signature over the raw body, then the invoice is re-read from the API."""
@@ -929,7 +972,8 @@ class WebPlatform(AdminMixin):
             return reply(429, {"ok": False, "error": "Слишком часто. Попробуйте позже."})
         ref = request.cookies.get("gs_ref", "")
         ref = f"r{ref}" if kind == "telegram_login" and re.fullmatch(r"[0-9]{1,15}", ref) else ""  # share-page referral, applied only to a brand-new account
-        response = reply(200, {"ok": True, "link": f"https://t.me/{self.config.bot_username}?start=web_{code}{ref}", "expires_in": 600})
+        response = reply(200, {"ok": True, "link": f"https://t.me/{self.config.bot_username}?start=web_{code}{ref}", "expires_in": 600,
+                               "verify": wa.verify_hint(code, self.config.session_secret)})
         self._tg_cookie(response, ident)
         return response
 
@@ -963,6 +1007,7 @@ class WebPlatform(AdminMixin):
         if ident is None:
             return reply(429, {"ok": False, "error": "Слишком часто. Попробуйте позже."})
         response = reply(200, {"ok": True, "mode": "link" if uid is not None else "login", "code": code, "expires_in": self.BOT_LOGIN_TTL,
+                               "verify": wa.verify_hint(code, self.config.session_secret),
                                "bot": self.config.bot_username, "link": f"https://t.me/{self.config.bot_username}?start=weblogin_{code}"})
         self._tg_cookie(response, ident)
         return response

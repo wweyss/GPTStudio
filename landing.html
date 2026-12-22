@@ -787,7 +787,7 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
  </div>
  <div class="or" id="tg-or">Telegram (если доступен)</div>
  <a class="abtn tgs" id="tg-btn" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#229ED9" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg><span class="lbl" id="tg-label">Telegram — код или QR через бота</span></a>
- <div id="bot-panel" hidden><h3 id="bot-title">Вход через Telegram</h3><a class="btn main" id="bot-go" href="#" target="_blank" rel="noopener">Открыть бота в Telegram →</a><div id="bot-code" aria-live="polite"></div><p class="sub">Нажмите Start в боте или отправьте ему этот код (или команду /code). Код действует 5 минут.</p><div id="bot-qr"></div><div class="err" id="bot-st" role="status"></div><button class="btn" id="bot-back" type="button">← Другие способы входа</button></div>
+ <div id="bot-panel" hidden><h3 id="bot-title">Вход через Telegram</h3><a class="btn main" id="bot-go" href="#" target="_blank" rel="noopener">Открыть бота в Telegram →</a><div id="bot-code" aria-live="polite"></div><p class="sub">Нажмите Start в боте или отправьте ему этот код (или команду /code), затем подтвердите кнопкой. Код действует 5 минут.</p><p class="sub" id="bot-verify"></p><div id="bot-qr"></div><div class="err" id="bot-st" role="status"></div><button class="btn" id="bot-back" type="button">← Другие способы входа</button></div>
  <form id="email-form" hidden>
   <label>E-mail<span class="ewrap"><input id="email" type="email" autocomplete="email" required><button class="esend" id="email-resend" type="button">Отправить код →</button></span></label>
   <label id="code-label" hidden>Код из письма<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
@@ -1236,7 +1236,7 @@ function qrSvg(text){const M=qrMatrix(text);if(!M)return '';const n=M.length,q=2
  async function tgStart(){stopTg();const st=$('bot-st'),d=await api('/api/auth/telegram-bot-login/start',{method:'POST',body:'{}'});
   if(!d.ok){$('auth-msg').textContent=d.error||'Не удалось начать вход через Telegram.';return}
   $('auth-methods').hidden=true;$('tg-btn').hidden=true;$('tg-or').hidden=true;$('email-form').hidden=true;$('bot-panel').hidden=false;st.textContent='Ожидаем подтверждение в Telegram…';
-  $('bot-go').href=d.link;$('bot-go').textContent=d.bot?'Открыть бота @'+d.bot+' →':'Открыть бота в Telegram →';$('bot-code').textContent=d.code.slice(0,3)+' '+d.code.slice(3);$('bot-qr').innerHTML=qrSvg(d.link);
+  $('bot-go').href=d.link;$('bot-go').textContent=d.bot?'Открыть бота @'+d.bot+' →':'Открыть бота в Telegram →';$('bot-code').textContent=d.code.slice(0,3)+' '+d.code.slice(3);$('bot-qr').innerHTML=qrSvg(d.link);$('bot-verify').textContent='Проверочный код: '+d.verify+'. Подтверждайте в боте, только если там показан такой же.';
   const until=Date.now()+d.expires_in*1000;
   tgTimer=setInterval(async()=>{if(Date.now()>until){stopTg();st.textContent='Код устарел. Вернитесь назад и начните заново.';return}
    const r=await api('/api/auth/telegram-bot-login/status');

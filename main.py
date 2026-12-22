@@ -1,6 +1,7 @@
 """GPT Studio: AI navigation, credit balances and Telegram Stars top-ups."""
 import asyncio
 import dataclasses
+import functools
 import re
 import contextvars
 import html
@@ -11,6 +12,7 @@ import secrets
 import time
 from datetime import datetime, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher, F, Router, types
@@ -53,6 +55,7 @@ import bot_support
 from web_platform import WebPlatform, public_reason
 from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import (CURRENCY, PACKAGES, intent_id_from_payload, intent_matches, intent_payload, invoice_kwargs, payment_valid,
+                      drop_pending, load_pending, save_pending,
                       stars_label)
 from pricing import LENGTH_TOKENS, NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, length_out_tokens, text_price
 
@@ -330,18 +333,75 @@ async def welcome(message, referrer_id=None, *, marketing_payload=None):
     )
 
 
-async def confirm_web_code(message, code):
-    """Bot side of the website's Telegram login/link: the real sender id (from Telegram, never from text) confirms a challenge."""
+WEB_STALE = "Ссылка устарела или уже использована. Начните вход на сайте заново."
+
+
+def web_payload(payload):
+    """(code, referrer): the website appends «r<referrer id>» after its 12-character code for visitors of a shared work."""
+    if len(payload) > 13 and payload[12] == "r" and payload[13:].isdigit() and int(payload[13:]) < 2**63:
+        return payload[:12], int(payload[13:])
+    return payload, None
+
+
+async def web_challenge(code):
+    """(config, code_hmac, kind) of a live website challenge; kind is None when there is none."""
     config = WebConfig()
-    # the website appends «r<referrer id>» after its 12-character code when the visitor came from a shared work
-    referrer = int(code[13:]) if len(code) > 13 and code[12] == "r" and code[13:].isdigit() and int(code[13:]) < 2**63 else None
-    if referrer:
-        code = code[:12]
-    await register(message.from_user, referrer)
-    ok = config.secrets_ok and len(code) <= 32 and await db.confirm_telegram_challenge(
-        web_auth.challenge_hmac(code, config.session_secret), message.from_user.id)
-    await message.answer("✅ Готово! Вернитесь на сайт — вход подтверждён." if ok else
-                         "Ссылка устарела или уже использована. Начните вход на сайте заново.", reply_markup=menu())
+    if not config.secrets_ok or not 0 < len(code) <= 32:
+        return config, None, None
+    digest = web_auth.challenge_hmac(code, config.session_secret)
+    return config, digest, await db.telegram_challenge_kind(digest)
+
+
+def web_confirm_keyboard(step, payload, label):
+    return types.InlineKeyboardMarkup(inline_keyboard=[
+        [types.InlineKeyboardButton(text=label, callback_data=f"webauth:{step}:{payload}")],
+        [types.InlineKeyboardButton(text="✖️ Отмена", callback_data="webauth:0:")]])
+
+
+async def confirm_web_code(message, payload):
+    """/start web_* / weblogin_* and typed codes only SHOW what is being asked; nothing is confirmed without the button."""
+    code, _ = web_payload(payload)
+    config, _, kind = await web_challenge(code)
+    if kind is None:
+        await register(message.from_user, web_payload(payload)[1])
+        await message.answer(WEB_STALE, reply_markup=menu())
+        return
+    link = kind == "telegram_link"
+    action = ("привязать ваш Telegram к веб-аккаунту GPT Studio. Владелец того аккаунта получит доступ к вашему балансу и истории"
+              if link else "войти на сайте GPT Studio в ВАШ аккаунт: баланс и история станут доступны в том браузере")
+    await message.answer(
+        f"⚠️ {'Привязка Telegram' if link else 'Вход на сайт'}\n\nКто-то просит {action}.\n\n"
+        f"Проверочный код: {web_auth.verify_hint(code, config.session_secret)}\n\n"
+        "Подтверждайте, только если вы сами сейчас начали это на gptstudioai.ru и на экране показан тот же код. "
+        "Если ссылку или код вам прислал другой человек — это мошенничество, нажмите «Отмена».",
+        reply_markup=web_confirm_keyboard(1, payload, "✅ Привязать" if link else "✅ Войти"))
+
+
+@router.callback_query(F.data.regexp(r"^webauth:[012]:[A-Za-z0-9_-]{0,40}$"))
+async def web_confirm(callback: types.CallbackQuery):
+    """The real sender id (from Telegram, never from text) confirms a challenge. Linking to a Telegram account that already
+    exists merges the web account into it, so it takes a second button."""
+    _, step, payload = callback.data.split(":", 2)
+    await callback.answer()
+    if step == "0":
+        await callback.message.edit_text("Отменено. Доступ никому не выдан.")
+        return
+    code, referrer = web_payload(payload)
+    _, digest, kind = await web_challenge(code)
+    if kind is None:
+        await callback.message.edit_text(WEB_STALE)
+        return
+    uid = callback.from_user.id
+    await register(callback.from_user, referrer)
+    if kind == "telegram_link" and step == "1" and await db.telegram_account(uid) is not None:
+        await callback.message.edit_text(
+            "⚠️ Второе подтверждение\n\nУ вашего Telegram уже есть аккаунт. Веб-аккаунт будет объединён с ним: его входы "
+            "(e-mail, Google, Яндекс) начнут открывать ваш аккаунт, баланс и историю. Отменить объединение самостоятельно нельзя.\n\n"
+            "Продолжайте, только если веб-аккаунт ваш.",
+            reply_markup=web_confirm_keyboard(2, payload, "Да, объединить аккаунты"))
+        return
+    ok = await db.confirm_telegram_challenge(digest, uid)
+    await callback.message.edit_text("✅ Готово! Вернитесь на сайт — подтверждено." if ok else WEB_STALE)
 
 
 def trend_keyboard(gid):
@@ -609,11 +669,11 @@ async def support_submit(message: types.Message, support_id: int, support_force:
 async def start(message: types.Message, command: CommandObject | None = None):
     if command and command.args == "support":
         return await support_menu(message)
-    if command and (command.args or "").startswith("weblogin_") and message.text and message.text.startswith("/start"):
-        await confirm_web_code(message, command.args[9:])
-        return
-    if command and (command.args or "").startswith("web_") and message.text and message.text.startswith("/start"):
-        await confirm_web_code(message, command.args[4:])
+    if command and (command.args or "").startswith(("web_", "weblogin_")) and message.text and message.text.startswith("/start"):
+        if not code_attempt_allowed(message.from_user.id):  # deep links are guessable codes too
+            await message.answer("Слишком много попыток. Подождите 10 минут и начните вход на сайте заново.")
+            return
+        await confirm_web_code(message, command.args.partition("_")[2])
         return
     if command and (command.args or "").startswith("topup_") and message.text and message.text.startswith("/start"):
         package = PACKAGES.get(command.args[6:])
@@ -1348,46 +1408,156 @@ async def pre_checkout(query: types.PreCheckoutQuery):
         await query.answer(ok=False, error_message="Счёт устарел. Открой «Мой баланс» и выбери пакет снова.")
 
 
-@router.message(F.successful_payment)
-async def successful_payment(message: types.Message):
-    payment = message.successful_payment
-    uid = message.from_user.id
+STARS_RETRY_DELAYS = (0, 1, 3)
+STARS_RECONCILE_SECONDS = 600
+STARS_RECONCILE_WINDOW = 7 * 86400   # older history is not replayed: support may already have compensated it by hand
+
+
+async def credit_stars(user, payment):
+    """('credited' | 'duplicate' | 'unrecognized', terms, result). Safe to repeat (charge_id); raises on a transient failure."""
+    uid = user.id
     terms = await paid_terms(payment, uid)
     if terms is None:
-        logging.getLogger(__name__).error("unrecognized payment %s from %s", payment.telegram_payment_charge_id, uid)
-        await message.answer("Платёж получен, но не распознан. Напиши в поддержку и укажи ID платежа: "
-                             + payment.telegram_payment_charge_id)
-        return
+        return "unrecognized", None, None
     credits, stars, intent_id = terms
-    await register(message.from_user)
+    await register(user)
     try:
         fresh = await db.credit_stars_payment(uid, credits, stars, payment.telegram_payment_charge_id, intent_id=intent_id)
     except PaymentMismatch:
-        logging.getLogger(__name__).error("payment %s does not match its invoice", payment.telegram_payment_charge_id)
-        await message.answer("Платёж получен, но не распознан. Напиши в поддержку и укажи ID платежа: "
-                             + payment.telegram_payment_charge_id)
-        return
+        return "unrecognized", None, None
+    return ("credited" if fresh else "duplicate"), terms, fresh
+
+
+async def announce_topup(bot, uid, reply, terms, fresh, charge_id):
+    """Receipt to the payer, the admin notice and the referral notice. The money is already credited here."""
+    credits, stars, _ = terms
     row = await refresh_balance(uid)
-    if not fresh:
-        return  # Telegram redelivered the same payment: already credited, stay silent
     for admin in admin_ids():  # the one routine admin notice: a top-up
         try:
-            await message.bot.send_message(admin, f"💳 Пополнение: {stars} ⭐ → {credits_text(credits)} (аккаунт {uid})")
+            await bot.send_message(admin, f"💳 Пополнение: {stars} ⭐ → {credits_text(credits)} (аккаунт {uid})")
         except TelegramAPIError:
             logging.getLogger(__name__).info("top-up notice was not delivered to an admin")
     referrer = getattr(fresh, "referrer_id", None)
     if referrer:
         await refresh_balance(referrer)
         try:
-            await message.bot.send_message(referrer, f"🎉 Твой друг впервые пополнил баланс: тебе начислено "
-                                                     f"{credits_text(REFERRAL_BONUS)} (бонус {BONUS_TTL_DAYS} дней).")
+            await bot.send_message(referrer, f"🎉 Твой друг впервые пополнил баланс: тебе начислено "
+                                             f"{credits_text(REFERRAL_BONUS)} (бонус {BONUS_TTL_DAYS} дней).")
         except TelegramAPIError:
             logging.getLogger(__name__).info("referrer notification was not delivered")
-    await message.answer(
+    await reply(
         f"✅ Оплата получена: {stars} ⭐\nЗачислено на основной баланс: {credits_text(credits)}\n"
         f"💎 Баланс: {credits_text(row['balance'])} (основные: {row['paid_credits']}, бонусные: {row['bonus_credits']})\n"
         + (f"🎁 Бонус за приглашение: +{credits_text(REFERRAL_BONUS)}\n" if referrer else "")
-        + f"ID платежа: {payment.telegram_payment_charge_id}", reply_markup=menu())
+        + f"ID платежа: {charge_id}", reply_markup=menu())
+
+
+def stars_record(user, payment):
+    return {"user_id": user.id, "username": user.username, "full_name": user.full_name,
+            **{k: getattr(payment, k) for k in ("currency", "total_amount", "invoice_payload", "telegram_payment_charge_id")}}
+
+
+@router.message(F.successful_payment)
+async def successful_payment(message: types.Message):
+    """Polling acknowledges the update whatever happens here, so a failed crediting is retried, then saved for the
+    reconciliation loop (which also re-reads Telegram's own transaction list)."""
+    payment = message.successful_payment
+    uid = message.from_user.id
+    charge = payment.telegram_payment_charge_id
+    log = logging.getLogger(__name__)
+    for delay in STARS_RETRY_DELAYS:
+        await asyncio.sleep(delay)
+        try:
+            outcome, terms, fresh = await credit_stars(message.from_user, payment)
+            break
+        except Exception:
+            log.warning("payment %s was not credited, retrying", charge, exc_info=True)
+    else:
+        record = stars_record(message.from_user, payment)
+        log.critical("payment NOT credited yet, will be reconciled: %s", record)  # the raw payload survives in the log
+        root = WebConfig().storage_path
+        if root:
+            try:
+                await asyncio.to_thread(save_pending, root, record)
+            except OSError:
+                log.exception("pending payment %s could not be saved", charge)
+        await message.answer("Платёж получен, зачисление задерживается — монетки поступят автоматически. ID платежа: " + charge)
+        return
+    if outcome == "unrecognized":
+        log.error("unrecognized payment %s from %s", charge, uid)
+        await message.answer("Платёж получен, но не распознан. Напиши в поддержку и укажи ID платежа: " + charge)
+    elif outcome == "credited":  # 'duplicate' = Telegram redelivered the same payment: stay silent
+        await announce_topup(getattr(message, "bot", None), uid, message.answer, terms, fresh, charge)
+
+
+async def stars_transactions(bot):
+    """Every Telegram Stars transaction of the bot (the API returns them oldest first)."""
+    offset, items = 0, []
+    while True:
+        page = (await bot.get_star_transactions(offset=offset, limit=100)).transactions
+        items += page
+        if len(page) < 100:
+            return items
+        offset += len(page)
+
+
+async def reconcile_stars(bot, now=None):
+    """Credit payments that were saved as pending or that Telegram lists and the ledger does not. Idempotent by charge_id."""
+    log = logging.getLogger(__name__)
+    now = now or datetime.now(timezone.utc)
+    root = WebConfig().storage_path
+
+    async def settle(user, payment):
+        charge = payment.telegram_payment_charge_id
+        try:
+            outcome, terms, fresh = await credit_stars(user, payment)
+        except Exception:
+            log.warning("payment %s is still not credited", charge, exc_info=True)
+            return
+        if outcome == "unrecognized":
+            log.error("unrecognized payment %s from %s", charge, user.id)
+        if root:
+            drop_pending(root, charge)
+        if outcome != "credited":
+            return
+        log.warning("payment %s of %s credited by reconciliation", charge, user.id)
+        try:
+            await announce_topup(bot, user.id, functools.partial(bot.send_message, user.id), terms, fresh, charge)
+        except Exception:
+            log.info("receipt for %s was not delivered", charge, exc_info=True)
+
+    pending = await asyncio.to_thread(load_pending, root) if root else []
+    try:
+        history = await stars_transactions(bot)
+    except Exception:
+        log.warning("Stars transaction list is unavailable", exc_info=True)
+        history = []
+    refunded = {t.id for t in history if t.receiver is not None}
+    for record in pending:
+        if record["telegram_payment_charge_id"] in refunded:  # returned before it was ever credited
+            drop_pending(root, record["telegram_payment_charge_id"])
+            continue
+        user = types.User(id=record["user_id"], is_bot=False, first_name=record["full_name"] or "-", username=record["username"])
+        await settle(user, SimpleNamespace(**{k: record[k] for k in ("currency", "total_amount", "invoice_payload", "telegram_payment_charge_id")}))
+    for item in history:
+        source = item.source
+        if (source is None or item.id in refunded or getattr(source, "type", None) != "user" or not getattr(source, "invoice_payload", None)
+                or getattr(source, "transaction_type", None) not in (None, "invoice_payment")
+                or (now - item.date).total_seconds() > STARS_RECONCILE_WINDOW):
+            continue
+        await settle(source.user, SimpleNamespace(currency=CURRENCY, total_amount=item.amount,
+                                                  invoice_payload=source.invoice_payload, telegram_payment_charge_id=item.id))
+
+
+async def stars_reconcile_loop(bot):
+    while True:
+        try:
+            await reconcile_stars(bot)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logging.getLogger(__name__).warning("Stars reconciliation failed", exc_info=True)
+        await asyncio.sleep(STARS_RECONCILE_SECONDS)
 
 
 @router.message(F.refunded_payment)
@@ -2443,6 +2613,7 @@ async def main():
             monitor = start_balance_monitor(bot)
             radar = start_ai_radar(bot)
             cleanup = asyncio.create_task(history_cleanup_loop(db))
+            stars_sync = asyncio.create_task(stars_reconcile_loop(bot))
             enhance_pricing = enhance_prices_ref = EnhancePricing(db)
             await enhance_pricing.start()
             price_sync = asyncio.create_task(enhance_pricing.run())
@@ -2497,6 +2668,7 @@ async def main():
                     await support_routing.close()
                 avatar_sync.cancel()
                 cleanup.cancel()
+                stars_sync.cancel()
                 price_sync.cancel()
                 if provider_sync:
                     provider_sync.cancel()
@@ -2507,7 +2679,7 @@ async def main():
                 if radar:
                     radar.cancel()
                 await shutdown_web_service(web_runner, jobs)
-                await asyncio.gather(avatar_sync, cleanup, price_sync, *([monitor] if monitor else []), *([radar] if radar else []), return_exceptions=True)
+                await asyncio.gather(avatar_sync, cleanup, stars_sync, price_sync, *([monitor] if monitor else []), *([radar] if radar else []), return_exceptions=True)
     finally:
         await db.close()
 
