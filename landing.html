@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<script>/* the site ships no Service Worker: drop any leftover one and its Cache Storage so mobile browsers never serve stale assets */try{if(navigator.serviceWorker)navigator.serviceWorker.getRegistrations().then(function(l){l.forEach(function(r){r.unregister()})}).catch(function(){});if(window.caches)caches.keys().then(function(k){k.forEach(function(n){caches.delete(n)})}).catch(function(){})}catch(e){}</script>
 <script>
 // Telegram Mini App launches (fragment tgWebApp*) never see the landing page: decide before first paint.
 if (/tgWebApp(Data|Platform|Version)/.test(location.hash) || /[?&](data|tok|sig)=/.test(location.search)) { location.replace('/miniapp' + location.search + location.hash); }

@@ -2379,7 +2379,7 @@ def start_ai_radar(bot):
     if not ai_radar.enabled():
         return None
     target = ai_radar.chat_id()
-    return asyncio.create_task(ai_radar.monitor_loop(lambda text: bot.send_message(target, text, disable_web_page_preview=True)))
+    return asyncio.create_task(ai_radar.monitor_loop(lambda text: bot.send_message(target, text, parse_mode="HTML", disable_web_page_preview=True)))
 
 
 async def history_cleanup_loop(database, interval=3600):
