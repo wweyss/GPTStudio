@@ -31,7 +31,7 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 - Hero cards (`.vcard`): `linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02))`, `blur(18px)`, shadow `0 18px 50px rgba(0,0,0,.32)`.
 - Accent panels (`.pbox`, `.cbox`): `linear-gradient(160deg,#1a140d,#100d09)`, border `rgba(var(--ac),.35)`.
 - Admin tables: wrapper `rgba(11,17,29,.86)`, `blur(14px)`, border `rgba(255,255,255,.08)`, radius `18px`.
-- Popovers: shadow `0 14px 34px rgba(0,0,0,.5)`; header `blur(12–14px)`. Heavy blur is dropped under `.gs-lite`.
+- Popovers: shadow `0 14px 34px rgba(0,0,0,.5)`; header `blur(12–14px)`. Heavy blur is dropped under `.gs-lite`. On iOS and screens ≤768px (`html.gs-flat`, rules at the end of `themes.css`) there is no `backdrop-filter` at all: floating surfaces get a 96% `--panel` fill, the studio wall is not blurred, and at most two card videos play.
 
 ## 3. Typography & Sizing
 - Studio: `--font` = `"Roboto",system-ui,-apple-system,"Segoe UI",Arial,sans-serif` (dyslexia variant `"Andika"`); code uses `--mono`. Landing: `system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`, body `16px/1.55`.

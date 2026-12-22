@@ -125,7 +125,7 @@ test('selects: dynamic one-line hint updates on change (engine, price, charge so
   t.els['text-select'].value = 'primary'; t.els['text-select'].handlers.change();
   assert.strictEqual(t.els['text-hint'].textContent, 'DeepSeek V4 • от 1 🪙 — быстрые ответы, можно с бонусов');
   t.els['text-select'].value = 'sonnet55'; t.els['text-select'].handlers.change();
-  assert.ok(/^Claude Sonnet 5\.5 • от 9 🪙 — .*основной баланс$/.test(t.els['text-hint'].textContent));
+  assert.ok(/^Claude Sonnet 5\.6 • от 9 🪙 — .*основной баланс$/.test(t.els['text-hint'].textContent));
   t.els['assist-model'].value = 'haiku'; t.els['assist-model'].handlers.change();
   assert.ok(t.els['assist-hint'].textContent.startsWith('Claude Haiku 5.5 • от 2 🪙 — '));
 });

@@ -3,7 +3,7 @@
 * A provider with no API key is simply not available: it drops out of every chain, nothing crashes (OpenRouter-only setups keep working).
 * `proxyapi` (ruble-invoiced, Russian host) is called directly (use_proxy False); every other provider goes through the explicit Xray proxy.
 * Direct text providers other than OpenRouter need a VERIFIED model id per catalog model: a built-in map for the few ids that are known, else
-  PROVIDER_MODEL_IDS_JSON {"requesty": {"anthropic/claude-sonnet-5.5": "<their id>"}}. A model without an id for a provider never uses that link.
+  PROVIDER_MODEL_IDS_JSON {"requesty": {"anthropic/claude-sonnet-5.6": "<their id>"}}. A model without an id for a provider never uses that link.
 * Secrets never leave this module: `status()` exposes only configured true / false.
 """
 import json

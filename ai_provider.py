@@ -157,6 +157,10 @@ def reasoning_param(model: str, max_tokens: int, level: str = "low") -> dict:
     return {"effort": level}
 
 
+# Claude 5.5 / 5.6: thinking is mandatory (no effort "none") and sampling parameters are not accepted.
+CLAUDE_FIXED = re.compile(r"claude-(sonnet|opus)-5[.-][56]")
+
+
 def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None, temperature: float | None = None, reasoning_off: bool = True, prompt_cache: str = "", vendor: str = "openrouter", role_prompt: str | None = None):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     # Stable prefix first (prefix caching at DeepSeek / OpenAI matches the longest identical start); the parts that vary between
@@ -190,7 +194,8 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         "stream": False,
         "usage": {"include": True},  # ask OpenRouter for the real usage.cost
     }
-    if temperature is not None:
+    fixed = bool(CLAUDE_FIXED.search(model))
+    if temperature is not None and not fixed:
         body["temperature"] = max(0.0, min(float(temperature), 2.0))
     if reasoning_mode is not None:
         # Catalog-driven (OpenRouter `reasoning`): toggleable models think only when the user asked (effort "none" = off, so no hidden
@@ -199,7 +204,7 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
             if reasoning:
                 body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low")
             elif reasoning_off:
-                body["reasoning"] = {"effort": "none"}
+                body["reasoning"] = {"effort": "low", "exclude": True} if fixed else {"effort": "none"}   # fixed: the cheapest hidden thinking
             # else: this model id rejects effort "none": Off = no `reasoning` field at all (never a silent «medium»: no hidden thinking is paid for)
     elif reasoning and supports_reasoning(model):
         body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low")  # visible chain of thought; its tokens count inside max_tokens and the real usage.cost

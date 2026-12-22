@@ -17,7 +17,7 @@
 
 Проверены без изменений: Nano Banana (`google/gemini-nano-banana-3`, `google/gemini-3-pro-image-preview`, `google/gemini-2.5-flash-image`,
 `google/gemini-3.1-flash-lite-image`), Seedream 5.0 (`bytedance-seed/seedream-5-0-flash`), Seedance 2.5 (`bytedance/seedance-2.5`),
-HappyWan (`alibaba/happywan`). Claude Sonnet 4.6 убран, слот `claude` ведёт на `sonnet55` (`anthropic/claude-sonnet-5.5`, $2 / $10 за 1M токенов).
+HappyWan (`alibaba/happywan`). Claude Sonnet 4.6 убран, слот `claude` ведёт на `sonnet55` (`anthropic/claude-sonnet-5.6`, $2 / $10 за 1M токенов).
 
 ## Улучшатор промптов
 
@@ -25,10 +25,10 @@ HappyWan (`alibaba/happywan`). Claude Sonnet 4.6 убран, слот `claude` �
 
 * «Быстро» — самая дешёвая по живому тарифу модель из `FAST_CANDIDATES` (DeepSeek V4.1 Flash / V4, Claude Haiku 5.5, Gemini 2.5 Flash Lite /
   3.1 Flash Lite, GPT-4o mini) для типового объёма 300 + 250 токенов;
-* «Креативно» — `anthropic/claude-sonnet-5.5`.
+* «Креативно» — `anthropic/claude-sonnet-5.6`.
 
 Модель и цена сохраняются в `openrouter_price_cache`; запрос улучшения уходит именно в сохранённую модель, цена приходит на фронтенд в
-`/api/auth/me` → `enhance_prices`. На 2026-12-15: «Быстро» = `deepseek/deepseek-v4.1-flash-1214` → 1 монета, «Креативно» = Sonnet 5.5 → 3 монеты.
+`/api/auth/me` → `enhance_prices`. На 2026-12-15: «Быстро» = `deepseek/deepseek-v4.1-flash-1214` → 1 монета, «Креативно» = Sonnet 5.6 → 3 монеты.
 
 ## Голос
 
