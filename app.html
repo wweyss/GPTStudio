@@ -3969,7 +3969,7 @@ const GQ={items:new Map(),open:false,timer:0,tick:0,box:null,epoch:0,pending:nul
   if(GQ.box){GQ.box.hidden=true;GQ.box.replaceChildren()}
   GQ.draw()
  },
- add(id,model,prompt,snap){GQ.items.set(String(id),{snap,id:String(id),model,prompt:String(prompt||'').slice(0,120),status:'queued',started:Date.now(),unseen:false});GQ.show(true,true)},
+ add(id,model,prompt,snap){GQ.items.set(String(id),{snap,id:String(id),model,prompt:String(prompt||'').slice(0,120),status:'queued',started:Date.now(),unseen:false});GQ.draw();GQ.poll(true)},
  show(on,brief){
   GQ.open=on;clearTimeout(GQ.timer);
   if(on&&brief)GQ.timer=setTimeout(()=>GQ.show(false),6000);
