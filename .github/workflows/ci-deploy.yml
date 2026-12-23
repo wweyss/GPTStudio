@@ -46,6 +46,11 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
+      - name: Install FFmpeg for video reference and audio tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
 

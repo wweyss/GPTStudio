@@ -214,6 +214,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     image: 'prompt',
     video: 'prompt',
     edit: 'edit-prompt',
+    music: 'music-prompt',
   }
   let key = 'image',
     items = [],
@@ -464,9 +465,9 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       'Что изменить на фото?',
     ][keys.indexOf(k)]
     ta.maxLength = mini && k === 'edit' ? 500 : 1000
-    ta.hidden = mini && k === 'music'
+    ta.hidden = mini && k === 'music' && !document.getElementById('music-prompt')
     ta.value = drafts[k] || ''
-    $('.go').textContent = ta.hidden ? 'Как создать музыку' : 'Создать'
+    $('.go').textContent = ta.hidden ? 'Открыть музыку' : 'Создать'
     notice.textContent = ''
   }
   ta.oninput = () => {

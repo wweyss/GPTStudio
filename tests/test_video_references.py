@@ -24,6 +24,17 @@ GIF = b"GIF89a" + b"\x00" * 20
 LINK = "https://gptstudioai.ru/api/public/job-input/token"
 
 
+def playable_mp4(seconds):
+    """The mute path remuxes a real video stream. Header-only mp4() is for parser tests."""
+    import subprocess
+    import tempfile
+    with tempfile.NamedTemporaryFile(suffix=".mp4") as clip:
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi",
+                        "-i", "color=s=32x32:r=10", "-t", str(seconds), "-c:v", "libx264", "-threads", "1",
+                        "-movflags", "+faststart", clip.name], check=True, timeout=15)
+        return clip.read()
+
+
 def mp4(seconds, brand=b"isom", scale=1000):
     ftyp = struct.pack(">I4s4sI", 16, b"ftyp", brand, 0)
     mvhd = struct.pack(">I4sB3xIIII", 28, b"mvhd", 0, 0, 0, scale, int(seconds * scale)) + b"\x00" * 80

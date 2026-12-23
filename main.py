@@ -214,9 +214,73 @@ async def mini_app_catalog():
     return items
 
 
+telegram_jobs = None
+
+
+def telegram_models(kind, prices):
+    """Expose one ready default per video family. Clip-driven tools need their own input forms."""
+    legacy = {"image": mc.IMAGE, "video": mc.VIDEO, "music": mc.MUSIC, "text": mc.TEXT}
+    if telegram_jobs is None:
+        return legacy[kind]
+    selected = {}
+    for spec in mc.CATALOG:
+        if spec.kind != kind or spec.hidden or spec.bot_only or spec.model in (mc.MOTION_MODEL, mc.V2V_MODEL):
+            continue
+        item = prices.get(spec.key)
+        if not item or item.get("hidden"):
+            continue
+        group = spec.group if kind == "video" and spec.group else spec.key
+        previous = selected.get(group)
+        if previous and not (prices[previous.key].get("unavailable") or prices[previous.key].get("soon")):
+            continue
+        selected[group] = spec
+    return tuple(selected.values())
+
+
+async def telegram_copy(tid, job, stored, storage):
+    # Re-check the link after the queue wait. Never send to a target supplied by a client.
+    if await db.telegram_account(tid) != job["user_id"]:
+        return
+    if stored is None:
+        await web_bot.send_message(tid, "Генерация не удалась. Резерв снят. Попробуй изменить запрос.")
+        return
+    try:
+        if stored.get("text"):
+            for start in range(0, len(stored["text"]), 1800):
+                await web_bot.send_message(tid, stored["text"][start:start + 1800])
+        for file in stored.get("files", []):
+            kind = file["mime"].split("/")[0]
+            if kind == "image" and mc.ALL[job["model_slot"]].kind == "music":
+                continue  # cover artwork stays with the track in the library
+            path = storage.path(file["key"])
+            send = {"image": web_bot.send_photo, "video": web_bot.send_video, "audio": web_bot.send_audio}[kind]
+            await send(tid, types.FSInputFile(path, filename=file["name"]),
+                       caption=f'{mc.ALL[job["model_slot"]].title} · Сохранено в библиотеке')
+    except Exception:
+        await web_bot.send_message(tid, "Готово! Копия не поместилась в чат или не загрузилась. Открой библиотеку GPT Studio.")
+
+
+async def queue_media(message, uid, spec, prompt, max_credits=None, **options):
+    account = await db.telegram_account(uid)
+    if account is None:
+        await message.answer("Открой /start и повтори запрос.")
+        return
+    form = {"action": "photo_edit" if spec.kind == "edit" else "generate", "model": spec.key,
+            "request_id": f"bot-{uid}-{message.message_id}", "prompt": prompt, **options}
+    try:
+        status, body = await telegram_jobs.submit(account, form, telegram_id=uid, max_credits=max_credits)
+    except Exception:
+        logging.getLogger(__name__).exception("Telegram job submission failed")
+        await message.answer("Не удалось проверить статус. Посмотри очередь в GPT Studio перед повтором.")
+        return
+    await message.answer("⏳ Запрос принят. Результат появится в библиотеке и в этом чате."
+                         if status == 202 else body["error"], reply_markup=menu())
+
+
 async def mini_app_profile(uid, who):
     """Fresh PostgreSQL snapshot for POST /api/miniapp/profile (same shape as the signed URL payload, plus total balance)."""
-    row = await db.balances(uid)
+    account = await db.telegram_account(uid) if telegram_jobs is not None else uid
+    row = await db.balances(account) if account is not None else None
     if not row:
         return None
     items = await mini_app_catalog()
@@ -224,7 +288,14 @@ async def mini_app_profile(uid, who):
     snap = {"id": uid, "name": who.get("name") or cached.get("name", ""), "username": who.get("username") or cached.get("username", ""),
             "balance": row["balance"], "paid_credits": row["paid_credits"], "bonus_credits": row["bonus_credits"],
             "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars, "rub": p.rub} for p in PACKAGES.values()], "catalog": items}
-    return {**web_profile(snap), "balance": row["balance"]}
+    profile = {**web_profile(snap), "balance": row["balance"]}
+    if telegram_jobs is not None and items:
+        prices = {i["key"]: i for i in items}
+        profile["studio"] = [prices[s.key] for kind in ("text", "image", "video", "music")
+                             for s in telegram_models(kind, prices)] + [
+            i for i in items if i["kind"] == "edit" and i.get("edit_tier") in mc.PICKER_TIERS]
+        profile["segments"] = [prices[s.key] for s in mc.VIDEO_LONG if s.key in prices]
+    return profile
 
 
 async def remember_profile(user, row):
@@ -754,12 +825,12 @@ async def catalog_card(uid, category):
         lines = ["🧠 Каталог · Текст\n"] + [line(s.key, " за запрос") for s in mc.TEXT]
         lines.append("\nЦена «от» — старт запроса; итог считается по длине ответа.\nВ разделе AI-диалоги можно выбрать модель.")
     elif category == "image":
-        lines = ["🧠 Каталог · Фото\n"] + [line(s.key, " за изображение") for s in mc.IMAGE]
-        lines += [f"🪄 Фоторедактор {mc.hint_line(s, prices[s.key])}" for s in mc.EDIT]
+        lines = ["🧠 Каталог · Фото\n"] + [line(s.key, " за изображение") for s in telegram_models("image", prices)]
+        lines += [f"🪄 Фоторедактор {mc.hint_line(s, prices[s.key])}" for s in mc.EDIT if s.key in prices]
         lines.append("\nОткрой AI-студию, чтобы создать или отредактировать фото.")
     else:
-        lines = ["🧠 Каталог · Видео и музыка\n"] + [line(s.key, " за 5 сек.") for s in mc.VIDEO]
-        lines += [f"{prices[s.key]['name']} — {mc.price_label(prices[s.key])}" for s in mc.MUSIC]
+        lines = ["🧠 Каталог · Видео и музыка\n"] + [line(s.key, f" за {s.duration} сек.") for s in telegram_models("video", prices)]
+        lines += [f"{prices[s.key]['name']} — {mc.price_label(prices[s.key])}" for s in telegram_models("music", prices)]
     return "\n\n".join(lines)
 
 
@@ -857,12 +928,18 @@ async def studio(message: types.Message):
     uid = message.from_user.id
     await navigate(uid, "studio")
     prices = await price_map() if ai_config else {}
+    def starting_price(kind):
+        values = [prices[s.key]["price"] for s in telegram_models(kind, prices)
+                  if not prices[s.key].get("soon") and not prices[s.key].get("unavailable")]
+        return f"от 🪙 {min(values)}" if values else "временно недоступно"
+
     await message.answer(
         "🎨 GPT STUDIO · ТВОРЧЕСТВО\n\nСоздавай, экспериментируй, собирай свои идеи.\n\n"
-        + (f"🖼 Фото — от 🪙 {min(prices[s.key]['price'] for s in mc.IMAGE)}\n"
+        + (f"🖼 Фото — {starting_price('image')}\n"
            f"🪄 Фоторедактор — {edit_prices_line(prices)}\n"
-           f"🎬 Видео 5 сек — от 🪙 {min(prices[s.key]['price'] for s in mc.VIDEO)}\n"
-           f"🎵 Музыка — от 🪙 {min(prices[s.key]['price'] for s in mc.MUSIC)}\n" if ai_config else "Генерация временно недоступна.\n")
+           f"🎬 Видео — {starting_price('video')}\n"
+           f"🎵 Музыка — {starting_price('music')}\n" if ai_config else "Генерация временно недоступна.\n")
+        + ("\nГотовые работы появятся в этом чате и в библиотеке.\n" if telegram_jobs else "")
         + "\nВыбери инструмент:",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
             [types.InlineKeyboardButton(text="🖼 Создать изображение", callback_data="studio:draw")],
@@ -873,26 +950,28 @@ async def studio(message: types.Message):
 
 
 def edit_prices_line(prices):
-    return " · ".join(f"{s.title} {mc.price_label(prices[s.key])}" for s in mc.EDIT)
+    return " · ".join(f"{s.title} {mc.price_label(prices[s.key])}" for s in mc.EDIT if s.key in prices)
 
 
 def edit_markup(uid, prices):
     """Tier switch (with the chosen tier marked) + the 8 quick scenarios, two per row."""
     chosen = edit_tier.get(uid, mc.DEFAULT_EDIT_TIER)
     tiers = [types.InlineKeyboardButton(text=("✓ " if chosen == key else "") + f"{s.title} ({mc.price_label(prices[s.key])})",
-                                        callback_data=f"edtier:{key}") for key, s in mc.EDIT_TIERS.items()]
+                                        callback_data=f"edtier:{key}") for key, s in mc.EDIT_TIERS.items() if key in mc.PICKER_TIERS and s.key in prices]
     actions = [types.InlineKeyboardButton(text=label, callback_data=f"edit:{key}") for key, (label, _, _) in mc.EDIT_ACTIONS.items()]
     return types.InlineKeyboardMarkup(inline_keyboard=[tiers] + [actions[i:i + 2] for i in range(0, len(actions), 2)])
 
 
 def edit_card(uid, prices):
+    if not mc.edit_tier_enabled(edit_tier.get(uid, mc.DEFAULT_EDIT_TIER)):
+        edit_tier[uid] = mc.default_edit_tier()
     spec = mc.EDIT_TIERS[edit_tier.get(uid, mc.DEFAULT_EDIT_TIER)]
     return f"🪄 Фоторедактор\n{mc.hint_line(spec, prices[spec.key])}\n\nВыбери уровень и сценарий, затем пришли фото."
 
 
 def pick_buttons(prefix, specs, prices, chosen=None):
     return types.InlineKeyboardMarkup(inline_keyboard=[[types.InlineKeyboardButton(
-        text=("✓ " if chosen == s.key else "") + f"{s.title} — {mc.price_label(prices[s.key])}",
+        text=("✓ " if chosen == s.key else "") + s.title + (f" · {s.duration} с" if s.kind == "video" else "") + f" — {mc.price_label(prices[s.key])}",
         callback_data=f"{prefix}:{s.key}")] for s in specs])
 
 
@@ -911,21 +990,24 @@ async def studio_tool(callback: types.CallbackQuery):
         chosen = image_choice.get(uid, DEFAULT_IMAGE)
         await callback.message.answer(
             "🖼 Создание изображения\n\nВыбери модель, затем напиши идею одним сообщением.\nНапример: Город будущего на берегу моря\n"
-            "Описание будет передано внешнему поставщику модели.", reply_markup=pick_buttons("imgm", mc.IMAGE, prices, chosen))
+            "Описание будет передано внешнему поставщику модели.", reply_markup=pick_buttons("imgm", telegram_models("image", prices), prices, chosen))
     elif key == "edit":
         await callback.message.answer(edit_card(uid, prices), reply_markup=edit_markup(uid, prices))
     elif key == "video":
-        await callback.message.answer("🎬 Видео · 5 секунд\n\nВыбери модель, затем опиши сцену одним сообщением. Генерация занимает несколько минут.",
-                                      reply_markup=pick_buttons("vidm", mc.VIDEO, prices))
+        await callback.message.answer("🎬 Создать видео\n\nВыбери модель, затем опиши сцену одним сообщением. Генерация занимает несколько минут.",
+                                      reply_markup=pick_buttons("vidm", telegram_models("video", prices), prices))
     else:
-        await callback.message.answer("🎵 Создать музыку\n\nВыбери тип: 🎤 песня со словами или 🎹 минус / бит.",
-                                      reply_markup=pick_buttons("musm", mc.MUSIC, prices))
+        await callback.message.answer("🎵 Создать музыку\n\nВыбери нейросеть. Затем пришли стиль и, если хочешь, текст песни.",
+                                      reply_markup=pick_buttons("musm", telegram_models("music", prices), prices))
 
 
 @router.callback_query(F.data.startswith("imgm:"))
 async def choose_image_model(callback: types.CallbackQuery):
     uid = callback.from_user.id
-    spec = next((s for s in mc.IMAGE if s.key == callback.data.split(":")[1]), None)
+    prices = await price_map()
+    choices = telegram_models("image", prices)
+    spec = next((s for s in choices if s.key == callback.data.split(":")[1]
+                 and not prices[s.key].get("unavailable") and not prices[s.key].get("soon")), None)
     await register(callback.from_user)
     if not spec:
         await callback.answer("Модель недоступна.", show_alert=True)
@@ -933,14 +1015,19 @@ async def choose_image_model(callback: types.CallbackQuery):
     await navigate(uid, "studio")
     image_choice[uid] = spec.key
     await callback.answer(f"Выбрано: {spec.title}")
-    await callback.message.edit_reply_markup(reply_markup=pick_buttons("imgm", mc.IMAGE, await price_map(), spec.key))
-    await callback.message.answer(mc.hint_line(spec, (await price_map())[spec.key]) + "\nНапиши идею одним сообщением.")
+    markup = pick_buttons("imgm", choices, prices, spec.key)
+    if callback.message.reply_markup != markup:
+        await callback.message.edit_reply_markup(reply_markup=markup)
+    await callback.message.answer(mc.hint_line(spec, prices[spec.key]) + "\nНапиши идею одним сообщением.")
 
 
 @router.callback_query(F.data.startswith("vidm:"))
 async def choose_video_model(callback: types.CallbackQuery):
     uid = callback.from_user.id
-    spec = next((s for s in mc.VIDEO if s.key == callback.data.split(":")[1]), None)
+    prices = await price_map()
+    choices = telegram_models("video", prices)
+    spec = next((s for s in choices if s.key == callback.data.split(":")[1]
+                 and not prices[s.key].get("unavailable") and not prices[s.key].get("soon")), None)
     await register(callback.from_user)
     if not spec:
         await callback.answer("Модель недоступна.", show_alert=True)
@@ -948,26 +1035,29 @@ async def choose_video_model(callback: types.CallbackQuery):
     await navigate(uid, "studio")
     video_choice[uid] = spec.key
     await callback.answer(f"Выбрано: {spec.title}")
-    await callback.message.answer(f"🎬 {mc.hint_line(spec, (await price_map())[spec.key])}\nОпиши видео одним сообщением (до 4000 символов).")
+    await callback.message.answer(f"🎬 {mc.hint_line(spec, prices[spec.key])}\nОпиши видео одним сообщением (до 4000 символов).")
 
 
 @router.callback_query(F.data.startswith("musm:"))
 async def choose_music_mode(callback: types.CallbackQuery):
     uid = callback.from_user.id
-    spec = next((s for s in mc.MUSIC if s.key == callback.data.split(":")[1]), None)
+    prices = await price_map()
+    choices = telegram_models("music", prices)
+    spec = next((s for s in choices if s.key == callback.data.split(":")[1]
+                 and not prices[s.key].get("unavailable") and not prices[s.key].get("soon")), None)
     await register(callback.from_user)
     if not spec:
         await callback.answer("Недоступно.", show_alert=True)
         return
-    if not music_provider.model_enabled("suno" if spec.key == "song" else "minimax_music"):
+    if not music_provider.model_enabled({"song": "suno", "beat": "minimax_music"}.get(spec.key, spec.key)):
         await callback.answer("Музыка скоро появится.", show_alert=True)
         return
     await navigate(uid, "studio")
     music_choice[uid] = spec.key
     await callback.answer()
     hint = ("Первой строкой напиши стиль (например: поп, женский вокал), со второй строки — текст песни."
-            if spec.key == "song" else "Опиши стиль и настроение (например: lo-fi, спокойный, пианино).")
-    await callback.message.answer(f"{mc.hint_line(spec, (await price_map())[spec.key])}\n{hint}")
+            if spec.key != "beat" else "Опиши стиль и настроение (например: lo-fi, спокойный, пианино).")
+    await callback.message.answer(f"{mc.hint_line(spec, prices[spec.key])}\n{hint}")
 
 
 @router.callback_query(F.data.startswith("edtier:"))
@@ -975,7 +1065,7 @@ async def choose_edit_tier(callback: types.CallbackQuery):
     uid = callback.from_user.id
     tier = callback.data.split(":")[1]
     await register(callback.from_user)
-    if tier not in mc.EDIT_TIERS or not ai_config:
+    if tier not in mc.PICKER_TIERS or not mc.edit_tier_enabled(tier) or not ai_config:
         await callback.answer("Кнопка недоступна.", show_alert=True)
         return
     edit_tier[uid] = tier
@@ -995,7 +1085,10 @@ async def choose_edit_action(callback: types.CallbackQuery):
         await callback.answer("Кнопка недоступна.", show_alert=True)
         return
     await navigate(uid, "studio")
-    tier = edit_tier.get(uid, mc.DEFAULT_EDIT_TIER)
+    tier = edit_tier.get(uid, mc.default_edit_tier())
+    if not mc.edit_tier_enabled(tier):
+        await callback.answer("Выбери доступную нейросеть.", show_alert=True)
+        return
     edit_drafts[uid] = {"action": action, "photo": None, "expires": time.monotonic() + 600, "tier": tier}
     await callback.answer()
     spec = mc.EDIT_TIERS[tier]
@@ -1023,8 +1116,11 @@ async def preview_text(message: types.Message, prompt: str):
         return
     spec = mc.ALL[image_choice.get(uid, DEFAULT_IMAGE)]
     q = await mc.quote(spec)
+    if not q.available:
+        await message.answer("Выбери доступную нейросеть в AI-студии.")
+        return
     nonce = secrets.token_hex(8)
-    preview_drafts[uid] = (nonce, prompt, time.monotonic() + 300)
+    preview_drafts[uid] = (nonce, prompt, time.monotonic() + 300, spec.key, q.credits)
     await message.answer(
         f"🖼 {spec.title} · {credits_text(q.credits)}\n\nВыбери формат. Текст описания будет передан внешнему поставщику модели. "
         "Если сервис вернёт ошибку, кредиты вернутся.",
@@ -1115,8 +1211,11 @@ def studio_progress(kind, spec, q):
 async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, key: str | None = None, studio: bool = False,
                     max_credits: int | None = None, refs=None):
     spec = mc.ALL.get(key or image_choice.get(uid, DEFAULT_IMAGE))
-    if spec is None or spec.kind != "image":
-        spec = mc.ALL[DEFAULT_IMAGE]
+    if spec is None or spec.kind != "image" or spec.hidden:
+        await message.answer("Модель недоступна. Выбери другую.")
+        return
+    if telegram_jobs is not None:
+        return await queue_media(message, uid, spec, prompt, max_credits, ratio=ratio, images=refs)
     q = await mc.quote(spec)
     if not q.available:
         await message.answer("Эта модель сейчас недоступна. Выбери другую.", reply_markup=menu())
@@ -1139,7 +1238,13 @@ async def run_edit(message, uid: int, action: str, photos, instruction: str = ""
         system += "\n\nUser instruction: " + instruction
     if not isinstance(photos, (bytes, bytearray)) and len(photos) > 1:
         system += "\n\nTwo images are provided: the first is the main one; use the second as the user's instruction requires."
-    spec = mc.EDIT_TIERS.get(tier) or mc.EDIT_TIERS[mc.DEFAULT_EDIT_TIER]
+    if tier not in mc.PICKER_TIERS or not mc.edit_tier_enabled(tier):
+        await message.answer("Выбери доступную нейросеть редактора.")
+        return
+    spec = mc.EDIT_TIERS[tier]
+    if telegram_jobs is not None:
+        images = [(photos, "image/jpeg")] if isinstance(photos, (bytes, bytearray)) else photos
+        return await queue_media(message, uid, spec, instruction, edit_tier=tier, edit_preset=action, images=images)
     q = await mc.quote(spec)
     if not q.available:
         await message.answer("Фоторедактор временно недоступен.", reply_markup=menu())
@@ -1179,6 +1284,11 @@ async def video_for(model, prompt, duration, resolution, first_frame=None, last_
 async def run_video(message: types.Message, uid: int, key: str, prompt: str, studio: bool = False,
                     max_credits: int | None = None):
     spec = mc.ALL[key]
+    if telegram_jobs is not None:
+        if spec.kind != "video" or spec.hidden or spec.model in (mc.MOTION_MODEL, mc.V2V_MODEL):
+            await message.answer("Выбери доступную модель видео.")
+            return
+        return await queue_media(message, uid, spec, prompt, max_credits)
     q = await mc.quote(spec)
     if not q.available:
         await message.answer("Эта модель сейчас недоступна. Выбери другую.", reply_markup=menu())
@@ -1196,7 +1306,10 @@ async def run_video(message: types.Message, uid: int, key: str, prompt: str, stu
 
 async def run_music(message: types.Message, uid: int, key: str, text: str):
     spec = mc.ALL[key]
-    engine = "suno" if key == "song" else "minimax_music"
+    engine = {"song": "suno", "beat": "minimax_music"}.get(key, key)
+    if telegram_jobs is not None:
+        style, _, lyrics = text.strip().partition("\n")
+        return await queue_media(message, uid, mc.ALL[engine], style, lyrics=lyrics)
     if not music_provider.model_enabled(engine):
         await message.answer("Музыка скоро появится.", reply_markup=menu())
         return
@@ -1255,7 +1368,7 @@ async def preview_format(callback: types.CallbackQuery):
         await callback.message.edit_text("Генерация отменена. Запрос не отправлен.")
         return
     await callback.message.edit_text(f"Формат: {ratios[parts[1]]}. Запрос отправлен.")
-    await run_image(callback.message, uid, draft[1], ratios[parts[1]])
+    await run_image(callback.message, uid, draft[1], ratios[parts[1]], draft[3], max_credits=draft[4])
 
 
 async def is_subscribed(bot, user_id):
@@ -1913,7 +2026,8 @@ async def run_text(message, uid, config, q, prompt, mode, context, cap=None, ima
     async def after(result):
         await db.save_exchange(uid, saved, result.text, kind="ai")   # names only: the document text itself is never stored
     await paid_text(message, uid, config, q, label, cap,
-                    lambda: generate_with_usage(ai_config, q.model, mode, context, full_prompt, model_name=getattr(config, "title", None),
+                    lambda: generate_with_usage(ai_config, q.model, mode, context, full_prompt, model_name=getattr(config, "title", None), chain=mc.text_chain(config),
+                                                prompt_cache=mc.cache_mode(config),
                                                 **({"images": images} if images else {})), deliver, after, prompt=prompt)
 
 
@@ -2067,7 +2181,7 @@ async def run_enhance(message, uid, p):
         kind = "фото" if p["target_type"] == "photo" else "видео"
 
         async def call():
-            result = await generate_with_usage(ai_config, q.model, "fast", [], p["idea"], system=system, max_tokens=600)
+            result = await generate_with_usage(ai_config, q.model, "fast", [], p["idea"], system=system, max_tokens=600, chain=mc.text_chain(config))
             if len(result.text) > MAX_MEDIA_PROMPT:
                 raise AIError("Помощник составил слишком длинный промпт. Попробуй сократить идею.")
             return result
@@ -2275,6 +2389,11 @@ async def web_submit(uid, form):
         return 503, {"ok": False, "error": "Сервис обновляется. Повтори запрос после восстановления связи."}
     if not ai_config or web_bot is None:
         return 503, {"ok": False, "error": "Генерация временно недоступна."}
+    if telegram_jobs is not None and form["action"] in ("generate", "photo_edit"):
+        account = await db.telegram_account(uid)
+        if account is None:
+            return 403, {"ok": False, "error": "Сначала отправь боту /start."}
+        return await telegram_jobs.submit(account, form, telegram_id=uid)
     row = await db.balances(uid)
     if not row:
         return 403, {"ok": False, "error": "Сначала отправь боту /start."}
@@ -2602,7 +2721,7 @@ async def notify_interrupted(bot, notes):
 
 
 async def main():
-    global db, ai_config, web_bot, abuse_guard, web_accepting, enhance_prices_ref, support_routing
+    global telegram_jobs, db, ai_config, web_bot, abuse_guard, web_accepting, enhance_prices_ref, support_routing
     web_accepting = True
     ai_config = AIConfig.from_env()
     token = os.getenv("BOT_TOKEN")
@@ -2660,7 +2779,8 @@ async def main():
             jobs = None
             reports_task = None
             if web_config.enabled and web_config.storage_path:
-                jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard)
+                jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard, telegram_delivery=telegram_copy)
+                telegram_jobs = jobs
                 await jobs.start()
             try:
                 platform = WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard,

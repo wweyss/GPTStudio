@@ -289,7 +289,7 @@ MAX_EDIT_FORM_IMAGES = 2
 MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1..2)
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
-FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
+FIELD_LIMITS = {"delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
                 "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "trend": 9, "draft": 36, "narrations": 8192}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
@@ -1230,16 +1230,35 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 uid = authenticate_form(fields, bot_token)
             except (ValueError, TypeError, UnicodeError):
                 return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
+        delivery = fields.pop("delivery", None)
+        if delivery is not None:
+            if browser or delivery not in ("both", "library") or fields.get("action") not in ("generate", "photo_edit", "text_request"):
+                return reply(400, {"ok": False, "error": "Проверьте способ получения результата."})
+            if not web_on or platform.jobs is None or (delivery == "library" and not fields.get("initData")):
+                return reply(409, {"ok": False, "error": "Откройте приложение заново из Telegram."})
+            from web_platform import client_ip
+            guard = getattr(platform, "guard", None)
+            if guard is not None and not guard.ip_allowed(client_ip(request)):
+                return reply(429, {"ok": False, "error": ERR_IP})
+            tid = uid
+            uid = await platform.db.telegram_account(tid)
+            if uid is None:
+                return reply(403, {"ok": False, "error": "Сначала отправь боту /start."})
+
+            async def run(uid, form):
+                return await platform.jobs.submit(uid, form, telegram_id=tid if delivery == "both" else None)
         try:
-            form = validate_form(fields, images, browser=browser, docs=docs, samples=samples, refs=refs)
-            if not browser and form["action"] == "text_request" and form.get("images"):
+            form = validate_form(fields, images, browser=browser or bool(delivery), docs=docs, samples=samples, refs=refs)
+            if delivery:
+                form["_telegram"] = True
+            if not browser and not delivery and form["action"] == "text_request" and form.get("images"):
                 import asyncio
                 from anti_abuse import shrink_image, ImageRejected
                 try:   # real signature, size and pixel limits before anything is billed (same as the Studio path)
                     form["images"] = [await asyncio.to_thread(shrink_image, raw) for raw, _ in form["images"]]
                 except ImageRejected as error:
                     raise FormError(str(error)) from error
-            if not browser and form["action"] == "generate" and images:
+            if not browser and not delivery and form["action"] == "generate" and images:
                 import asyncio
                 from anti_abuse import shrink_image, ImageRejected
                 try:
