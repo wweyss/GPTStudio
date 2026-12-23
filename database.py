@@ -1487,6 +1487,8 @@ class Database:
     # ------------------------------------------------------------------ trends showcase + private share links
     MEDIA_ACTIONS_SQL = ("status = 'succeeded' AND action IN ('generate','photo_edit') "
                          "AND jsonb_array_length(COALESCE(result->'files', CAST('[]' AS JSONB))) > 0")
+    # Private share links also cover the finished reel video; trends/publication keep MEDIA_ACTIONS_SQL (no reels there).
+    SHARE_ACTIONS_SQL = MEDIA_ACTIONS_SQL.replace("('generate','photo_edit')", "('generate','photo_edit','reel_render')")
     SHARE_COLUMNS = "id, action, model_slot, prompt, result, created_at, shared_by_ref_code, style_ref_key, style_ref_mime"
 
     async def account_email(self, user_id):
@@ -1743,7 +1745,7 @@ class Database:
             return None
         async with self.engine.begin() as conn:
             row = (await query(conn, f"SELECT private_share_token FROM generation_jobs WHERE user_id=:u AND id=CAST(:i AS UUID) "
-                                     f"AND hidden_at IS NULL AND {self.MEDIA_ACTIONS_SQL} FOR UPDATE", u=user_id, i=str(generation_id))).mappings().one_or_none()
+                                     f"AND hidden_at IS NULL AND {self.SHARE_ACTIONS_SQL} FOR UPDATE", u=user_id, i=str(generation_id))).mappings().one_or_none()
             if row is None:
                 return None
             token = row["private_share_token"]
@@ -1765,7 +1767,7 @@ class Database:
             return None
         async with self.engine.connect() as conn:
             row = (await query(conn, f"SELECT {self.SHARE_COLUMNS} FROM generation_jobs WHERE private_share_token=:t AND hidden_at IS NULL "
-                                     f"AND {self.MEDIA_ACTIONS_SQL}", t=token)).mappings().one_or_none()
+                                     f"AND {self.SHARE_ACTIONS_SQL}", t=token)).mappings().one_or_none()
         return dict(row) if row else None
 
     # ------------------------------------------------------------------ Sprint 6: durable browser generation jobs
