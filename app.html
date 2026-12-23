@@ -3649,7 +3649,7 @@ function libraryView(v){let tab='lib',q='',kind='visual',order='new',fold='';win
   if(nimg>1){c.classList.add('lbatch','n'+nimg);c.append(batchGrid(j,()=>c.remove()))}
   else if(f&&f.mime.startsWith('image/'))c.append(el('img',{src:dlUrl(j,1),alt:'',loading:'lazy',decoding:'async'}));else if(f&&f.mime.startsWith('video/'))c.append(el('video',{src:dlUrl(j,1)+'#t=0.1',muted:true,preload:'metadata'}));
   else if(f&&f.mime.startsWith('audio/'))c.append(el('div',{className:'lau'},audioPlayer(j,{compact:true,preload:'none'})));
-  else if(j.status!=='succeeded'){c.classList.add('lpend');c.append(el('span',{className:'st lst '+j.status,textContent:LBL[j.status]||j.status||''}),el('div',{className:'ltxt',textContent:(j.status==='failed'&&j.error)||j.prompt||j.text||''}))}
+  else if(j.status!=='succeeded'){c.classList.add('lpend');c.append(el('span',{className:'st lst '+j.status,textContent:LBL[j.status]||j.status||''}),el('div',{className:'ltxt',textContent:(j.status==='failed'&&j.error)||j.prompt||j.text||''}));if(reportable(j))c.append(reportBtn(j,'btn sm'))}
   else c.append(el('div',{className:'ltxt',textContent:j.text||j.prompt||''}));
   if(j.created_at)c.append(el('time',{className:'ltime',textContent:hhmm(j.created_at),dateTime:j.created_at}));
   c.append(el('div',{className:'lrow'},el('b',{className:'lrt',textContent:(j.prompt||j.text||'Без названия').slice(0,160)}),el('span',{className:'lrm',textContent:jobModel(j)}),el('span',{className:'lrd',textContent:relative(j.created_at)})));
@@ -3907,6 +3907,8 @@ function reviewPlate(j){const b=el('button',{type:'button',className:'cvpill cvr
  b.onclick=async()=>{b.disabled=true;const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'job_review',job_id:String(j.id)})});
   if(r.ok){toast('Отправлено на проверку. Мы вернём монетки или прикрепим готовый файл.');b.textContent='✓ Отправлено на проверку'}else{b.disabled=false;toast(r.error||'Не удалось отправить. Попробуйте позже.')}};
  return el('div',{className:'cvwait cvreview',role:'status'},el('span',{className:'cvspin','aria-hidden':'true'}),el('span',{className:'cvrev-t',textContent:'Генерация занимает больше обычного. Если результат так и не появился, отправьте задачу на ручную проверку — мы проверим статус у провайдера и вернём монетки или прикрепим готовый файл'}),b)}
+const reportable=j=>!!j&&(j.status==='failed'||j.status==='needs_review'||j.error==='needs_review');
+function reportBtn(j,cls){return el('button',{type:'button',className:cls,textContent:'Пожаловаться',onclick:e=>{e.stopPropagation();reportJob(j,e.currentTarget)}})}
 async function reportJob(j,btn){if(btn)btn.disabled=true;const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'job_error',job_id:String(j.id)})});
  if(r.ok){toast('Жалоба отправлена. Спасибо!');if(btn)btn.textContent='✓ Жалоба отправлена'}else{if(btn)btn.disabled=false;toast(r.error||'Не удалось отправить жалобу.')}}
 function altFor(k,m,n){const ok=x=>x&&m&&x.key!==m.key&&!x.unavailable&&!x.soon&&(x.maxrefs||0)>=Math.max(1,n)&&x.portrait!==false&&(k!=='images'||x.ref);
@@ -4023,6 +4025,7 @@ const GQ={items:new Map(),open:false,timer:0,tick:0,box:null,epoch:0,pending:nul
    if(med)acts.append(el('button',{type:'button',className:'btn sm main',textContent:'Открыть',onclick:()=>{x.unseen=false;GQ.draw();openLightbox(j,()=>{})}}));
    if(!act&&x.status==='succeeded')acts.append(el('button',{type:'button',className:'btn sm',textContent:'В библиотеку',onclick:()=>{x.unseen=false;GQ.show(false);location.hash='#library'}}));
    if(x.status==='failed'&&(x.snap||j))acts.append(el('button',{type:'button',className:'btn sm',textContent:'Повторить',onclick:()=>{GQ.show(false);retryJob(x)}}));
+   if(reportable(x)||reportable(j))acts.append(reportBtn(j||x,'btn sm'));
    list.append(el('div',{className:'gqrow'+(x.unseen?' new':''),role:'listitem'},th,el('span',{className:'gqt'},el('b',{textContent:x.model||'нейросеть'}),el('small',{className:'gqp',textContent:x.prompt||''}),st),acts))});
   if(!all.length)list.append(el('p',{className:'muted',textContent:'Пока нет недавних генераций.'}));
   box.append(el('div',{className:'gqh'},el('b',{textContent:'Список генераций'}),el('button',{type:'button',className:'cbtn','aria-label':'Свернуть',textContent:'—',onclick:()=>GQ.show(false)})),list);
