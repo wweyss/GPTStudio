@@ -2603,8 +2603,9 @@ function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
   if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,20,30,60].map(n=>[String(n),n+' сек','Kling, Seedance, HappyWan',true])],'5',()=>{});return}
   if(k==='video'){const ten=sib.find(x=>x.seconds===10),cur=d.long||(m&&m.seconds)||5,refd=Object.keys(d.refs||{}).length>0;
-   const rows=[5,10,15,20,30,60].map(sec=>{const t=sec>15?ten:sib.find(x=>x.seconds===sec);return [String(sec),sec+' сек',t?t.price*(sec>15?sec/10:1):(sec===5?'':'нет для этой модели'),!t||(sec>15&&(!ten||refd))]});
-   optList(panel,close,rows,String(cur),v=>{const sec=+v;if(sec>15){d.long=sec;d.model=ten.key}else{d.long=0;d.model=sib.find(z=>z.seconds===sec).key}d.rid=null;onPick()},'clock');return}
+   const single=sib.some(x=>x.seconds>15),ex=sec=>sib.find(x=>x.seconds===sec),stitch=sec=>sec>15&&!single&&sec!==25;   // Seedance 2.6: 20/25/30 s are single-pass slots, not chained 10 s segments
+   const rows=[5,10,15,20,25,30,60].filter(sec=>sec!==25||single).map(sec=>{const t=stitch(sec)?ten:ex(sec);return [String(sec),sec+' сек',t?t.price*(stitch(sec)?sec/10:1):(sec===5?'':'нет для этой модели'),!t||(stitch(sec)&&(!ten||refd))]});
+   optList(panel,close,rows,String(cur),v=>{const sec=+v;if(stitch(sec)){d.long=sec;d.model=ten.key}else{d.long=0;d.model=ex(sec).key}d.rid=null;onPick()},'clock');return}
   optList(panel,close,sib.length?sib.map(x=>[x.key,x.seconds+' сек',x.price,false]):[['5','5 сек','',false],['10','10 сек','скоро',true]],sib.length?m.key:'5',v=>{if(sib.length){d.model=v;onPick()}},'clock')});
  p.refresh=()=>{const m=currentModel(k);p.hidden=!!(m&&(m.v2v||m.motion));p.setLabel(ico('clock'),(k==='video'&&d.long&&m&&m.seconds===10?d.long:((m&&m.seconds)||5))+' сек')};p.refresh();p.title='Длительность';p.heading='Длительность';return p}
 // photos per request (1 / 2 / 4): the price line multiplies on the fly; the server re-checks 1..4 and re-prices

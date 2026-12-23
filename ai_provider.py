@@ -841,7 +841,7 @@ RATIO_HINTS = {"16:9": ", horizontal 16:9 framing", "9:16": ", vertical 9:16 fra
 
 # `supported_aspect_ratios` of GET /api/v1/videos/models (2026-12-19): the native `aspect_ratio` field is sent only where the model lists the ratio
 _WIDE = {"16:9", "9:16", "1:1", "4:3", "3:4", "21:9"}
-VIDEO_NATIVE_RATIOS = {"bytedance/seedance-2.5": _WIDE, "bytedance/seedance-2.5-flash": _WIDE, "alibaba/happywan": _WIDE, "alibaba/wan-3.0": _WIDE,
+VIDEO_NATIVE_RATIOS = {"bytedance/seedance-2.5": _WIDE, "bytedance/seedance-2.5-flash": _WIDE, "bytedance/seedance-2.6": _WIDE, "bytedance/seedance-2.6-flash": _WIDE, "alibaba/happywan": _WIDE, "alibaba/wan-3.0": _WIDE,
                        "minimax/hailuo-3-max": _WIDE, "runway/gen-4.5": {"16:9", "9:16"}, "x-ai/grok-imagine-video-1.5": _WIDE | {"3:2", "2:3", "5:2"},
                        "x-ai/grok-imagine-video-1.5-lite": _WIDE | {"3:2", "2:3", "5:2"}, "google/veo-3.1": {"16:9", "9:16"},
                        "google/veo-3.1-fast": {"16:9", "9:16"}, "google/veo-3.1-lite": {"16:9", "9:16"}}
