@@ -10,8 +10,8 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash)) { location.replace('/
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>GPT Studio — кабинет</title>
-<link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Montserrat:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin" media="print" onload="this.media='all'">
+<link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml">
+<link rel="stylesheet" href="/static/fonts/fonts.css">
 <script>try{var r=new URLSearchParams(location.search).get('ref');if(r&&/^(?:WEB-)?[0-9]{1,15}$/i.test(r)){r=r.toUpperCase();localStorage.setItem('gs_ref',r);document.cookie='gs_ref='+r+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}catch(e){}</script>
 <script>/* theme before first paint: ?theme= > localStorage gs_theme > default (shared with landing.html) */(function(){var d=document.documentElement,t='default';try{var T=['default','burgundy','emerald','sapphire','ruby','orchid','indigo','platinum','titanium','crimson','aqua','amethyst'],q=new URLSearchParams(location.search).get('theme'),s=null;try{var g=localStorage.getItem('gs_glow');if(g==='classic')d.setAttribute('data-glow','classic');s=localStorage.getItem('gs_theme');if(s==='luxury'){s='burgundy';localStorage.setItem('gs_theme',s)}}catch(e){}if(q==='luxury')q='burgundy';if(q&&T.indexOf(q)>-1){t=q;try{localStorage.setItem('gs_theme',q)}catch(e){}}else if(s&&T.indexOf(s)>-1)t=s;else t=null}catch(e){}if(t)d.setAttribute('data-theme',t)})();</script>
 <script>try{var f=localStorage.getItem('gs.font');if(localStorage.getItem('gs.dys')==='1')f='dys';if(f==='montserrat'||f==='dys')document.documentElement.setAttribute('data-font',f)}catch(e){}</script>
