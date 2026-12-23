@@ -17,6 +17,7 @@ import mini_app
 import models_catalog as mc
 from test_video_references import PNG, GIF, mp4, spec as cat_spec
 from test_sprint6_jobs import JobCase
+from test_video_references import playable_mp4
 
 LINK = "https://gptstudioai.ru/api/public/job-input/token"
 
@@ -180,7 +181,7 @@ class Jobs(JobCase):
         return fd
 
     async def test_photo_and_clip_reach_the_provider_as_signed_links_and_are_deleted(self):
-        response = await self.post(self.motion_form(ref_image=(PNG, "image/png"), ref_video=(mp4(12.4), "video/mp4")))
+        response = await self.post(self.motion_form(ref_image=(PNG, "image/png"), ref_video=(playable_mp4(12.4), "video/mp4")))
         self.assertEqual(response.status, 202, await response.text())
         await self.settle()
         self.assertEqual([r for r, _ in self.seen["references"]], ["ref_image", "ref_video"])

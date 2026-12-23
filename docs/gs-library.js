@@ -22,6 +22,11 @@
     'style',
     `
  .gs-extra{display:none}
+ #view-history .gs-extra{display:block}
+ #view-history.gs-works .pagehead>p{display:none}
+ #view-history .gs-extra [hidden]{display:none!important}
+ #view-history.gs-works #draft-list,#view-history.gs-works #clear-drafts{display:none}
+ #view-history .gs-work :is(img,video,audio){max-width:100%;max-height:56vh}
  @media(max-width:899px){
  .gs-mini .gs-extra{display:block}
  .gs-mini .gs-extra [hidden]{display:none!important}
@@ -104,7 +109,7 @@
   available.dataset.filter = 'ready'
   const studio = $('view-studio')
   const studioLinks = make('div', '', 'gs-row gs-studio-links')
-  studioLinks.append(button('Мои работы', () => showView('history')))
+  studioLinks.append(button('Мои работы', () => {switchTab(true);showView('history')}))
   studio.querySelector('.pagehead').after(studioLinks)
   const box = extra(history, $('draft-list'))
   const createLinks = make('div', '', 'gs-row gs-studio-links')
@@ -140,7 +145,7 @@
   works.append(
     make(
       'div',
-      'Здесь работы с сайта. Результаты из бота ищи в чате Telegram.',
+      'Здесь хранятся генерации из студии и медиа из чата бота.',
       'gs-caption',
     ),
     form,
@@ -339,7 +344,7 @@
     history.classList.toggle('gs-works', value)
     saved.setAttribute('aria-pressed', String(value))
     draft.setAttribute('aria-pressed', String(!value))
-    if (value && !history.hidden && mobile.matches) load()
+    if (value && !history.hidden) load()
     else clear()
   }
   form.onsubmit = (e) => {
@@ -362,7 +367,7 @@
       available.remove()
       if (info) detail.after(info)
     }
-    history.querySelector('h1').textContent = small ? 'История' : 'Черновики'
+    history.querySelector('h1').textContent = 'Библиотека'
     const dock = document.querySelector('.gs-dock [data-slot=history]')
     if (dock) dock.lastChild.textContent = 'История'
     switchTab(selected)
@@ -420,7 +425,7 @@
   const close = el('button', 'Закрыть')
   close.type = 'button'
   head.append(el('strong', 'Список генераций'), close)
-  const note = el('p', 'Здесь задачи сайта. Результаты запросов из Mini App приходят в чат бота.', 'gs-queue-note')
+  const note = el('p', 'Готовые работы открой в библиотеке.', 'gs-queue-note')
   const status = el('p', '', 'gs-queue-note')
   status.setAttribute('role', 'status')
   const list = el('div')
@@ -479,7 +484,7 @@
       if (!body.ok || !Array.isArray(body.items)) throw Error('queue invalid')
       if (window.Telegram?.WebApp?.initData !== proof || (typeof authExpired !== 'undefined' && authExpired)) {items = [];render();return}
       items = body.items.filter(x => x && typeof x.id === 'string' && typeof x.status === 'string')
-      render();status.textContent = items.length ? '' : 'Пока нет задач сайта.'
+      render();status.textContent = items.length ? '' : 'Пока нет задач.'
     } catch (e) {
       retry = !document.hidden
       status.textContent = 'Не удалось обновить очередь. Повторим автоматически.'
@@ -491,5 +496,6 @@
     }
   }
   document.addEventListener('visibilitychange', () => {if (document.hidden) {clearTimeout(timer);inFlight?.abort()} else poll()})
+  document.addEventListener('gs-job-accepted', () => schedule(500))
   poll()
 })()

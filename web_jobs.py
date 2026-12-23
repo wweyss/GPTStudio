@@ -1,4 +1,4 @@
-"""Browser generations: durable job -> Reserve -> provider -> private save -> Capture / Refund. No Telegram Bot API involved.
+"""Studio generations: durable job -> Reserve -> provider -> private save -> Capture / Refund -> optional Telegram copy.
 
 The provider backend (main.py) is injected, so every step is testable with mocks and paid APIs are never called in tests.
 State machine: queued -> running -> succeeded | failed(refunded) ; unknown outcome -> reconciliation (never refunded blindly,
@@ -103,6 +103,8 @@ STITCH_TIMEOUT = 300  # extra time for ffmpeg frame extraction / concatenation o
 def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
     keys = ("action", "model", "prompt", "edit_tier", "edit_preset")
     body = {k: form.get(k) for k in keys}
+    if form.get("_telegram_copy"):
+        body["telegram_copy"] = True
     if form.get("lyrics"):
         body["lyrics"] = form["lyrics"]
     if form.get("ratio"):
@@ -140,7 +142,8 @@ def _transparent_png(data) -> bool:
 
 
 class WebJobs:
-    def __init__(self, db, storage, backend, guard=None):
+    def __init__(self, db, storage, backend, guard=None, telegram_delivery=None):
+        self.telegram_delivery = telegram_delivery
         self.db, self.storage, self.backend, self.guard = db, storage, backend, guard
         self.queue = asyncio.Queue()        # wake-up hints for fast jobs (ids); unbounded on purpose
         self.heavy_queue = asyncio.Queue()  # hints for video / music / batches
@@ -322,7 +325,7 @@ class WebJobs:
             return mc.ALL[form["model"]], True
         return mc.TEXT_BY_KEY[form["model"]], mc.TEXT_BY_KEY[form["model"]].paid_only
 
-    async def submit(self, uid, form):
+    async def submit(self, uid, form, *, telegram_id=None, max_credits=None):
         if not self.backend.available() or not self.storage.root:
             return 503, {"ok": False, "error": "Генерация временно недоступна."}
         if form["action"] in reel.ACTIONS:
@@ -391,8 +394,10 @@ class WebJobs:
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
         total = q.credits * units
+        if max_credits is not None and total > max_credits:
+            return 409, {"ok": False, "error": "Цена изменилась. Выберите модель и подтвердите запрос заново."}
         trial_candidate = False  # the free trial: one light image, no photos, only for an account that cannot pay for it
-        if form["action"] == "generate" and getattr(spec, "kind", None) == "image" and spec.key == TRIAL_MODEL and units == 1 and not form.get("images"):
+        if telegram_id is None and not form.get("_telegram") and form["action"] == "generate" and getattr(spec, "kind", None) == "image" and spec.key == TRIAL_MODEL and units == 1 and not form.get("images"):
             balances = getattr(self.db, "balances", None)
             row = await balances(uid) if balances is not None else None
             trial_candidate = row is not None and int(row["paid_credits"]) < total and hasattr(self.db, "trial_identity")
@@ -437,9 +442,10 @@ class WebJobs:
         doc_hashes = [hashlib.sha256(d["text"].encode()).hexdigest() for d in doc_blocks]
         keys = [{"key": self.storage.save(data, mime), "mime": mime} for data, mime in images]
         lane = "heavy" if units > 1 or getattr(spec, "kind", None) in ("video", "music", "voice") else "fast"
-        job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes, doc_hashes, ref_hashes),
+        fingerprint_form = {**form, "_telegram_copy": True} if telegram_id else form
+        job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(fingerprint_form, hashes, doc_hashes, ref_hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {"inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "trend": form.get("trend") or None, "audio": False if form.get("audio") is False else None, "resolution": resolution or None,
+               "params": {**({"telegram_id": telegram_id} if telegram_id else {}), "inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "trend": form.get("trend") or None, "audio": False if form.get("audio") is False else None, "resolution": resolution or None,
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "cover": True if form.get("sample") and getattr(spec, "kind", None) == "music" else None,
                           "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
@@ -628,7 +634,10 @@ class WebJobs:
         last = None
         for attempt in range(REFUND_RETRIES):
             try:
-                return await self.db.finalize_job_failure(job, stored, label)
+                refunded = await self.db.finalize_job_failure(job, stored, label)
+                if refunded:
+                    await self._deliver_copy(job, None)
+                return refunded
             except asyncio.CancelledError:
                 raise
             except Exception as caught:
@@ -1270,6 +1279,16 @@ class WebJobs:
     def _cleanup_inputs(self, params):
         self._drop_inputs([*params.get("inputs", []), *params.get("refs", [])])
 
+    async def _deliver_copy(self, job, stored):
+        # Only the worker that committed the terminal transition may send a copy.
+        # Delivery failure cannot undo capture or send a finished job to reconciliation.
+        tid = (job.get("params") or {}).get("telegram_id")
+        if tid and self.telegram_delivery:
+            try:
+                await self.telegram_delivery(tid, job, stored, self.storage)
+            except Exception:
+                log.warning("Telegram copy unavailable for settled job %s", job["id"])
+
     async def _notify_done(self, job, label):
         """«Generation finished» row for the notification bell (idempotent per job); never allowed to affect the settlement."""
         try:
@@ -1320,6 +1339,7 @@ class WebJobs:
             charged = await self.db.finalize_job_success(job, stored["final"], label, paid_only=paid_only)
             if charged is not None:
                 await self._notify_done(job, label)
+                await self._deliver_copy(job, stored)
             return charged is not None
         except Exception:
             log.exception("web job settlement failed; reconciliation")
