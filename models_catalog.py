@@ -4,7 +4,7 @@ Credit prices are computed on the fly: live USD tariff x CBR rate x margin (see 
 import math
 import os
 from dataclasses import dataclass, replace as dc_replace
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
 
 import openrouter_pricing
 import price_experiments
@@ -495,6 +495,14 @@ IMAGE_WEB = (*IMAGE_WEB,
 # HappyWan 480p/720p/1080p = $0.05/$0.10/$0.20 per second; Hailuo 3 Max 480p/768p = $0.05/$0.08 per second;
 # Seedance 2.5 = $0.0000107 per video token (1080p $0.0000117), Flash = $0.000007; the sum is what openrouter_pricing.video_quote gives for 5 s.
 # Kling 2.1 (fal) and Runway Gen-4.5 (OpenRouter lists 720p only) have no verified higher tier, so they stay single-quality.
+SD26_SECONDS = (5, 10, 15, 20, 25, 30)
+_SD_PIXELS = {"720p": 1280 * 720, "1080p": 1920 * 1080, "4K": 3840 * 2160}
+
+
+def _sd_usd(rate, res, sec):
+    return str((Decimal(rate) * _SD_PIXELS[res] * 24 * sec / 1024).quantize(Decimal("0.01"), rounding=ROUND_UP))
+
+
 def _tier(key, model, name, label, letter, brand, hint, usd, sec, res, group, **kw):
     return ModelSpec(key, "video", model, name, "video", label, letter, brand=brand, hint=hint, fallback_usd=Decimal(usd), duration=sec,
                      resolution=res, group=group, web_only=True, is_new=True, **kw)
@@ -511,6 +519,15 @@ VIDEO_WEB = (*VIDEO_WEB,
                            # 15 s (OpenRouter supported_durations of seedance-2.5: 4-30, checked 2026-12-23) = 1.5 x the 10 s slot: a 11-15 s reference clip is not truncated
                            ("seedance_15", "480p", 15, "1.56"), ("seedance_15_720", "720p", 15, "3.48"), ("seedance_15_1080", "1080p", 15, "7.83"))),
     _tier("seedance_flash_720", *_SDFL, "быстрый Seedance 720p", "0.76", 5, "720p", "seedanceflash", audio=True, audio_toggle=True),
+    # Seedance 2.6 / 2.6 Flash (OpenRouter /api/v1/videos/models, checked 2026-12-23: 4-30 s single pass). USD per video token by resolution (generic / 1080p / 4K SKU);
+    # price = token x width x height x 24 fps x seconds / 1024, rounded up to a cent - the same formula openrouter_pricing.video_quote uses (the live SKU still wins).
+    *(_tier(f"{key}_{res.lower()}_{sec}", model, name, label, "Sd", "bytedance", f"{hint} {res}", _sd_usd(rate, res, sec), sec, res, group, audio=True, audio_toggle=True)
+      for key, model, name, label, hint, group, rates in (
+          ("seedance26", "bytedance/seedance-2.6", "Seedance 2.6", "Seedance 2.6 — Флагман Seedance: кино, люди и 4K", "флагман Seedance", "seedance26",
+           {"720p": "0.0000117", "1080p": "0.0000128", "4K": "0.0000052"}),
+          ("seedance26flash", "bytedance/seedance-2.6-flash", "Seedance 2.6 Flash", "Seedance 2.6 Flash — Выгодный Seedance: 1080p дешевле", "выгодный Seedance", "seedance26flash",
+           {"720p": "0.0000047", "1080p": "0.0000042"}))
+      for res, rate in rates.items() for sec in SD26_SECONDS),
     _tier("hailuo_768", "minimax/hailuo-3-max", "Hailuo", "Hailuo — Кино и физика", "H", "camera", "кино и физика 768p", "0.40", 5, "768p", "hailuo"),
 )
 
@@ -554,8 +571,8 @@ def prompt_cap(spec) -> int:
 # Video models whose provider schema takes a LAST frame (verified 2026-12-20): OpenRouter GET /api/v1/videos/models `supported_frame_images`
 # contains `last_frame`; fal kling/v4/image-to-video has `end_image_url`. Runway, Grok Lite, Kling 2.1 (fal) and every Kie slot have none.
 END_FRAME_MODELS = frozenset({
-    "bytedance/seedance-2.5", "bytedance/seedance-2.5-flash", "alibaba/happywan", "minimax/hailuo-3-max", "x-ai/grok-imagine-video-1.5",
-    "google/veo-3.1", "google/veo-3.1-fast", "google/veo-3.1-lite", "kling/v4/text-to-video"})
+    "bytedance/seedance-2.5", "bytedance/seedance-2.5-flash", "bytedance/seedance-2.6", "bytedance/seedance-2.6-flash", "alibaba/happywan", "minimax/hailuo-3-max",
+    "x-ai/grok-imagine-video-1.5", "google/veo-3.1", "google/veo-3.1-fast", "google/veo-3.1-lite", "kling/v4/text-to-video"})
 
 
 # Video models whose OpenRouter endpoint takes `input_references` of ALL three kinds (image_url / video_url / audio_url): GET /api/v1/videos/models
@@ -563,7 +580,8 @@ END_FRAME_MODELS = frozenset({
 # they get no such tiles. Value = the price of one INPUT-video second as a share of one output second: HappyWan bills `input_video_seconds_<res>`
 # at the output rate (1); Seedance bills input tokens at 0.0000064 / 0.0000107 = 0.598 (flash 0.614) of the output rate - rounded UP to 0.62.
 REF_MEDIA_SLOTS = ("ref_image", "ref_video", "ref_audio")
-REF_MEDIA_RATES = {"alibaba/happywan": Decimal(1), "bytedance/seedance-2.5": Decimal("0.62"), "bytedance/seedance-2.5-flash": Decimal("0.62")}
+REF_MEDIA_RATES = {"alibaba/happywan": Decimal(1), "bytedance/seedance-2.5": Decimal("0.62"), "bytedance/seedance-2.5-flash": Decimal("0.62"),
+                   "bytedance/seedance-2.6": Decimal("0.62"), "bytedance/seedance-2.6-flash": Decimal("0.62")}   # 2.6: with-video-input / output token rate 0.595-0.615 at 720p / 1080p / 4K (2026-12-23)
 REF_VIDEO_SECONDS = (2, 15)   # provider limit of a reference clip / recording (Seedance 2.x: 2-15 s each)
 
 
@@ -809,7 +827,7 @@ def parse_edit_chain(raw, browser=True):
 
 # Video badges are set here by display title, so every duration / resolution slot of a model carries the same ones.
 VIDEO_HIT = {"HappyWan 4.0", "Kling 2.6 Motion Control", "Seedance 2.5 Flash", "Veo 3.1 Lite"}                      # «Хит»
-VIDEO_NEW = {"HappyWan 4.0", "Kling 2.6 Motion Control", "Kling 4.0 Flash (видео в видео)", "Kling 4.5 Preview", "Kling 4.0 Omni Reference"}   # «Новинка»
+VIDEO_NEW = {"Seedance 2.6", "Seedance 2.6 Flash", "HappyWan 4.0", "Kling 2.6 Motion Control", "Kling 4.0 Flash (видео в видео)", "Kling 4.5 Preview", "Kling 4.0 Omni Reference"}   # «Новинка»
 VIDEO, VIDEO_WEB, VIDEO_LONG = (tuple(dc_replace(s, recommended=s.title in VIDEO_HIT, is_new=s.title in VIDEO_NEW) for s in group)
                                 for group in (VIDEO, VIDEO_WEB, VIDEO_LONG))
 

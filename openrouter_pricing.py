@@ -204,14 +204,15 @@ def video_quote(row, seconds, resolution, audio=False):
             picked[res] = max(picked.get(res, Decimal(0)), value * unit)
     if picked:
         return (picked.get(resolution) or picked.get("")) * seconds, False
-    token = _usd(skus.get("video_tokens_without_audio" if not audio else "video_tokens"))
+    token = _usd(skus.get("video_tokens_" + resolution)) if resolution in ("1080p", "4k") else None   # per-resolution token rate (Seedance 2.6: 1080p / 4K differ)
+    token = token or _usd(skus.get("video_tokens_without_audio" if not audio else "video_tokens"))
     width, height = VIDEO_SIZES.get(resolution, (0, 0))
     if token and width:
         return token * Decimal(width * height * 24 * seconds) / 1024, True
     return None
 
 
-VIDEO_SIZES = {"480p": (854, 480), "720p": (1280, 720), "1080p": (1920, 1080)}
+VIDEO_SIZES = {"480p": (854, 480), "720p": (1280, 720), "1080p": (1920, 1080), "4k": (3840, 2160)}
 
 
 def parse_media(images, videos) -> dict:

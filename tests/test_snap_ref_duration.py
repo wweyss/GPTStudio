@@ -84,5 +84,15 @@ class SnappedJob(JobCase):
             self.assertEqual(self.quoted[0][1], want, secs)
 
 
+
+
+
+class SnapSeedance26(unittest.TestCase):
+    def test_2_6_snaps_up_to_30_s(self):
+        for secs, want in ((3, 5), (17, 20), (26, 30)):
+            self.assertEqual(mc.snap_slot(spec("seedance26_1080p_5"), secs).duration, want, secs)
+            self.assertEqual(mc.snap_slot(spec("seedance26flash_720p_5"), secs).duration, want, secs)
+
+
 if __name__ == "__main__":
     unittest.main()
