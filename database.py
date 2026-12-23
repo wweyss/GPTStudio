@@ -2433,13 +2433,17 @@ class Database:
             new = (await query(conn, "SELECT count(*) FROM support_requests WHERE status='new'")).scalar_one()
         return [dict(r) for r in rows], int(new)
 
-    async def support_desk_queue(self, closed=False, limit=100):
-        """Rows of the support desk: open (or, with closed=True, recently closed) tickets with the last message and its age in seconds."""
-        statuses = ["done", "rejected"] if closed else ["new", "in_progress", "answered", "auto"]
+    async def support_desk_queue(self, closed=False, limit=100, include_all=False):
+        """Rows of the support desk: open (or, with closed=True, recently closed, or include_all=True both) tickets with the last message,
+        its age in seconds and `unread` = customer messages after the last operator / AI reply."""
+        statuses = (["done", "rejected", "new", "in_progress", "answered", "auto"] if include_all
+                    else ["done", "rejected"] if closed else ["new", "in_progress", "answered", "auto"])
         async with self.engine.connect() as conn:
             rows = (await query(conn, """
                 SELECT r.id, r.user_id, r.kind, r.channel, r.status, r.text, r.contact_hint, lm.author AS last_author, lm.text AS last_text,
-                       EXTRACT(EPOCH FROM (now() - COALESCE(lm.created_at, r.created_at)))::bigint AS age_s
+                       EXTRACT(EPOCH FROM (now() - COALESCE(lm.created_at, r.created_at)))::bigint AS age_s,
+                       (SELECT count(*) FROM support_messages u WHERE u.request_id=r.id AND u.author='user'
+                          AND u.id > COALESCE((SELECT max(a.id) FROM support_messages a WHERE a.request_id=r.id AND a.author<>'user'), 0)) AS unread
                 FROM support_requests r
                 LEFT JOIN LATERAL (SELECT author, text, created_at FROM support_messages WHERE request_id=r.id ORDER BY id DESC LIMIT 1) lm ON TRUE
                 WHERE r.status = ANY(:st) ORDER BY COALESCE(lm.created_at, r.created_at) DESC LIMIT :n""",
@@ -2450,15 +2454,23 @@ class Database:
         """Read-only: the messages of one ticket (oldest first), its channel and the guest's contact hint."""
         async with self.engine.connect() as conn:
             meta = (await query(conn, "SELECT channel, contact_hint FROM support_requests WHERE id=:i", i=int(request_id))).mappings().one_or_none()
-            rows = (await query(conn, "SELECT id, author, text, source, created_at FROM support_messages WHERE request_id=:i ORDER BY id LIMIT :n",
+            rows = (await query(conn, "SELECT id, author, text, source, created_at, (attachment_key IS NOT NULL) AS has_attachment FROM support_messages WHERE request_id=:i ORDER BY id LIMIT :n",
                                 i=int(request_id), n=max(1, min(int(limit), 400)))).mappings().all()
         return {"channel": meta["channel"] if meta else "ticket", "contact": (meta["contact_hint"] or "") if meta else "",
-                "messages": [{"id": int(m["id"]), "author": m["author"], "text": m["text"], "source": m["source"], "at": m["created_at"].isoformat()} for m in rows]}
+                "messages": [{"id": int(m["id"]), "author": m["author"], "text": m["text"], "source": m["source"], "at": m["created_at"].isoformat(),
+                              "has_attachment": bool(m["has_attachment"])} for m in rows]}
+
+    async def user_email(self, user_id):
+        """Read-only: the account's e-mail (email / google identity), None when it has none."""
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT provider_subject FROM auth_identities WHERE user_id=:u AND provider IN ('email','google') "
+                                      "ORDER BY provider LIMIT 1", u=int(user_id))).scalar_one_or_none()
 
     async def user_recent_jobs(self, user_id, limit=8):
         """Read-only: the account's latest generations (support context)."""
         async with self.engine.connect() as conn:
-            rows = (await query(conn, "SELECT id, model_slot, status, error, created_at, charged_credits, refunded FROM generation_jobs WHERE user_id=:u "
+            rows = (await query(conn, "SELECT id, model_slot, status, error, created_at, charged_credits, refunded, "
+                                      "COALESCE(reserved_paid,0)+COALESCE(reserved_bonus,0) AS reserved FROM generation_jobs WHERE user_id=:u "
                                       "ORDER BY created_at DESC LIMIT :n", u=int(user_id), n=max(1, min(int(limit), 20)))).mappings().all()
         return [dict(r) for r in rows]
 
