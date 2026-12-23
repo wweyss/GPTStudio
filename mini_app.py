@@ -818,7 +818,9 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     return out
 
 
-CUTOUT_DIR = os.path.join("static", "rmbg")   # self-hosted background removal (see static/rmbg/README.md)
+FONT_DIR = os.path.join("static", "fonts")  # self-hosted fonts: no third-party request can stall first paint
+FONT_NAME = re.compile(r"(?:fonts\.css|[a-z0-9-]{1,60}\.woff2)")
+CUTOUT_DIR = os.path.join("static", "rmbg")  # self-hosted background removal (see static/rmbg/README.md)
 CUTOUT_FILES = {"worker.js": "text/javascript", "ort.wasm.min.js": "text/javascript", "ort-wasm-simd-threaded.mjs": "text/javascript",
                 "ort-wasm-simd-threaded.wasm": "application/wasm", "u2netp.onnx": "application/octet-stream"}
 
@@ -865,7 +867,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return web.Response(body=body, content_type="text/html", charset="utf-8", headers={**headers, **(extra or {})})
 
     web_on = bool(platform and platform.config.enabled)
-    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; "
                                           "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'"}
 
     async def index(request):
@@ -925,6 +927,14 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         if not REEL_DEMO_NAME.fullmatch(name) or not os.path.isfile(path):
             raise web.HTTPNotFound()  # the page falls back to the built-in demo set
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff", "Content-Type": REEL_DEMO_TYPES[name.rsplit(".", 1)[1]]})
+
+    async def font_file(request):
+        name = request.match_info["name"]
+        path = os.path.join(root, FONT_DIR, name)
+        if not FONT_NAME.fullmatch(name) or not os.path.isfile(path):
+            raise web.HTTPNotFound()
+        mime = "text/css" if name.endswith(".css") else "font/woff2"
+        return web.FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Content-Type": mime})
 
     async def voice_file(request):
         name = request.match_info["name"]
@@ -1270,6 +1280,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     app.router.add_get("/static/trends/previews/{name}", preview_file)
     app.router.add_get("/static/trends/{folder}/{name}", trend_file)
     app.router.add_get("/static/styles/{name}", style_file)
+    app.router.add_get("/static/fonts/{name}", font_file)
     app.router.add_get("/static/voices/{name}", voice_file)
     app.router.add_get("/static/reel-demos/{name}", reel_demo_file)
     app.router.add_get("/static/rmbg/{name}", cutout_file)
