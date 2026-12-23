@@ -383,7 +383,10 @@ class WebJobs:
         voice = getattr(spec, "kind", None) == "voice"
         paid_refs = len(form.get("images") or []) if getattr(spec, "ref_input_usd", 0) else 0  # per-photo provider fee (Seedream 5.5)
         tier = {"resolution": resolution} if resolution else {}
-        ref_seconds = self._ref_seconds((form.get("refs") or {}).get("ref_video"))
+        ref = (form.get("refs") or {}).get("ref_video")
+        ref_seconds = self._ref_seconds(ref)
+        if ref_seconds and not form.get("duration"):   # no explicit length: the output follows the reference clip (nearest slot that fits), so price, reserve and provider call agree
+            spec = mc.snap_slot(spec, ref[2])
         q = await self._quote(spec, uid, voice, prompt, paid_refs, tier, ref_seconds)
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
@@ -888,6 +891,7 @@ class WebJobs:
         extra = {"first_frame": frames[0]} if frames else {}
         if len(frames) > 1:
             extra["last_frame"] = frames[1]
+        await self._strip_ref_audio(params, spec)
         refs = self._reference_links(params, spec)
         if refs:
             extra["references"] = refs
@@ -933,6 +937,26 @@ class WebJobs:
             if work:
                 shutil.rmtree(work, ignore_errors=True)
         return result
+
+    async def _strip_ref_audio(self, params, spec):
+        """A muted request (audio=False, a model without sound) or a trend job (its own track is muxed later) must not send the reference clip's
+        music: the provider rejects copyrighted audio even when no sound is requested. Best effort - on failure the original clip is sent."""
+        if not (params.get("audio") is False or not getattr(spec, "audio", True) or params.get("trend")):
+            return
+        for item in params.get("refs") or []:
+            if item.get("role") != "ref_video":
+                continue
+            path = self.storage.path(item["key"])
+            if not path or not os.path.isfile(path):
+                continue
+            work = tempfile.mkdtemp(prefix="gs-refstrip-")
+            try:
+                out = await asyncio.wait_for(video_stitch.strip_audio(path, os.path.join(work, "silent.mp4")), STITCH_TIMEOUT)
+                await asyncio.to_thread(shutil.copyfile, out, path)   # same key: cleanup and resume keep working
+            except Exception:
+                log.warning("reference audio was not stripped; the original clip is sent", exc_info=True)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
 
     def _reference_links(self, params, spec=None):
         """[(role, value)] of a video's reference media for the provider: the photo as bytes (data URL), a clip / recording as a signed 15-minute

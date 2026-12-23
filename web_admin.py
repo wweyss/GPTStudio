@@ -11,6 +11,7 @@ import ipaddress
 import re
 import socket
 import time
+import uuid
 from decimal import Decimal
 from urllib.parse import urlsplit
 
@@ -245,14 +246,15 @@ class AdminMixin:
         uid, denied = await self.admin_gate(request, False, scope="support")
         if denied:
             return denied
-        rows = await self.db.support_desk_queue(closed=request.query.get("closed") == "1")
+        rows = await self.db.support_desk_queue(closed=request.query.get("closed") == "1", include_all=request.query.get("all") == "1")
         items = []
         for r in rows:
             waiting = r["status"] in ("new", "in_progress") and (r["last_author"] or "user") == "user"
             items.append({"id": int(r["id"]), "kind": r["kind"], "channel": r["channel"], "status": r["status"],
                           "author": web_label(r["user_id"]) if r["user_id"] is not None else (r["contact_hint"] or "Гость"),
                           "preview": (r["last_text"] or r["text"] or "")[:140], "last_author": r["last_author"] or "user",
-                          "waiting": waiting, "waiting_s": int(r["age_s"]) if waiting else 0, "age_s": int(r["age_s"])})
+                          "waiting": waiting, "waiting_s": int(r["age_s"]) if waiting else 0, "age_s": int(r["age_s"]),
+                          "author_id": int(r["user_id"]) if r["user_id"] is not None else None, "unread": int(r.get("unread") or 0)})
         return web.json_response({"ok": True, "waiting": sum(1 for i in items if i["waiting"]), "items": items}, headers={"Cache-Control": "no-store"})
 
     async def admin_support_desk(self, request):
@@ -265,20 +267,26 @@ class AdminMixin:
             return web.json_response({"ok": False, "error": "Обращение не найдено."}, status=404)
         owner = ticket["user_id"]
         thread = await self.db.support_thread(ticket["id"])
-        messages = [{"id": m["id"], "author": m["author"], "text": m["text"], "at": m["at"], "source": m["source"]} for m in thread["messages"]]
+        messages = [{"id": m["id"], "author": m["author"], "text": m["text"], "at": m["at"], "source": m["source"],
+                     "has_attachment": bool(m.get("has_attachment"))} for m in thread["messages"]]
         if thread["channel"] != "chat":
-            messages.insert(0, {"id": 0, "author": "user", "text": ticket["text"], "at": ticket["created_at"].isoformat(), "source": "web"})
+            messages.insert(0, {"id": 0, "author": "user", "text": ticket["text"], "at": ticket["created_at"].isoformat(), "source": "web", "has_attachment": False})
+        admin = await self.is_admin(uid)
         user = None
         if owner is not None:
             bal = await self.db.balances(owner) or {}
             jobs = await self.db.user_recent_jobs(owner)
-            user = {"id": int(owner), "label": web_label(owner), "paid": int(bal.get("paid_credits") or 0), "bonus": int(bal.get("bonus_credits") or 0),
+            tg, email = await self.db.account_telegram_id(owner), await self.db.user_email(owner)
+            user = {"id": int(owner), "label": web_label(owner), "telegram_id": int(tg) if tg else None, "email": email or None,
+                    "paid": int(bal.get("paid_credits") or 0), "bonus": int(bal.get("bonus_credits") or 0),
                     "jobs": [{"id": str(j["id"]), "model": mc_title(j["model_slot"]), "status": j["status"], "at": j["created_at"].isoformat(),
-                              "charged": j["charged_credits"], "refunded": bool(j["refunded"]), "error": (j["error"] or "")[:120] if j["status"] == "failed" else ""} for j in jobs]}
+                              "charged": j["charged_credits"], "refunded": bool(j["refunded"]), "reserved": int(j.get("reserved") or 0),
+                              "refundable": admin and self._job_refundable(j), "error": (j["error"] or "") if j["status"] == "failed" else ""} for j in jobs]}
         return web.json_response({"ok": True, "ticket": {"id": int(ticket["id"]), "status": ticket["status"], "kind": ticket["kind"], "channel": thread["channel"],
                                                          "contact": thread["contact"], "job_id": str(ticket["job_id"]) if ticket.get("job_id") else None},
                                   "messages": messages, "user": user,
-                                  "can_refund": bool(ticket.get("job_id")) and await self.is_admin(uid)}, headers={"Cache-Control": "no-store"})
+                                  "ai_draft": ((ticket.get("ai_draft") or "")[:1500] if not ticket.get("ai_replied") and ticket["status"] not in ("done", "rejected") else ""),
+                                  "can_refund": bool(ticket.get("job_id")) and admin}, headers={"Cache-Control": "no-store"})
 
     async def admin_support_moderators(self, request):
         """GET/POST /api/admin/support/moderators {add|remove}: only the super-admin hands out the `support` role (default scope: moderators get 403)."""
@@ -451,17 +459,14 @@ class AdminMixin:
         await self.db.audit(uid, "support_deleted", rid, {})
         return web.json_response({"ok": True})
 
-    async def admin_support_refund(self, request):
-        """POST /api/admin/support/{rid}/refund: cancel a stuck pending / running job and return 100% of the reserved credits to the
-        exact paid / bonus buckets (ledger row, once), then tell the user."""
-        uid, denied = await self.admin_gate(request, True)
-        if denied:
-            return denied
-        ticket = await self._ticket(request)
-        job = await self.db.support_job(ticket.get("job_id")) if ticket and ticket.get("job_id") else None
-        if ticket is None or job is None:
-            return web.json_response({"ok": False, "error": "К обращению не привязана задача."}, status=404)
-        if job["status"] in ("succeeded", "failed") or job.get("refunded") or job.get("charged_credits") is not None:
+    @staticmethod
+    def _job_refundable(job):
+        """A job that was never settled: not succeeded / failed, no capture, no refund yet."""
+        return job["status"] not in ("succeeded", "failed") and not job.get("refunded") and job.get("charged_credits") is None
+
+    async def _refund_ticket_job(self, uid, ticket, job, *, close):
+        """Cancel one unsettled job of the ticket's owner and return 100% of its reservation (ledger row, once); tell the user."""
+        if not self._job_refundable(job):
             return web.json_response({"ok": False, "error": "Задача уже завершена или возвращена."}, status=409)
         amount = int((job.get("reserved_paid") or 0) + (job.get("reserved_bonus") or 0))
         if job["status"] == "running" and self.jobs is not None:
@@ -473,15 +478,44 @@ class AdminMixin:
                 return web.json_response({"ok": False, "state": state, "error": "Задача ещё выполняется у провайдера или результат уже готов — "
                                                                                  "возврат сейчас не нужен. Проверьте её позже."}, status=409)
             fresh = await self.db.support_job(job["id"]) or job
-            if fresh["status"] in ("succeeded", "failed") or fresh.get("refunded") or fresh.get("charged_credits") is not None:
+            if not self._job_refundable(fresh):
                 return web.json_response({"ok": False, "error": "Задача уже завершена или возвращена."}, status=409)
         outcome = await self.db.resolve_reconciliation(uid, job["id"], "refund", f"ticket {ticket['id']}")
         if outcome != "refunded":
             return web.json_response({"ok": False, "error": "Возврат не выполнен: задача уже обработана."}, status=409)
         text = f"Генерация отменена, {amount} 🪙 возвращены на баланс. Приносим извинения за задержку."
-        await self.deliver_support_reply(ticket["id"], text, author="admin", status="done", admin_id=uid)
-        await self.db.set_support_status(ticket["id"], "done")
+        status = "done" if close else "answered"
+        await self.deliver_support_reply(ticket["id"], text, author="admin", status=status, admin_id=uid)
+        if close:
+            await self.db.set_support_status(ticket["id"], "done")
         return web.json_response({"ok": True, "refunded": amount})
+
+    async def admin_support_refund(self, request):
+        """POST /api/admin/support/{rid}/refund: cancel the ticket's stuck pending / running job and return 100% of the reserved credits to the
+        exact paid / bonus buckets (ledger row, once), then tell the user."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        ticket = await self._ticket(request)
+        job = await self.db.support_job(ticket.get("job_id")) if ticket and ticket.get("job_id") else None
+        if ticket is None or job is None:
+            return web.json_response({"ok": False, "error": "К обращению не привязана задача."}, status=404)
+        return await self._refund_ticket_job(uid, ticket, job, close=True)
+
+    async def admin_support_job_refund(self, request):
+        """POST /api/admin/support/{rid}/jobs/{jid}/refund: refund any unsettled job of the ticket owner (super-admin only; same journaled path)."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        ticket = await self._ticket(request)
+        try:
+            jid = str(uuid.UUID(request.match_info["jid"]))
+        except ValueError:
+            jid = None
+        job = await self.db.support_job(jid) if jid and ticket else None
+        if ticket is None or job is None or ticket["user_id"] is None or job["user_id"] != ticket["user_id"]:
+            return web.json_response({"ok": False, "error": "Задача не найдена у этого клиента."}, status=404)
+        return await self._refund_ticket_job(uid, ticket, job, close=False)
 
     def _asset_keys(self, entries):
         """Stored result files that really exist on disk (keys of a job result / finished subjobs)."""

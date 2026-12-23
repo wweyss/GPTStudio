@@ -20,6 +20,7 @@ def platform(role, moderators="42"):
     plat.db.get_settings = AsyncMock(return_value={"support_moderators": moderators})
     plat.db.account_telegram_id = AsyncMock(return_value=None)
     plat.db.audit = AsyncMock()
+    plat.db.user_email = AsyncMock(return_value=None)
     plat.db.set_setting = AsyncMock()
     plat.session = AsyncMock(return_value=(None if role is None else {"admin": 1, "mod": 42, "user": 7}[role], "tok"))
     plat.is_admin = AsyncMock(side_effect=lambda uid: uid == 1)
@@ -99,6 +100,90 @@ class DeskEndpointTests(unittest.IsolatedAsyncioTestCase):
             body = json.loads((await plat.admin_support_desk(req)).text)
             self.assertEqual((body["can_refund"], body["user"]["paid"], body["messages"][0]["text"]), (can, 10, "не вышло"))
             self.assertEqual(body["user"]["jobs"][0]["error"], "boom")
+
+
+def jreq(method, path, body=None, **match):
+    req = make_mocked_request(method, path, match_info=match)
+    req.json = AsyncMock(return_value=body if body is not None else {})
+    return req
+
+
+class DeskExtrasTests(unittest.IsolatedAsyncioTestCase):
+    async def test_queue_all_flag_author_id_and_unread(self):
+        plat = platform("mod")
+        plat.db.support_desk_queue = AsyncMock(return_value=[
+            {"id": 1, "user_id": 77, "kind": "chat", "channel": "chat", "status": "done", "text": "hi", "contact_hint": None, "last_author": "user", "last_text": "x", "age_s": 5, "unread": 3}])
+        body = json.loads((await plat.admin_support_queue(make_mocked_request("GET", "/api/admin/support/queue?all=1"))).text)
+        plat.db.support_desk_queue.assert_awaited_once_with(closed=False, include_all=True)
+        self.assertEqual((body["items"][0]["author_id"], body["items"][0]["unread"]), (77, 3))
+
+    async def desk(self, role, **ticket):
+        plat = platform(role)
+        base = {"id": 9, "user_id": 77, "kind": "chat", "text": "q", "status": "new", "job_id": None, "ai_draft": "Черновик", "ai_replied": False,
+                "created_at": __import__("datetime").datetime(2026, 1, 1)}
+        plat.db.get_support_request = AsyncMock(return_value={**base, **ticket})
+        plat.db.support_thread = AsyncMock(return_value={"channel": "chat", "contact": "", "messages": [
+            {"id": 5, "author": "user", "text": "скрин", "at": "2026-01-01T00:00:00", "source": "web", "has_attachment": True}]})
+        plat.db.balances = AsyncMock(return_value={"paid_credits": 1, "bonus_credits": 2})
+        plat.db.account_telegram_id = AsyncMock(return_value=555)
+        plat.db.user_email = AsyncMock(return_value="a@b.c")
+        long_error = "E" * 400
+        plat.db.user_recent_jobs = AsyncMock(return_value=[
+            {"id": "j1", "model_slot": "x", "status": "failed", "error": long_error, "created_at": __import__("datetime").datetime(2026, 1, 1), "charged_credits": None, "refunded": False, "reserved": 30},
+            {"id": "j2", "model_slot": "x", "status": "running", "error": None, "created_at": __import__("datetime").datetime(2026, 1, 1), "charged_credits": None, "refunded": False, "reserved": 20}])
+        return json.loads((await plat.admin_support_desk(make_mocked_request("GET", "/api/admin/support/9/desk", match_info={"rid": "9"}))).text), long_error
+
+    async def test_desk_context_attachment_full_error_and_ai_draft(self):
+        body, long_error = await self.desk("admin")
+        self.assertEqual((body["user"]["telegram_id"], body["user"]["email"]), (555, "a@b.c"))
+        self.assertTrue(body["messages"][0]["has_attachment"])
+        self.assertEqual(body["user"]["jobs"][0]["error"], long_error)
+        self.assertEqual([j["refundable"] for j in body["user"]["jobs"]], [False, True])  # a failed job is already settled
+        self.assertEqual(body["ai_draft"], "Черновик")
+
+    async def test_moderator_sees_no_credit_or_job_refund_controls(self):
+        body, _ = await self.desk("mod")
+        self.assertFalse(any(j["refundable"] for j in body["user"]["jobs"]))
+
+    async def test_ai_draft_hidden_once_replied_or_closed(self):
+        for extra in ({"ai_replied": True}, {"status": "done"}):
+            body, _ = await self.desk("admin", **extra)
+            self.assertEqual(body["ai_draft"], "")
+
+
+class JobRefundTests(unittest.IsolatedAsyncioTestCase):
+    JID = "11111111-1111-1111-1111-111111111111"
+
+    def plat(self, role="admin", job_owner=77, status="queued"):
+        plat = platform(role)
+        plat.jobs = None
+        plat.db.get_support_request = AsyncMock(return_value={"id": 9, "user_id": 77, "status": "new"})
+        plat.db.support_job = AsyncMock(return_value={"id": self.JID, "user_id": job_owner, "status": status, "refunded": False, "charged_credits": None,
+                                                       "reserved_paid": 25, "reserved_bonus": 5})
+        plat.db.resolve_reconciliation = AsyncMock(return_value="refunded")
+        plat.db.set_support_status = AsyncMock()
+        plat.deliver_support_reply = AsyncMock(return_value=True)
+        return plat
+
+    async def call(self, plat, jid=None):
+        return await plat.admin_support_job_refund(jreq("POST", "/x", {}, rid="9", jid=jid or self.JID))
+
+    async def test_moderator_forbidden(self):
+        plat = self.plat("mod")
+        self.assertEqual((await self.call(plat)).status, 403)
+        plat.db.resolve_reconciliation.assert_not_awaited()
+
+    async def test_refunds_the_owners_unsettled_job_once_without_closing(self):
+        plat = self.plat()
+        body = json.loads((await self.call(plat)).text)
+        self.assertEqual((body["ok"], body["refunded"]), (True, 30))
+        plat.db.resolve_reconciliation.assert_awaited_once()
+        plat.db.set_support_status.assert_not_awaited()
+
+    async def test_other_customers_job_bad_id_and_settled_job_are_rejected(self):
+        for plat, jid, code in ((self.plat(job_owner=5), None, 404), (self.plat(), "not-a-uuid", 404), (self.plat(status="succeeded"), None, 409)):
+            self.assertEqual((await self.call(plat, jid)).status, code)
+            plat.db.resolve_reconciliation.assert_not_awaited()
 
 
 if __name__ == "__main__":

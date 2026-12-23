@@ -56,7 +56,7 @@ class SignedLinks(unittest.TestCase):
 
 class Normalisation(unittest.TestCase):
     def check(self, data):
-        out, mime, _ = mini_app.check_reference_media("ref_image", data, 2, 15)
+        out, mime, _ = mini_app.check_reference_media("ref_image", data, 2, 30)
         self.assertEqual((mime, out[:3]), ("image/jpeg", b"\xff\xd8\xff"))
 
     def test_webp_becomes_jpeg(self):
@@ -85,8 +85,8 @@ class Rejections(unittest.TestCase):
         self.assert_format_error("ref_video", clip(audio=b"Opus"))
 
     def test_h264_mp4_and_mov_only_where_supported(self):
-        self.assertEqual(mini_app.check_reference_media("ref_video", clip(), 2, 15)[1:], ("video/mp4", 5.0))
-        self.assertEqual(mini_app.check_reference_media("ref_video", mp4(5), 2, 15)[1], "video/mp4")
+        self.assertEqual(mini_app.check_reference_media("ref_video", clip(), 2, 30)[1:], ("video/mp4", 5.0))
+        self.assertEqual(mini_app.check_reference_media("ref_video", mp4(5), 2, 30)[1], "video/mp4")
         mov = clip(brand=b"qt  ")
         self.assertEqual(mini_app.check_reference_media("ref_video", mov, 2, 15, mov=True)[1], "video/quicktime")
         self.assert_format_error("ref_video", mov)

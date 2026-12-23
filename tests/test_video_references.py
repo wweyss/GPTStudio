@@ -103,7 +103,7 @@ class FormValidation(unittest.TestCase):
             self.check({"ref_image": PNG}, model="seedance_10", duration="20")
 
     def test_bad_media_is_a_400_before_anything_is_stored(self):
-        for refs in ({"ref_image": GIF}, {"ref_video": mp4(30)}, {"ref_image": PNG, "ref_audio": wav(1)}):
+        for refs in ({"ref_image": GIF}, {"ref_video": mp4(31)}, {"ref_image": PNG, "ref_audio": wav(1)}):
             with self.assertRaises(mini_app.FormError):
                 self.check(refs)
 
@@ -210,7 +210,7 @@ class Billing(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(mc.openrouter_pricing, "get_catalog", return_value={}), mock.patch.object(mc.openrouter_pricing, "get_media_catalog", return_value={}), \
                 mock.patch.object(mc, "get_usd_rub", return_value=Decimal(90)):
             items = {i["key"]: i for i in await mc.storefront()}
-        self.assertEqual(len(items["seedance_flash"]["refsecprices"]), 16)
+        self.assertEqual(len(items["seedance_flash"]["refsecprices"]), 31)
         self.assertEqual(items["seedance_flash"]["refsecprices"][0], items["seedance_flash"]["price"])
         self.assertIn("ref_video", items["seedance_flash"]["inputs"])
         self.assertNotIn("refsecprices", items["kling_5"])

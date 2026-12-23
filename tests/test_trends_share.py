@@ -434,5 +434,49 @@ class MigrationTests(unittest.TestCase):
         self.assertNotIn("private_share_token", database.Database.SHARE_COLUMNS)
 
 
+class ReelShareSqlTests(unittest.IsolatedAsyncioTestCase):
+    """Private share links accept the finished reel video (reel_render) but never the reel_draft; trends keep excluding reels."""
+
+    def test_share_sql_allows_reel_render_only(self):
+        import database
+        share, media = database.Database.SHARE_ACTIONS_SQL, database.Database.MEDIA_ACTIONS_SQL
+        self.assertIn("'reel_render'", share)
+        self.assertNotIn("reel_draft", share)
+        self.assertNotIn("reel_render", media)
+
+    async def test_share_queries_use_share_sql(self):
+        import database
+        seen = []
+
+        class Res:
+            def __init__(self, row): self.row = row
+            def mappings(self): return self
+            def one_or_none(self): return self.row
+            def first(self): return None
+
+        async def q(conn, sql, **kw):
+            seen.append(sql)
+            return Res({"private_share_token": None} if "FOR UPDATE" in sql else None)
+
+        class Eng:
+            def _cm(self):
+                class CM:
+                    async def __aenter__(s): return object()
+                    async def __aexit__(s, *a): return False
+                return CM()
+            begin = connect = _cm
+
+        db = database.Database.__new__(database.Database)
+        db.engine = Eng()
+        with mock.patch.object(database, "query", q):
+            await db.ensure_private_share(1, "11111111-1111-4111-8111-111111111111", None)
+            await db.get_shared("a" * 8)
+        selects = [s for s in seen if "action IN" in s]
+        self.assertEqual(len(selects), 2)
+        for sql in selects:
+            self.assertIn("'reel_render'", sql)
+            self.assertNotIn("reel_draft", sql)
+
+
 if __name__ == "__main__":
     unittest.main()
