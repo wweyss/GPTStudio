@@ -507,7 +507,9 @@ VIDEO_WEB = (*VIDEO_WEB,
     *(_tier(k, *_WAN4, f"быстрое видео {r}", u, sec, r, "wan", audio=True, audio_toggle=True)
       for k, r, sec, u in (("wan_720", "720p", 5, "0.50"), ("wan_1080", "1080p", 5, "1.00"), ("wan_10_720", "720p", 10, "1.00"), ("wan_10_1080", "1080p", 10, "2.00"))),
     *(_tier(k, *_SD25, f"тренды и люди {r}", u, sec, r, "seedance", audio=True, audio_toggle=True)
-      for k, r, sec, u in (("seedance_720", "720p", 5, "1.16"), ("seedance_1080", "1080p", 5, "2.61"), ("seedance_10_720", "720p", 10, "2.32"), ("seedance_10_1080", "1080p", 10, "5.22"))),
+      for k, r, sec, u in (("seedance_720", "720p", 5, "1.16"), ("seedance_1080", "1080p", 5, "2.61"), ("seedance_10_720", "720p", 10, "2.32"), ("seedance_10_1080", "1080p", 10, "5.22"),
+                           # 15 s (OpenRouter supported_durations of seedance-2.5: 4-30, checked 2026-12-23) = 1.5 x the 10 s slot: a 11-15 s reference clip is not truncated
+                           ("seedance_15", "480p", 15, "1.56"), ("seedance_15_720", "720p", 15, "3.48"), ("seedance_15_1080", "1080p", 15, "7.83"))),
     _tier("seedance_flash_720", *_SDFL, "быстрый Seedance 720p", "0.76", 5, "720p", "seedanceflash", audio=True, audio_toggle=True),
     _tier("hailuo_768", "minimax/hailuo-3-max", "Hailuo", "Hailuo — Кино и физика", "H", "camera", "кино и физика 768p", "0.40", 5, "768p", "hailuo"),
 )
@@ -526,6 +528,19 @@ def video_units(spec, duration):
     if duration in (20, 30, 60) and spec.duration == LONG_SEGMENT and spec.group in LONG_VIDEO_GROUPS:
         return duration // LONG_SEGMENT
     return None
+
+
+def snap_slot(spec, ref_seconds):
+    """The sibling slot (same model / resolution / sound, other duration) that fits a reference clip of `ref_seconds`: the smallest duration >= the clip,
+    else the longest one. `spec` itself when there is no clip, no sibling, or the slot is priced by the clip (video-to-video / Motion Control)."""
+    if not ref_seconds or ref_seconds <= 0 or getattr(spec, "kind", None) != "video" or "ref_video" not in spec.inputs or spec.model in (V2V_MODEL, MOTION_MODEL):
+        return spec
+    sibs = [s for s in ALL.values() if s.kind == "video" and s.group == spec.group and s.model == spec.model and s.resolution == spec.resolution
+            and not s.hidden and bool(s.audio) == bool(spec.audio) and s.provider == spec.provider]
+    if not sibs:
+        return spec
+    fit = [s for s in sibs if s.duration >= ref_seconds]
+    return min(fit, key=lambda s: s.duration) if fit else max(sibs, key=lambda s: s.duration)
 
 
 PRODUCT_PROMPT = 4000  # == anti_abuse.WEB_MEDIA_PROMPT: Nano Banana / Seedream / Veo / FLUX / GPT Image take the whole product limit; Kling stops at ~2500

@@ -383,7 +383,10 @@ class WebJobs:
         voice = getattr(spec, "kind", None) == "voice"
         paid_refs = len(form.get("images") or []) if getattr(spec, "ref_input_usd", 0) else 0  # per-photo provider fee (Seedream 5.5)
         tier = {"resolution": resolution} if resolution else {}
-        ref_seconds = self._ref_seconds((form.get("refs") or {}).get("ref_video"))
+        ref = (form.get("refs") or {}).get("ref_video")
+        ref_seconds = self._ref_seconds(ref)
+        if ref_seconds and not form.get("duration"):   # no explicit length: the output follows the reference clip (nearest slot that fits), so price, reserve and provider call agree
+            spec = mc.snap_slot(spec, ref[2])
         q = await self._quote(spec, uid, voice, prompt, paid_refs, tier, ref_seconds)
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}

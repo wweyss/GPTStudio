@@ -2603,8 +2603,8 @@ function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
   if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,20,30,60].map(n=>[String(n),n+' сек','Kling, Seedance, HappyWan',true])],'5',()=>{});return}
   if(k==='video'){const ten=sib.find(x=>x.seconds===10),cur=d.long||(m&&m.seconds)||5,refd=Object.keys(d.refs||{}).length>0;
-   const rows=[5,10,20,30,60].map(sec=>{const t=sec>10?ten:sib.find(x=>x.seconds===sec);return [String(sec),sec+' сек',t?t.price*(sec>10?sec/10:1):(sec===5?'':'нет для этой модели'),!t||(sec>10&&(!ten||refd))]});
-   optList(panel,close,rows,String(cur),v=>{const sec=+v;if(sec>10){d.long=sec;d.model=ten.key}else{d.long=0;d.model=sib.find(z=>z.seconds===sec).key}d.rid=null;onPick()},'clock');return}
+   const rows=[5,10,15,20,30,60].map(sec=>{const t=sec>15?ten:sib.find(x=>x.seconds===sec);return [String(sec),sec+' сек',t?t.price*(sec>15?sec/10:1):(sec===5?'':'нет для этой модели'),!t||(sec>15&&(!ten||refd))]});
+   optList(panel,close,rows,String(cur),v=>{const sec=+v;if(sec>15){d.long=sec;d.model=ten.key}else{d.long=0;d.model=sib.find(z=>z.seconds===sec).key}d.rid=null;onPick()},'clock');return}
   optList(panel,close,sib.length?sib.map(x=>[x.key,x.seconds+' сек',x.price,false]):[['5','5 сек','',false],['10','10 сек','скоро',true]],sib.length?m.key:'5',v=>{if(sib.length){d.model=v;onPick()}},'clock')});
  p.refresh=()=>{const m=currentModel(k);p.hidden=!!(m&&(m.v2v||m.motion));p.setLabel(ico('clock'),(k==='video'&&d.long&&m&&m.seconds===10?d.long:((m&&m.seconds)||5))+' сек')};p.refresh();p.title='Длительность';p.heading='Длительность';return p}
 // photos per request (1 / 2 / 4): the price line multiplies on the fly; the server re-checks 1..4 and re-prices
@@ -2916,6 +2916,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
      if(sl.ref&&sl.type!=='image'){const sec=await mediaSeconds(f,sl.type),lo=mo()?3:2,hi=cm().motion?30:cm().v2v?20:15;if(!(sec>0)){say('Не удалось прочитать длительность файла.');return}if(sec<lo||sec>hi){say(sl.label+': длительность от '+lo+' до '+hi+' секунд.');return}f._sec=sec}
      say('');if(sl.ref)d.refs[sl.id]=f;else d.files[sl.i]=f;
     if(sl.ref&&d.long>10){const c=cm();d.long=0;d.rid=null;if(durP)durP.refresh();toast('В '+(c.group==='wan'?'HappyWan':c.name)+' референсы до 10 сек (выбрано 10 сек). Для роликов 20–30 сек с референсом выберите Kling 4.0 Flash V2V или Kling Motion Control')}
+    if(sl.id==='ref_video'&&!d.long&&!cm().v2v&&!cm().motion){const m0=cm(),sb=siblings(m0).filter(x=>(x.inputs||[]).includes('ref_video')),t=sb.find(x=>x.seconds>=f._sec)||sb[sb.length-1];if(t&&t.key!==m0.key){d.model=t.key;d.rid=null;if(durP)durP.refresh();toast('Длительность '+(t.seconds>m0.seconds?'увеличена':'изменена')+' до '+t.seconds+' с под референс-видео')}}
     draw()};
    const pick=(sl)=>{const mc=!!cm().motion,fi=el('input',{type:'file',accept:sl.type==='image'?(mc?'.jpg,.jpeg,.png,image/jpeg,image/png':'image/jpeg,image/png,image/webp'):sl.type==='video'?(mc?'.mp4,video/mp4':'video/mp4'):'audio/mpeg,audio/wav,.mp3,.wav'});fi.onchange=()=>take(sl,fi.files[0]);fi.click()};
    // Motion Control only: a file dropped on the composer goes to the matching slot (photo or clip); other formats are refused with the same toast
