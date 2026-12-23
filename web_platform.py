@@ -2131,6 +2131,7 @@ class WebPlatform(AdminMixin):
 
     # ----------------------------------------------------------------- admin-managed trend cards (hero «летающие карточки» + «Идеи»)
     SITE_IMAGE_MAX, SITE_VIDEO_MAX, SITE_TEXT_MAX = 8 * 1024 * 1024, 20 * 1024 * 1024, 20000
+    SITE_AUDIO_MAX = 10 * 1024 * 1024   # the optional audio track of a trend card (MP3 / M4A / WAV)
     SITE_LIMITS = {"title": 80, "badge": 30, "category": 40, "description": 400, "prompt": 4000, "model": 60}
 
     def site_storage(self):
@@ -2202,6 +2203,8 @@ class WebPlatform(AdminMixin):
             item["before_url"] = f"/api/public/site-trends/{row['id']}/media?part=before&v={stamp}"
         if row.get("drive_key") and spec and spec.model == mc.MOTION_MODEL:
             item["drive_url"] = f"/api/public/site-trends/{row['id']}/media?part=drive&v={stamp}"
+        if row.get("audio_key"):
+            item["audio_url"] = f"/api/public/site-trends/{row['id']}/media?part=audio&v={stamp}"
         if admin:
             item.update(enabled=bool(row["enabled"]), mine=viewer is not None and row.get("created_by") == viewer, manual=bool(row.get("manual_edit")),
                         disabled_reason=row.get("disabled_reason") or "", has_demo=bool(row.get("demo_prompt")))
@@ -2224,7 +2227,7 @@ class WebPlatform(AdminMixin):
         except (ValueError, OverflowError):
             row = None
         part = request.query.get("part")
-        key, mime = (row.get(part + "_key"), row.get(part + "_mime")) if row and part in ("before", "drive") else (row["media_key"], row["media_mime"]) if row else (None, None)
+        key, mime = (row.get(part + "_key"), row.get(part + "_mime")) if row and part in ("before", "drive", "audio") else (row["media_key"], row["media_mime"]) if row else (None, None)
         storage = self.site_storage()
         path = storage.path(key) if storage and row and row["enabled"] and key else None
         if not path or not os.path.isfile(path):
@@ -2257,7 +2260,7 @@ class WebPlatform(AdminMixin):
             part = await reader.next()
             if part is None:
                 break
-            limit = self.SITE_VIDEO_MAX if part.name in ("media", "before", "drive") else self.SITE_TEXT_MAX
+            limit = self.SITE_VIDEO_MAX if part.name in ("media", "before", "drive", "audio") else self.SITE_TEXT_MAX
             buf = bytearray()
             while True:
                 chunk = await part.read_chunk(65536)
@@ -2266,7 +2269,7 @@ class WebPlatform(AdminMixin):
                 buf.extend(chunk)
                 if len(buf) > limit:
                     raise ValueError("size")
-            if part.name in ("media", "before", "drive"):
+            if part.name in ("media", "before", "drive", "audio"):
                 if buf:
                     files[part.name] = bytes(buf)
             elif part.name in (*self.SITE_LIMITS, "placement", "kind", "sort_order", "enabled", "official", "in_trends", "in_hero"):
@@ -2320,8 +2323,34 @@ class WebPlatform(AdminMixin):
             return None, "Тип карточки не совпадает с загруженным файлом."
         if kind == "before_after" and not has_before:
             return None, "Для «До / После» загрузите оба фото."
-        error = self.clean_drive(data, files, row)
+        error = self.clean_drive(data, files, row) or self.clean_audio(data, files, row)
         return (None, error) if error else (data, None)
+
+    @staticmethod
+    def sniff_audio(raw):
+        """MIME of an MP3 / M4A / WAV file by its signature (never by the client's name or type), else None."""
+        head = bytes(raw[:12])
+        if head[:3] == b"ID3" or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0):
+            return "audio/mpeg"
+        if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+            return "audio/wav"
+        if head[4:8] == b"ftyp" and bytes(raw[8:12]) in (b"M4A ", b"M4B ", b"mp42", b"isom"):
+            return "audio/mp4"
+        return None
+
+    def clean_audio(self, data, files, row):
+        """The optional audio track of a card: sets audio_mime in `data` for a new file. -> an error or None. `audio_clear=1` is not supported: replace or delete the card."""
+        if "audio" not in files:
+            if row and row.get("audio_key") and data["kind"] != "video":
+                data["audio_key"] = data["audio_mime"] = None   # a card that stops being a video drops its track
+            return None
+        mime = self.sniff_audio(files["audio"])
+        if not mime or len(files["audio"]) > self.SITE_AUDIO_MAX:
+            return "Аудиодорожка: MP3, M4A или WAV до 10 МБ."
+        if data["kind"] != "video":
+            return "Аудиодорожка доступна только для карточки с типом «Видео»."
+        data["audio_mime"] = mime
+        return None
 
     def clean_drive(self, data, files, row):
         """The motion clip of a Motion Control card (MP4, 3-30 s, read from the file itself). Sets drive_* in `data`; -> an error or None.
@@ -2379,7 +2408,7 @@ class WebPlatform(AdminMixin):
         if "media" in files:
             data["media_sha"] = hashlib.sha256(files["media"]).hexdigest()
         try:
-            for name in ("media", "before", "drive"):
+            for name in ("media", "before", "drive", "audio"):
                 key_col = name + "_key"
                 if name in files:
                     data[key_col] = storage.save(files[name], data[name + "_mime"])
@@ -2400,7 +2429,7 @@ class WebPlatform(AdminMixin):
             log.exception("site trend was not saved")
             return reply(500, {"ok": False, "error": "Не удалось сохранить карточку."})
         if row is not None:  # replaced files are no longer referenced (unless another card still uses the same file)
-            await self.release_media(storage, [row[c] for c in ("media_key", "before_key", "drive_key") if row.get(c) and saved and saved.get(c) != row[c]])
+            await self.release_media(storage, [row[c] for c in ("media_key", "before_key", "drive_key", "audio_key") if row.get(c) and saved and saved.get(c) != row[c]])
         return reply(200 if row else 201, {"ok": True, "item": self.site_item(saved, True, uid)})
 
     async def admin_site_delete(self, request):
@@ -2413,7 +2442,7 @@ class WebPlatform(AdminMixin):
             row = None
         if row is None:
             return reply(404, {"ok": False, "error": "Не найдено."})
-        await self.release_media(self.site_storage(), [row["media_key"], row.get("before_key"), row.get("drive_key")])
+        await self.release_media(self.site_storage(), [row["media_key"], row.get("before_key"), row.get("drive_key"), row.get("audio_key")])
         return reply(200, {"ok": True})
 
     async def release_media(self, storage, keys):
@@ -2422,7 +2451,7 @@ class WebPlatform(AdminMixin):
         if not keys or storage is None:
             return
         try:
-            used = {k for r in await self.db.list_site_trends(None) for k in (r.get("media_key"), r.get("before_key"), r.get("drive_key")) if k}
+            used = {k for r in await self.db.list_site_trends(None) for k in (r.get("media_key"), r.get("before_key"), r.get("drive_key"), r.get("audio_key")) if k}
         except Exception:
             log.warning("media usage could not be checked; files are kept", exc_info=True)
             return

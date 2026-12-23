@@ -33,6 +33,24 @@ class VoicePricingTests(unittest.TestCase):
         self.assertGreater(prices[-1], prices[3])
         self.assertLess(voice_price(300, "0.025", CBR), voice_price(300, "0.10", CBR))
 
+    def test_chatterbox_clone_is_a_flat_50_credits_per_started_1000_characters(self):
+        import asyncio
+        from dataclasses import replace
+        spec = replace(mc.ALL["voice_clone"], max_chars=2000)   # the product cap is 300 today; the block maths must hold beyond it
+
+        def quote(chars):
+            return asyncio.run(mc.quote(spec, cbr=CBR, chars=chars))
+
+        for chars, credits in ((1, 50), (300, 50), (1000, 50), (1001, 100), (2000, 100)):
+            q = quote(chars)
+            self.assertEqual(q.credits, credits, chars)
+            self.assertEqual(q.api_usd, voice_cost_usd(chars, "0.025"), chars)   # real pro-rata cost stays for margin_watchdog
+        self.assertEqual(asyncio.run(mc.quote(spec, cbr=CBR)).credits, 50)   # reference price of the picker
+        self.assertFalse(quote(2001).available)
+        self.assertFalse(quote(0).available)
+        tts = asyncio.run(mc.quote(mc.ALL["voice_tts"], cbr=CBR, chars=1000))
+        self.assertEqual(tts.credits, voice_price(1000, "0.10", CBR))   # ElevenLabs is untouched
+
     def test_negative_length_is_rejected(self):
         with self.assertRaises(ValueError):
             voice_cost_usd(-1, "0.10")
@@ -58,7 +76,7 @@ class VoiceCatalogTests(unittest.IsolatedAsyncioTestCase):
             spec = mc.ALL[key]
             q = await mc.quote(spec, catalog={}, cbr=CBR, media={}, chars=n)
             self.assertTrue(q.available)
-            self.assertEqual(q.credits, formula(Decimal(spec.usd_per_1k) * n / 1000))
+            self.assertEqual(q.credits, mc.CLONE_BLOCK_CREDITS if key == "voice_clone" else formula(Decimal(spec.usd_per_1k) * n / 1000))
             self.assertEqual(q.api_usd, Decimal(spec.usd_per_1k) * n / 1000)
 
     async def test_out_of_range_lengths_and_missing_key_are_not_sellable(self):
@@ -73,7 +91,7 @@ class VoiceCatalogTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(mc, "get_usd_rub", return_value=CBR):
             by = {i["key"]: i for i in await mc.storefront()}
         tts, clone = by["voice_tts"], by["voice_clone"]
-        self.assertEqual((tts["price"], clone["price"]), (formula("0.10"), formula("0.025")))
+        self.assertEqual((tts["price"], clone["price"]), (formula("0.10"), mc.CLONE_BLOCK_CREDITS))
         self.assertTrue(tts["per1k"] and clone["per1k"])
         self.assertEqual((tts["max_chars"], clone["max_chars"]), (2000, 300))
         self.assertEqual([v["id"] for v in tts["voices"]], list(mc.VOICE_KEYS))

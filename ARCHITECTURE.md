@@ -165,6 +165,11 @@ See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
 ### Тренды Motion Control (миграция `0049_trend_drive_video`)
 Карточка `site_trends` может нести видео движения (`drive_key/mime`): админ загружает MP4 3–30 с («Видео движения»), нужны тип «Видео» (результат), модель Motion Control и промпт; смена модели удаляет клип, удаление карточки — тоже. Отдаётся `drive_url` (`/api/public/site-trends/{id}/media?part=drive`, только включённые карточки). «Повторить» (`danceToStudio` в `app.html`) выбирает `kling26mc_720`, кладёт клип в `refs.ref_video` (цена по длительности, сервер перемеряет файл) и не подменяет модель; у гостя id карточки лежит в `sessionStorage gs.dance` и восстанавливается после входа (`restoreDance`).
 
+Опциональная аудиодорожка (миграция `0050_trend_audio`, `site_trends.audio_key/mime`): MP3 / M4A / WAV до 10 МБ (тип — по сигнатуре), только у карточки «Видео»; отдаётся `audio_url` (`?part=audio`). «Повторить» передаёт `trend=<id>` формы; после готового видео `WebJobs._mux_trend_audio` подменяет звук через `video_stitch.mux_audio` (`-c:v copy -c:a aac -shortest`). Это best effort: при любом сбое (нет дорожки/ffmpeg) выдаётся обычное видео, оплата не затрагивается.
+
+### Клонирование голоса: цена
+Chatterbox (`voice_clone`) — плоско `CLONE_BLOCK_CREDITS` (50) монет за каждый начатый блок в 1000 символов; `api_usd` остаётся пропорциональной себестоимостью ($0.025/1000) для `margin_watchdog`. Лимит текста `max_chars` не менялся (300).
+
 ### Стена студии и пилюли режимов
 `liveShowcase(k)` показывает идеи только своего типа (`POOL_MODE`: картинка / обработка → image, видео → video; текст — смесь). Переключение пилюли переносит набранный текст в режим без собственного черновика (`carryPrompt`). Claude 5.6: ключи слотов `sonnet55` / `opus55` сохранены, старые имена 5.5 разрешаются через `CLAUDE_ALIASES`.
 
