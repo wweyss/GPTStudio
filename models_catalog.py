@@ -582,7 +582,7 @@ END_FRAME_MODELS = frozenset({
 REF_MEDIA_SLOTS = ("ref_image", "ref_video", "ref_audio")
 REF_MEDIA_RATES = {"alibaba/happywan": Decimal(1), "bytedance/seedance-2.5": Decimal("0.62"), "bytedance/seedance-2.5-flash": Decimal("0.62"),
                    "bytedance/seedance-2.6": Decimal("0.62"), "bytedance/seedance-2.6-flash": Decimal("0.62")}   # 2.6: with-video-input / output token rate 0.595-0.615 at 720p / 1080p / 4K (2026-12-23)
-REF_VIDEO_SECONDS = (2, 15)   # provider limit of a reference clip / recording (Seedance 2.x: 2-15 s each)
+REF_VIDEO_SECONDS = (2, 30)   # reference clip / recording limit (2-30 s)
 
 
 def ref_video_usd(spec, usd, seconds) -> Decimal:
