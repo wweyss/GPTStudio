@@ -103,9 +103,9 @@ class Form(unittest.TestCase):
         with self.assertRaises(mini_app.FormError):
             mini_app.validate_form(fields(), [], browser=False, refs={"ref_image": PNG, "ref_video": mp4(5)})
 
-    def test_other_models_keep_the_2_to_15_second_window(self):
+    def test_other_models_keep_the_2_to_30_second_window(self):
         with self.assertRaises(mini_app.FormError):
-            mini_app.validate_form(fields("seedance_flash"), [], browser=True, refs={"ref_video": mp4(20)})
+            mini_app.validate_form(fields("seedance_flash"), [], browser=True, refs={"ref_video": mp4(31)})
         self.assertIn("ref_video", mini_app.validate_form(fields("seedance_flash"), [], browser=True, refs={"ref_video": mp4(10)})["refs"])
 
 
