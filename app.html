@@ -4253,9 +4253,6 @@ function liveShowcase(k){if(k==='music'||k==='voice')return null;
  box.append(grid);
  modePool(k).then(all=>{if(!all.length)return;shuffle(all).slice(0,60).forEach((t,i)=>grid.append(trendCard(t,i,openTrend,true)));box.hidden=false});
  return box}
-// built-in video idea (no media of its own): «Повторить» opens the 9:16 image-to-video composer with the prompt filled in
-const IDEA_EXTRA=[{id:'idea-petdance',kind:'video',mode:'video',vratio:'9:16',photoSlot:'ref_image',repeat:true,title:'Танец питомца',category:'Видео',g:'linear-gradient(160deg,#78350f,#f97316 55%,#fde68a)',
- prompt:'Кот с фотографии встаёт на задние лапы и энергично танцует забавный весёлый танец, ритмично двигая передними лапками и покачивая головой в такт музыке, камера статична на уровне глаз, яркий студийный свет, плавная реалистичная анимация'}];
 // «+ Предложить свою идею»: the user picks one of their finished works; it goes to the moderation queue
 async function suggestTrend(){if(!state.user){openAuth();return}
  const dlg=el('dialog',{className:'pdlg sugdlg sugglass','aria-label':'Предложить свою идею'}),grid=el('div',{className:'sugrid'}),msg=el('div',{className:'muted',role:'status',textContent:'Загрузка ваших работ…'});
@@ -4304,7 +4301,6 @@ async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',
  try{const r=await fetch('/api/public/trends-feed',{credentials:'same-origin'});const d=r.ok?await r.json():null;
   if(d&&d.ok&&Array.isArray(d.items))items=d.items.filter(t=>/^\/api\/public\/(site-trends|trends)\//.test(String(t.media_url||'')))}catch(e){}
  if(!items.length)items=TREND_FALLBACK;
- items=[...IDEA_EXTRA,...items];
  const seenIds=new Set(),seenMedia=new Set();items=items.filter(t=>{const id=String(t.id??''),media=String(t.media_url||'');if((id&&seenIds.has(id))||(media&&seenMedia.has(media)))return false;if(id)seenIds.add(id);if(media)seenMedia.add(media);return true});
  const ordered=()=>{let a=items.filter(t=>!cat||t.category===cat);if(sort==='liked')a=a.filter(isLiked);return sort==='new'?a.slice().sort((x,y)=>String(y.created_at||'').localeCompare(String(x.created_at||''))):a.slice().sort((x,y)=>(y.likes_count||0)-(x.likes_count||0)||(y.stars||0)-(x.stars||0))};
  const COLAR=[['2/3','3/4','5/7'],['2/3','5/7','3/4'],['4/5','1/1','5/6'],['1/1','4/5','5/6'],['4/3','3/2','5/4'],['3/2','5/4','4/3']],COLDUR=[112,128,80,92,56,68];
