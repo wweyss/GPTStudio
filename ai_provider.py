@@ -875,6 +875,8 @@ def video_request_body(model: str, prompt: str, duration: int = 5, resolution: s
     body = {"model": model_id(model), "prompt": text, "duration": int(duration), "generate_audio": bool(audio)}
     if native:
         body["aspect_ratio"] = ratio
+    if model_id(model).startswith("bytedance/seedance") and any(r == "ref_video" for r, _ in (references or ())):
+        body["duration"] = -1   # Seedance treats ref_video as editing: length follows the input clip, any positive `duration` is rejected ("must be -1"); billing keeps the snapped slot
     if resolution in VIDEO_RESOLUTIONS:
         body["resolution"] = resolution
     if last_frame and not first_frame:
