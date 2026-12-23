@@ -1,6 +1,7 @@
 """Voice section end to end with mocked providers: fal.ai request builders, form validation, job Reserve -> API -> Capture / Refund,
 the price endpoint and the library file. FLUX 3.1 / Seedream 5.5 / Kling Image request bodies."""
 import io
+import math
 import os
 import unittest
 import wave
@@ -163,7 +164,7 @@ class FormTests(unittest.TestCase):
 class VoiceBackend(Backend):
     async def quote(self, spec, chars=None):
         usd = voice_cost_usd(chars, spec.usd_per_1k)
-        return SimpleNamespace(available=True, credits=voice_price(chars, spec.usd_per_1k, CBR), model=spec.model, api_usd=usd, live_rates=False)
+        return SimpleNamespace(available=True, credits=(mc.CLONE_BLOCK_CREDITS * math.ceil(max(1, chars) / 1000) if spec.key == "voice_clone" else voice_price(chars, spec.usd_per_1k, CBR)), model=spec.model, api_usd=usd, live_rates=False)
 
     async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None, to_disk=False):
         self.voice_args = (mode, text, voice, sample)
@@ -256,7 +257,7 @@ class VoiceJobTests(JobCase):
         body = await r.json()
         self.assertEqual((body["credits"], body["chars"], body["max_chars"], body["available"]), (voice_price(137, spec.usd_per_1k, CBR), 137, 2000, True))
         clone = await (await self.client.get("/api/voice/quote?model=voice_clone&chars=300")).json()
-        self.assertEqual(clone["credits"], voice_price(300, mc.ALL["voice_clone"].usd_per_1k, CBR))
+        self.assertEqual(clone["credits"], mc.CLONE_BLOCK_CREDITS)
         for query in ("model=voice_tts&chars=0", "model=voice_tts&chars=2001", "model=voice_clone&chars=301", "model=voice_tts&chars=abc",
                       "model=voice_tts&chars=-1", "model=voice_tts&chars=1" + "0" * 8, "model=flux&chars=10", "model=nope&chars=10", "chars=10"):
             self.assertEqual((await self.client.get("/api/voice/quote?" + query)).status, 400, query)

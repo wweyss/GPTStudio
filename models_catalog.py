@@ -644,6 +644,7 @@ MUSIC_WEB = (
 # The credit price is computed per request from the character count (pricing.voice_price), never from a flat number.
 VOICE_TTS_MODEL = "fal-ai/elevenlabs/tts/multilingual-v2"
 VOICE_CLONE_MODEL = "fal-ai/chatterbox/text-to-speech/multilingual"
+CLONE_BLOCK_CREDITS = 50   # voice cloning: credits per started 1000 characters (cost ~$0.025 per block)
 VOICE_WEB = (
     ModelSpec("voice_tts", "voice", VOICE_TTS_MODEL, "Озвучка текста", "voice",
               "Озвучка текста (Диктор) — Живая русская речь для Reels, Shorts, презентаций и рекламы", "🎙", brand="voice",
@@ -1001,6 +1002,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
         if count < 0 or (chars is not None and not 1 <= count <= spec.max_chars):
             return Quote(spec, spec.model, Decimal(0), 0, available=False)
         usd = voice_cost_usd(count, spec.usd_per_1k)
+        if spec.key == "voice_clone":   # flat product price per started 1000-character block; `usd` stays the real pro-rata provider cost
+            return Quote(spec, spec.model, usd, CLONE_BLOCK_CREDITS * math.ceil(max(1, count) / 1000), available=fal_enabled())
         return Quote(spec, spec.model, usd, voice_price(count, spec.usd_per_1k, cbr), available=fal_enabled())
     if spec.kind == "music" or spec.provider in ("fal", "suno", "kie"):
         # fal.ai / Suno models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)

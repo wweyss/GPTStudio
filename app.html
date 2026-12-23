@@ -1063,7 +1063,7 @@ body.studiofloat .ufeed.cv{padding-bottom:230px}
 
 /* Studio start: calm canvas with a soft arc of light, welcome block, two view switches */
 .ustage.start{background:radial-gradient(ellipse 70% 42% at 50% -8%,rgba(var(--cu),.20),rgba(var(--cu),.05) 55%,transparent 75%)}
-.ustage.nochat .ufeed{display:none!important}.ustop{display:flex;gap:6px;justify-content:flex-end;max-width:1120px;margin:0 auto 6px}
+.ustage.audstage{overflow-y:auto;overflow-x:hidden;padding:8px 16px 0;min-height:0}.ustage.nochat .ufeed{display:none!important}.ustop{display:flex;gap:6px;justify-content:flex-end;max-width:1120px;margin:0 auto 6px}
 .ustog{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:var(--muted);border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer}.ustog.on{background:rgba(var(--cu),.16);border-color:rgba(var(--cu),.45);color:var(--copper2)}
 .uwel{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:clamp(40px,12vh,120px) 12px 40px}.uwel{transition:opacity var(--motion-normal) var(--ease-premium),transform var(--motion-slow) var(--ease-premium)}.uwel:not([hidden]){animation:uwelin var(--motion-slow) var(--ease-premium)}.uwel[hidden],.ureopen[hidden],.ustop[hidden]{display:none!important}@keyframes ufadein{from{opacity:0}}@keyframes uwelin{from{opacity:0;transform:translateY(14px) scale(.98)}}.uwel h1{margin:0;font-size:clamp(30px,5vw,52px);letter-spacing:-.02em}.uwel p{margin:0;color:var(--muted);font-size:clamp(15px,2vw,19px)}
 .uquick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}.uq,.uback{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:var(--text);border-radius:999px;padding:10px 20px;font-size:15px;cursor:pointer;transition:background .2s,border-color .2s}.uq:hover,.uback:hover,.uq:focus-visible,.uback:focus-visible{background:rgba(var(--cu),.16);border-color:rgba(var(--cu),.5)}.uback[hidden]{display:none}
@@ -2818,7 +2818,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
  const tabs=el('div',{className:'umodes',role:'tablist','aria-label':'Режим'});
  const ind=el('span',{className:'uind','aria-hidden':'true'});tabs.append(ind);
  tabs.classList.toggle('enter',!state.indPrev);
- MODES.forEach(([m,t,key],i)=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(tstart?m==='text':m===mode)});b.style.setProperty('--i',i);b.onclick=()=>{if(m===mode&&!tstart)return;if(!lib&&(m==='music'||m==='voice')&&mode!=='music'&&mode!=='voice'){history.replaceState(null,'','#audio?tool='+(m==='music'?'music':'tts'));route();return}if(tstart&&m===mode){state.textStart=false;history.replaceState(null,'','#'+key);route();return}const a=tabs.querySelector('[aria-selected=true]');if(a)state.indPrev={l:a.offsetLeft,w:a.offsetWidth};state.compH=ucomp.offsetHeight;carryPrompt(d,m,key);if(lib&&key!=='chat'){comp.remove();studioView(v,key,true);return}history.replaceState(null,'','#'+key);route()};tabs.append(b)});
+ MODES.forEach(([m,t,key],i)=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(tstart?m==='text':m===mode)});b.style.setProperty('--i',i);b.onclick=()=>{if(m===mode&&!tstart)return;if(tstart&&m===mode){state.textStart=false;history.replaceState(null,'','#'+key);route();return}const a=tabs.querySelector('[aria-selected=true]');if(a)state.indPrev={l:a.offsetLeft,w:a.offsetWidth};state.compH=ucomp.offsetHeight;carryPrompt(d,m,key);if(lib&&key!=='chat'){comp.remove();studioView(v,key,true);return}history.replaceState(null,'','#'+key);route()};tabs.append(b)});
  tabs.append(el('button',{type:'button',role:'tab',textContent:'Рилсы и фильмы','aria-selected':'false',onclick:()=>{location.hash='#reel'}}));
  const placeInd=anim=>{const a=tabs.querySelector('[aria-selected=true]');if(!a||!a.offsetWidth)return;if(tabs.scrollWidth>tabs.clientWidth)tabs.scrollLeft=a.offsetLeft-(tabs.clientWidth-a.offsetWidth)/2;const pv=state.indPrev;state.indPrev=null;
   const set=(l,w)=>{ind.style.width=w+'px';ind.style.transform='translate3d('+l+'px,0,0)';tabs.style.setProperty('--pill-left',l+'px');tabs.style.setProperty('--pill-width',w+'px')};
@@ -3037,6 +3037,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
  comp.addEventListener('paste',e=>{const fl=[...((e.clipboardData&&e.clipboardData.files)||[])].filter(f=>/^image\/(png|jpeg|webp)$/.test(f.type));if(!fl.length)return;const inp=comp.querySelector('input[type=file][accept*="image"]');if(!inp||typeof inp.onchange!=='function')return;e.preventDefault();const dt=new DataTransfer();fl.forEach(f=>dt.items.add(f));inp.files=dt.files;inp.onchange();toast('Фото вставлено из буфера обмена')});
  comp.onsubmit=e=>{e.preventDefault();if(tstart){const tx=(ta.value||'').trim();if(tx)draftOf('chat').prompt=tx;state.textStart=false;history.replaceState(null,'','#chat');route();return}if(!lib&&k!=='voice'&&!uiFlag('gs.st.chat')){setUiFlag('gs.st.chat',true);stage.classList.remove('nochat')}if(state.user)setUiFlag('gs.st.gen',true);send(k,false)};
  if(k==='chat')textStage(stage,{run,ta,d,say,go,ctx,grow,comp});
+ else if(!lib&&(k==='music'||k==='voice')){stage.classList.add('audstage');audioStage(stage,{kind:k,tool:k==='music'?'music':(d.model==='voice_clone'?'clone':'tts')})}   // in place: player + track list right above the composer
  else if(!lib){const feed=el('div',{className:'ufeed',id:'st-feed'});
   if(k==='voice'){stage.append(feed);startFeed(feed,FEED_KIND[k])}
   else{const sC=uiFlag('gs.st.chat');let gen=uiFlag('gs.st.gen'),bgm=(()=>{try{return localStorage.getItem('gs.st.bg')}catch(e){return null}})();if(!['works','trends','clean'].includes(bgm))bgm=uiFlag('gs.st.bgoff')?'clean':'trends';if(window.matchMedia('(max-width:640px)').matches)bgm='trends';if(bgm==='works'&&!gen)bgm='trends';
@@ -3101,6 +3102,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
  if(k==='video'&&d.vratio&&!(m.v2v||m.motion))fd.append('ratio',d.vratio);
  if(k==='video'&&m.audio_toggle&&d.mute)fd.append('audio','0');
+ if(k==='video'&&d.trend)fd.append('trend',String(d.trend));
  if(k==='video'&&d.files[0]){fd.append('images[]',d.files[0]);if(d.files[1]&&((m&&m.inputs)||[]).includes('end_frame'))fd.append('images[]',d.files[1])}
  if(k==='video'&&!d.files.length)['ref_image','ref_video','ref_audio'].forEach(id=>{if(d.refs&&d.refs[id]&&((m&&m.inputs)||[]).includes(id))fd.append(id,d.refs[id])});
  if(k==='music'&&d.mmode==='lyrics'&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim().slice(0,({minimax_music:600,ace_step:2000})[m.key]||3000));
@@ -3757,12 +3759,14 @@ function audioHub(root,getList,tool){if(!window.GSMusic)return;const eng=gpEngin
  const cards=[music,tts,clone].filter(Boolean),slots=[{key:'music',el:music},{key:'player',el:pc.el}];if(tts)slots.push({key:'tts',el:tts});if(clone)slots.push({key:'clone',el:clone});
  const st=GSMusic.stage(slots,{label:'Музыка и голос',start:slots.some(s=>s.key===tool)?tool:'player',onFocus:k=>cards.forEach(c=>c.classList.toggle('on',c.dataset.k===k))});
  root.prepend(st.el);st.mount()}
-function audioView(v){let kind='audio',order='new',token=0;const root=el('div',{className:'aud'}),list=el('ul',{className:'pl',role:'list'}),more=el('div',{}),msg=el('div',{className:'muted',role:'status'});let rows=[];
+function audioView(v){audioStage(v)}
+// the audio player + track list: the «Музыка и голос» page (#audio) and the stage above the Studio composer in the Музыка / Голос modes (init: {kind:'music'|'voice', tool})
+function audioStage(v,init){init=init||{};let kind=init.kind||'audio',order='new',token=0;const root=el('div',{className:'aud'}),list=el('ul',{className:'pl',role:'list'}),more=el('div',{}),msg=el('div',{className:'muted',role:'status'});let rows=[];
  const filt=el('div',{className:'lfil',role:'group','aria-label':'Фильтр'});
  [['audio','Все'],['music','Музыка'],['voice','Голос']].forEach(([k,t])=>{const b=el('button',{type:'button',textContent:t,'aria-pressed':String(k===kind)});b.onclick=()=>{if(kind===k)return;kind=k;filt.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));reload()};filt.append(b)});
  const sort=el('select',{className:'lsort','aria-label':'Сортировка'},el('option',{value:'new',textContent:'Сначала новые'}),el('option',{value:'old',textContent:'Сначала старые'}));sort.onchange=()=>{order=sort.value==='old'?'old':'new';reload()};
  root.append(el('div',{className:'aud-head'},el('span',{className:'csp'}),filt,sort),msg,list,more);
- const pre=voicePresetBox();if(pre)root.append(pre);v.append(root);audioHub(root,()=>rows.map(r=>r.t),new URLSearchParams(location.hash.split('?')[1]||'').get('tool'));
+ const pre=voicePresetBox();if(pre)root.append(pre);v.append(root);audioHub(root,()=>rows.map(r=>r.t),init.tool||new URLSearchParams(location.hash.split('?')[1]||'').get('tool'));
  const drop=j=>{rows=rows.filter(r=>r.t.j.id!==j.id);list.querySelectorAll('li[data-job="'+j.id+'"]').forEach(x=>x.remove());if(!list.children.length)msg.textContent='Здесь появятся ваши треки и озвучки.'};
  const addRow=j=>{if(j.status!=='succeeded'){const li=el('li',{className:'plrow',style:'cursor:default',tabIndex:-1},el('div',{className:'pl-cv '+GSMusic.coverClass(j.id)},el('span',{textContent:'…'})),el('div',{className:'pl-main'},el('div',{className:'pl-t',textContent:(j.prompt||'').slice(0,80)||'Создаётся…'}),el('div',{className:'pl-s',textContent:(j.status==='failed'&&j.error)||LBL[j.status]||j.status||''})),el('span',{className:'pl-badge',textContent:jobModel(j)}));li.dataset.job=j.id;list.append(li);return}
   trackList(j).forEach(t=>{const idx=rows.length;rows.push({t});
@@ -3783,6 +3787,7 @@ function audioView(v){let kind='audio',order='new',token=0;const root=el('div',{
   if(d.next){const b=el('button',{type:'button',className:'btn',textContent:'Показать ещё'});b.onclick=()=>{b.remove();load(d.next)};more.append(b)}}
  function reload(){token++;rows=[];list.textContent='';more.textContent='';msg.textContent='';load(null)}
  const tick=setInterval(()=>{if(!root.isConnected){clearInterval(tick);return}if(!document.hidden&&list.querySelector('li[style*="cursor: default"]'))reload()},6000);
+ const done=()=>{if(!root.isConnected){document.removeEventListener('gs-job-done',done);return}reload()};document.addEventListener('gs-job-done',done);   // a finished generation joins the list without leaving the page
  reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
 function emptyLib(){
@@ -4113,7 +4118,7 @@ function trendMedia(t){const box=el('div',{className:'tmedia'});if(t.g)box.style
 function trendModelName(t){return String(t.label||t.badge||(t.model&&modelName(t.model))||'').replace(/\s*⭐.*$/,'').trim()}
 // display-only: hide the internal «PRIORITY NOTE: …» directive (the raw prompt still goes to the backend)
 function cleanPrompt(p){return String(p||'').replace(/^\s*PRIORITY NOTE:[\s\S]*?(?:\n\s*\n|$)/,'').trim()}
-function trendNorm(t){return{id:t.id,title:t.title||'',badge:trendModelName(t),prompt:t.prompt||'',kind:t.before_url?'before_after':t.kind||'image',media_url:t.media_url||'',before_url:t.before_url||'',g:t.g||'',mode:t.mode||'image',model:t.model||'',refs:t.refs||0,description:t.description||'',style_ref_url:t.style_ref_url||'',vratio:t.vratio||'',drive_url:t.drive_url||''}}
+function trendNorm(t){return{id:t.id,title:t.title||'',badge:trendModelName(t),prompt:t.prompt||'',kind:t.before_url?'before_after':t.kind||'image',media_url:t.media_url||'',before_url:t.before_url||'',g:t.g||'',mode:t.mode||'image',model:t.model||'',refs:t.refs||0,description:t.description||'',style_ref_url:t.style_ref_url||'',vratio:t.vratio||'',drive_url:t.drive_url||'',audio_url:t.audio_url||''}}
 // «Повторить / Применить»: only fills the Studio (model, prompt, no photos) — nothing is launched and no coins are charged until the user presses the send button
 const mediaSeconds=(f,tag)=>new Promise(res=>{const u=URL.createObjectURL(f),m=document.createElement(tag);m.preload='metadata';let t;const done=v=>{clearTimeout(t);URL.revokeObjectURL(u);m.removeAttribute('src');res(v)};m.onloadedmetadata=()=>done(m.duration);m.onerror=()=>done(0);t=setTimeout(()=>done(0),8000);m.src=u});
 // Motion Control trend: model, prompt and the dance clip are filled in, the user adds only the character photo. Never falls back to another model.
@@ -4127,7 +4132,7 @@ async function danceToStudio(t){const run=++danceRun;
  toast('Загружаем видео движения…');let clip=null;
  try{const r=await fetch(t.drive_url,{credentials:'same-origin'});if(r.ok){const f=new File([await r.blob()],'dance.mp4',{type:'video/mp4'}),sec=await mediaSeconds(f,'video');if(sec>=3&&sec<=30){f._sec=sec;clip=f}}}catch(e){}
  if(run!==danceRun)return;   // another card was chosen meanwhile
- const d=draftOf('video');Object.assign(d,{model:m.key,prompt:t.prompt||'',files:[],refs:clip?{ref_video:clip}:{},refHold:{},fHold:null,endHold:null,long:0,rid:null,vratio:'',vopen:true});
+ const d=draftOf('video');Object.assign(d,{trend:t.audio_url?Number(t.id)||0:0,model:m.key,prompt:t.prompt||'',files:[],refs:clip?{ref_video:clip}:{},refHold:{},fHold:null,endHold:null,long:0,rid:null,vratio:'',vopen:true});
  if(location.hash==='#video')await route();else location.hash='#video';
  toast(clip?'Видео движения подставлено — добавьте фото персонажа.':'Не удалось загрузить видео движения. Нажмите «Повторить» ещё раз или добавьте своё видео.')}
 async function restoreDance(){let id='';try{id=sessionStorage.getItem('gs.dance')||''}catch(e){}
@@ -4136,7 +4141,8 @@ async function restoreDance(){let id='';try{id=sessionStorage.getItem('gs.dance'
  if(!t){toast('Не удалось восстановить тренд — откройте его снова в Идеях.');return false}
  await danceToStudio(trendNorm(t));return true}
 async function trendToStudio(t,apply){if(t.drive_url)return danceToStudio(t);
- const k=t.mode==='video'?'video':t.mode==='music'?'music':'images';const d=draftOf(k);d.prompt=t.prompt||'';d.files=[];d.rid=null;
+ const k=t.mode==='video'?'video':t.mode==='music'?'music':'images';const d=draftOf(k);d.prompt=t.prompt||'';d.files=[];d.rid=null;d.trend=k==='video'&&t.audio_url?Number(t.id)||0:0;   // a card's audio track is muxed onto the finished video (server side)
+
  let m=t.model&&studioModels(k).find(x=>x.key===t.model&&!x.unavailable&&!x.soon);if(apply&&k==='images'&&!(m&&m.ref))m=studioModels(k).find(x=>x.ref)||m;if(m)d.model=m.key;   // «со своим фото» needs a model that takes reference photos
  let styled=false;if(t.style_ref_url&&k==='images'){try{const r=await fetch(t.style_ref_url,{credentials:'same-origin'});if(r.ok){const b=await r.blob();d.files=[new File([b],'style.webp',{type:'image/webp'})];styled=true}}catch(e){}}
  if(styled)toast('«Референс стиля» и запрос уже подставлены — загрузите своё фото или опишите свою внешность в запросе.');

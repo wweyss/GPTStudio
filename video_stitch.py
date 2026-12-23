@@ -140,6 +140,21 @@ async def last_frame_file(path: str) -> tuple[bytes, str]:
         shutil.rmtree(work, ignore_errors=True)
 
 
+async def mux_audio(video_path: str, audio_path: str, out_path: str) -> None:
+    """Replace the sound of an MP4 with an audio track: video is copied, audio becomes AAC, the shorter stream ends the file.
+    Inputs are never modified; the caller decides what a failure means (StitchError)."""
+    work = tempfile.mkdtemp(prefix="gs-mux-")
+    try:
+        tmp = os.path.join(work, "out.mp4")
+        await _ffmpeg("-y", "-i", video_path, "-i", audio_path, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                      "-shortest", "-movflags", "+faststart", "-f", "mp4", tmp)
+        if not os.path.isfile(tmp) or os.path.getsize(tmp) <= 0:
+            raise StitchError("empty output")
+        await asyncio.to_thread(shutil.move, tmp, out_path)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 async def concat_files(paths: list[str], out_path: str) -> None:
     """Join MP4 files on disk into out_path (`-c copy`; re-encode only as a fallback). Inputs are never modified or deleted,
     so a failed join can simply be repeated without calling the AI again."""

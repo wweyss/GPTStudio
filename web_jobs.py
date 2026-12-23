@@ -15,6 +15,8 @@ import json
 import logging
 import os
 import re
+import shutil
+import tempfile
 import uuid
 from decimal import Decimal
 
@@ -32,6 +34,7 @@ import reel
 from pricing import LENGTH_MIN, NET_RUB_PER_CREDIT, fixed_price, length_price
 import moderation
 import signed_input
+from web_storage import ResultStorage
 from ai_provider import PROVIDER_USED, AIError, TransientError, UnknownOutcome
 
 log = logging.getLogger(__name__)
@@ -108,7 +111,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
         body["resolution"] = form["resolution"]
     if form.get("voice"):
         body["voice"] = form["voice"]
-    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "draft", "narrations"):
+    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "trend", "draft", "narrations"):
         if form.get(extra):
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
@@ -433,7 +436,7 @@ class WebJobs:
         lane = "heavy" if units > 1 or getattr(spec, "kind", None) in ("video", "music", "voice") else "fast"
         job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes, doc_hashes, ref_hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {"inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "resolution": resolution or None,
+               "params": {"inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "trend": form.get("trend") or None, "resolution": resolution or None,
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "cover": True if form.get("sample") and getattr(spec, "kind", None) == "music" else None,
                           "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
@@ -892,12 +895,44 @@ class WebJobs:
             extra["ratio"] = params["ratio"]
         units = mc.video_units(spec, params.get("duration")) or 1
         if units > 1:
-            return await self._long_video(job, spec, q, job["prompt"], extra, units)
+            return await self._mux_trend_audio(params, await self._long_video(job, spec, q, job["prompt"], extra, units))
         sound = {"audio": params.get("audio") is not False} if spec.audio else {}  # priced with audio, so audio is requested (never an unpriced extra); only a free-sound model may be muted
         out = await self._call(self.backend.video, q.model, job["prompt"], spec.duration, spec.resolution,
                                on_request=self._remember(job), resume=job.get("provider_task_id") or None, **sound, **extra)
         reported = getattr(out, "api_usd", None)
-        return self._media(out.data, "video/mp4", out.filename, q, reported, await self.actual_credits(spec, q, reported))
+        return await self._mux_trend_audio(params, self._media(out.data, "video/mp4", out.filename, q, reported, await self.actual_credits(spec, q, reported)))
+
+    async def _mux_trend_audio(self, params, result):
+        """A video made from a trend card that has an audio track: the track replaces the clip's sound. Best effort - the video is already paid
+        for, so ANY failure (no track, no ffmpeg, bad file) delivers the plain video unchanged."""
+        if not params.get("trend"):
+            return result
+        work = None
+        try:
+            row = await self.db.get_site_trend(int(params["trend"]))
+            files = (result.get("stored") or {}).get("files") or []
+            if not row or not row.get("enabled") or not row.get("audio_key") or not files or not str(files[0].get("mime", "")).startswith("video/"):
+                return result
+            audio = ResultStorage(os.path.join(self.storage.root, "site")).path(row["audio_key"])
+            video = self.storage.path(files[0]["key"])
+            if not audio or not video or not os.path.isfile(audio) or not os.path.isfile(video):
+                return result
+            work = tempfile.mkdtemp(prefix="gs-trendmux-")
+            out = os.path.join(work, "out.mp4")
+            await asyncio.wait_for(video_stitch.mux_audio(video, audio, out), STITCH_TIMEOUT)
+            with open(out, "rb") as fh:
+                data = fh.read()
+            if not data:
+                return result
+            old_key = files[0]["key"]
+            files[0]["key"] = self._store(data, "video/mp4")
+            self.storage.delete(old_key)
+        except Exception:
+            log.warning("trend audio was not muxed; the plain video is delivered", exc_info=True)
+        finally:
+            if work:
+                shutil.rmtree(work, ignore_errors=True)
+        return result
 
     def _reference_links(self, params, spec=None):
         """[(role, value)] of a video's reference media for the provider: the photo as bytes (data URL), a clip / recording as a signed 15-minute
