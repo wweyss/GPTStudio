@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
@@ -41,7 +42,14 @@ MUSIC_PROMPT = "instrumental cinematic background music, soft, no vocals"
 SYSTEM = ("Ты сценарист коротких видео. Ответь ТОЛЬКО JSON без пояснений и без markdown: "
           '{"scenes":[{"visual":"...","narration":"..."}]}. Ровно %d сцен, формат кадра %s. '
           "visual — что видно в кадре (до 600 символов): повторяй в каждой сцене одинаковое описание героев, стиля и места, "
-          "без надписей в кадре. narration — одна фраза диктора на русском, не длиннее 90 символов.")
+          "без надписей в кадре. narration — одна фраза диктора на русском, не длиннее 90 символов: короткие живые разговорные фразы, запятые и точки, без тире (— и –).")
+
+
+def speakable(text):
+    """Narration without em/en dashes (Russian TTS stumbles over them): ' — ' becomes a comma, no doubled punctuation."""
+    text = re.sub(r"\s*[—–]\s*", ", ", text or "")
+    text = re.sub(r"([,.!?:;…])(?:\s*,)+", r"\1", text)
+    return " ".join(text.strip(" ,").split())
 
 
 # ------------------------------------------------------------------ schema
@@ -58,7 +66,7 @@ def parse_script(text, count):
             visual, narration = item["visual"], item["narration"]
             if not isinstance(visual, str) or not isinstance(narration, str):
                 raise ValueError("type")
-            visual, narration = " ".join(visual.split()), " ".join(narration.split())
+            visual, narration = " ".join(visual.split()), speakable(narration)
             if not 1 <= len(visual) <= MAX_VISUAL or not 1 <= len(narration) <= MAX_NARRATION:
                 raise ValueError("length")
             out.append({"visual": visual, "narration": narration})
@@ -101,7 +109,7 @@ def validate_form(fields, form_error):
     if fields.get("narrations"):   # the script lines edited by the user before rendering: voiced and burned in as subtitles
         try:
             lines = json.loads(fields["narrations"])
-            lines = [" ".join(line.split()) for line in lines] if isinstance(lines, list) else []
+            lines = [speakable(line) for line in lines] if isinstance(lines, list) else []
         except (AttributeError, ValueError, TypeError):
             lines = []
         if not 1 <= len(lines) <= MAX_SCENES or not all(1 <= len(line) <= MAX_NARRATION for line in lines):
@@ -419,8 +427,9 @@ async def _render(jobs, job, params, steps):
         async def speak(on_request, resume, number=number, scene=scene):
             price = prices["tts"][number - 1]
             spec = mc.ALL[price["slot"]]
-            frozen = await _frozen(jobs, job, spec, price, resume, scene["narration"])
-            out = await jobs._call(jobs.backend.voice, "tts", scene["narration"], params.get("voice") or mc.DEFAULT_VOICE, None,
+            text = speakable(scene["narration"])   # drafts saved before the rule may still hold dashes
+            frozen = await _frozen(jobs, job, spec, price, resume, text)
+            out = await jobs._call(jobs.backend.voice, "tts", text, params.get("voice") or mc.DEFAULT_VOICE, None,
                                    on_request=on_request, resume=resume)
             reported = getattr(out, "api_usd", None)
             key = jobs._store(out.data, jobs._sniff(out.data, "audio/mpeg"))

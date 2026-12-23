@@ -74,6 +74,7 @@ class ReelBackend(Backend):
         return await self._step("video", MP4, on_request, resume)
 
     async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None):
+        self.spoken = getattr(self, "spoken", []) + [text]
         return await self._step("tts", MP3, on_request, resume)
 
     async def music(self, prompt, lyrics, duration=None, on_request=None, resume=None, model=""):
@@ -177,6 +178,23 @@ class FlowTests(ReelCase):
         for entry in row["progress"]:
             self.assertLessEqual({"step", "scene", "request_id", "key", "usd", "credits"}, set(entry))
             self.assertFalse(self.storage.read(entry["key"]), "intermediate files are removed after delivery")
+
+    def test_speakable_removes_dashes_for_tts(self):
+        self.assertEqual(reel.speakable("Каждая чашка — это история"), "Каждая чашка, это история")
+        self.assertEqual(reel.speakable("Утро – кофе. — Начало!"), "Утро, кофе. Начало!")
+        self.assertEqual(reel.speakable("— Привет —"), "Привет")
+        self.assertEqual(reel.speakable("Чай-кофе без тире"), "Чай-кофе без тире")
+        self.assertEqual(reel.parse_script(json.dumps({"scenes": [{"visual": "v", "narration": "А — б"}]}), 1)[0]["narration"], "А, б")
+
+    async def test_dashes_are_sanitized_before_tts_synthesis(self):
+        draft_id = await self.ready_draft()
+        self.db.by_id[str(draft_id)]["result"]["reel"]["scenes"][0]["narration"] = "Каждая чашка — это история."
+        _, body = await self.render(draft_id)
+        await self.settle()
+        self.assertEqual(self.row(body["generation_id"])["status"], "succeeded")
+        spoken = self.backend.spoken
+        self.assertIn("Каждая чашка, это история.", spoken)
+        self.assertFalse([t for t in spoken if "—" in t or "–" in t])
 
     async def test_failed_scene_delivers_the_finished_ones_and_refunds_the_rest(self):
         draft_id = await self.ready_draft()
