@@ -3162,7 +3162,6 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/admin/support/{rid}/attach-result", self.admin_support_attach_result)
         add("POST", "/api/admin/support/{rid}/refund", self.admin_support_refund)
         add("POST", "/api/admin/support/{rid}/jobs/{jid}/refund", self.admin_support_job_refund)
-        add("POST", "/api/admin/support/{rid}/credit", self.admin_support_credit)
         add("POST", "/api/admin/support/{rid}/reply", self.admin_support_reply)
         add("DELETE", "/api/admin/support/{rid}", self.admin_support_delete)
         add("GET", "/api/admin/limits", self.admin_limits_get)

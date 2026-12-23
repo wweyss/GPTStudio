@@ -286,7 +286,7 @@ class AdminMixin:
                                                          "contact": thread["contact"], "job_id": str(ticket["job_id"]) if ticket.get("job_id") else None},
                                   "messages": messages, "user": user,
                                   "ai_draft": ((ticket.get("ai_draft") or "")[:1500] if not ticket.get("ai_replied") and ticket["status"] not in ("done", "rejected") else ""),
-                                  "can_refund": bool(ticket.get("job_id")) and admin, "can_credit": admin and owner is not None, "credit_max": self.SUPPORT_CREDIT_MAX}, headers={"Cache-Control": "no-store"})
+                                  "can_refund": bool(ticket.get("job_id")) and admin}, headers={"Cache-Control": "no-store"})
 
     async def admin_support_moderators(self, request):
         """GET/POST /api/admin/support/moderators {add|remove}: only the super-admin hands out the `support` role (default scope: moderators get 403)."""
@@ -459,9 +459,6 @@ class AdminMixin:
         await self.db.audit(uid, "support_deleted", rid, {})
         return web.json_response({"ok": True})
 
-    SUPPORT_CREDIT_MAX = 5000
-    CREDIT_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
-
     @staticmethod
     def _job_refundable(job):
         """A job that was never settled: not succeeded / failed, no capture, no refund yet."""
@@ -519,32 +516,6 @@ class AdminMixin:
         if ticket is None or job is None or ticket["user_id"] is None or job["user_id"] != ticket["user_id"]:
             return web.json_response({"ok": False, "error": "Задача не найдена у этого клиента."}, status=404)
         return await self._refund_ticket_job(uid, ticket, job, close=False)
-
-    async def admin_support_credit(self, request):
-        """POST /api/admin/support/{rid}/credit {amount, reason, idempotency_key}: super-admin quick credit (paid coins, capped, journaled, once per key)."""
-        uid, denied = await self.admin_gate(request, True)  # default scope: moderators get 403
-        if denied:
-            return denied
-        try:
-            body = await request.json()
-            amount, reason, key = body.get("amount"), str(body.get("reason") or "").strip(), body.get("idempotency_key")
-        except Exception:
-            amount, reason, key = None, "", None
-        if not isinstance(amount, int) or isinstance(amount, bool) or not 1 <= amount <= self.SUPPORT_CREDIT_MAX:
-            return web.json_response({"ok": False, "error": f"Сумма: целое число от 1 до {self.SUPPORT_CREDIT_MAX}."}, status=400)
-        if not 3 <= len(reason) <= 200 or not isinstance(key, str) or not self.CREDIT_KEY_RE.match(key):
-            return web.json_response({"ok": False, "error": "Нужны причина (3–200 символов) и ключ идемпотентности."}, status=400)
-        ticket = await self._ticket(request)
-        if ticket is None:
-            return web.json_response({"ok": False, "error": "Обращение не найдено."}, status=404)
-        if ticket["user_id"] is None:
-            return web.json_response({"ok": False, "error": "У гостя нет аккаунта и баланса."}, status=400)
-        outcome = await self.db.admin_credit_once(uid, ticket["user_id"], amount, key, reason, ticket["id"])
-        if outcome == "missing":
-            return web.json_response({"ok": False, "error": "Кошелёк клиента не найден."}, status=404)
-        bal = await self.db.balances(ticket["user_id"]) or {}
-        return web.json_response({"ok": True, "duplicate": outcome == "duplicate", "credited": 0 if outcome == "duplicate" else amount,
-                                  "paid": int(bal.get("paid_credits") or 0), "bonus": int(bal.get("bonus_credits") or 0)})
 
     def _asset_keys(self, entries):
         """Stored result files that really exist on disk (keys of a job result / finished subjobs)."""

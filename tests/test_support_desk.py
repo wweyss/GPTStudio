@@ -139,73 +139,16 @@ class DeskExtrasTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(body["messages"][0]["has_attachment"])
         self.assertEqual(body["user"]["jobs"][0]["error"], long_error)
         self.assertEqual([j["refundable"] for j in body["user"]["jobs"]], [False, True])  # a failed job is already settled
-        self.assertEqual((body["can_credit"], body["ai_draft"]), (True, "Черновик"))
+        self.assertEqual(body["ai_draft"], "Черновик")
 
     async def test_moderator_sees_no_credit_or_job_refund_controls(self):
         body, _ = await self.desk("mod")
-        self.assertFalse(body["can_credit"])
         self.assertFalse(any(j["refundable"] for j in body["user"]["jobs"]))
 
     async def test_ai_draft_hidden_once_replied_or_closed(self):
         for extra in ({"ai_replied": True}, {"status": "done"}):
             body, _ = await self.desk("admin", **extra)
             self.assertEqual(body["ai_draft"], "")
-
-
-class QuickCreditTests(unittest.IsolatedAsyncioTestCase):
-    GOOD = {"amount": 100, "reason": "компенсация сбоя", "idempotency_key": "abcd1234-efgh"}
-
-    def plat(self, role="admin", owner=77, outcome="credited"):
-        plat = platform(role)
-        plat.db.get_support_request = AsyncMock(return_value={"id": 9, "user_id": owner, "status": "new"})
-        plat.db.admin_credit_once = AsyncMock(return_value=outcome)
-        plat.db.balances = AsyncMock(return_value={"paid_credits": 100, "bonus_credits": 0})
-        return plat
-
-    async def call(self, plat, body):
-        return await plat.admin_support_credit(jreq("POST", "/api/admin/support/9/credit", body, rid="9"))
-
-    async def test_moderator_is_forbidden_and_nothing_is_written(self):
-        plat = self.plat("mod")
-        self.assertEqual((await self.call(plat, self.GOOD)).status, 403)
-        plat.db.admin_credit_once.assert_not_awaited()
-
-    async def test_strangers_get_404_and_bad_csrf_403(self):
-        self.assertEqual((await self.call(self.plat("user"), self.GOOD)).status, 404)
-        plat = self.plat()
-        plat.writes_ok = lambda request, token: False
-        self.assertEqual((await self.call(plat, self.GOOD)).status, 403)
-        plat.db.admin_credit_once.assert_not_awaited()
-
-    async def test_amount_must_be_a_capped_integer(self):
-        for bad in ("100", 100.5, True, 0, -5, 5001, None, [1]):
-            plat = self.plat()
-            self.assertEqual((await self.call(plat, {**self.GOOD, "amount": bad})).status, 400, bad)
-            plat.db.admin_credit_once.assert_not_awaited()
-        plat = self.plat()
-        self.assertEqual((await self.call(plat, {**self.GOOD, "amount": 5000})).status, 200)
-
-    async def test_reason_and_idempotency_key_are_required(self):
-        for patch in ({"reason": "  "}, {"reason": "x" * 201}, {"idempotency_key": None}, {"idempotency_key": "short"}, {"idempotency_key": "bad key!bad key!"}):
-            plat = self.plat()
-            self.assertEqual((await self.call(plat, {**self.GOOD, **patch})).status, 400, patch)
-            plat.db.admin_credit_once.assert_not_awaited()
-
-    async def test_guest_ticket_is_rejected(self):
-        plat = self.plat(owner=None)
-        self.assertEqual((await self.call(plat, self.GOOD)).status, 400)
-        plat.db.admin_credit_once.assert_not_awaited()
-
-    async def test_credit_and_duplicate_replay(self):
-        body = json.loads((await self.call(self.plat(), self.GOOD)).text)
-        self.assertEqual((body["ok"], body["credited"], body["duplicate"], body["paid"]), (True, 100, False, 100))
-        plat = self.plat(outcome="duplicate")
-        body = json.loads((await self.call(plat, self.GOOD)).text)
-        self.assertEqual((body["duplicate"], body["credited"]), (True, 0))
-        plat.db.admin_credit_once.assert_awaited_once_with(1, 77, 100, "abcd1234-efgh", "компенсация сбоя", 9)
-
-    async def test_missing_wallet_is_404(self):
-        self.assertEqual((await self.call(self.plat(outcome="missing"), self.GOOD)).status, 404)
 
 
 class JobRefundTests(unittest.IsolatedAsyncioTestCase):

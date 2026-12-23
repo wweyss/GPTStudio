@@ -2466,26 +2466,6 @@ class Database:
             return (await query(conn, "SELECT provider_subject FROM auth_identities WHERE user_id=:u AND provider IN ('email','google') "
                                       "ORDER BY provider LIMIT 1", u=int(user_id))).scalar_one_or_none()
 
-    async def admin_credit_once(self, admin_id, user_id, amount, key, reason, ticket_id):
-        """Support quick credit, idempotent per `key` (the journal row in admin_audit_log is the guard; one transaction, advisory lock).
-        Returns 'credited' | 'duplicate' | 'missing' (no wallet). Never touches the payment (charge_id) columns."""
-        import json
-        if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
-            raise ValueError("amount must be a positive int")
-        target = f"{int(ticket_id)}:{key}"[:120]
-        async with self.engine.begin() as conn:
-            await query(conn, "SELECT pg_advisory_xact_lock(hashtext(:k))", k="support_credit:" + target)
-            if (await query(conn, "SELECT 1 FROM admin_audit_log WHERE action='support_credit' AND target=:t LIMIT 1", t=target)).scalar_one_or_none():
-                return "duplicate"
-            if (await query(conn, "UPDATE wallets SET paid_credits=paid_credits+:a, balance=balance+:a WHERE user_id=:u RETURNING user_id",
-                            a=amount, u=int(user_id))).scalar_one_or_none() is None:
-                return "missing"
-            await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:u, :a, :r)", u=int(user_id), a=amount,
-                        r=f"Начисление поддержки (admin {admin_id}, обращение №{int(ticket_id)}): {reason}"[:300])
-            await query(conn, "INSERT INTO admin_audit_log(admin_id, action, target, details) VALUES (:a, 'support_credit', :t, CAST(:d AS JSONB))",
-                        a=admin_id, t=target, d=json.dumps({"user_id": int(user_id), "amount": amount, "reason": reason[:200]}))
-        return "credited"
-
     async def user_recent_jobs(self, user_id, limit=8):
         """Read-only: the account's latest generations (support context)."""
         async with self.engine.connect() as conn:

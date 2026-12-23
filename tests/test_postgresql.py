@@ -356,15 +356,6 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.db.release_image_trial(123)
         self.assertFalse(await self.db.image_trial_used())
 
-    async def test_support_credit_is_idempotent_per_key(self):
-        await self.db.ensure_user(123, "test")
-        self.assertEqual(await self.db.admin_credit_once(1, 123, 40, "key-12345678", "компенсация", 9), "credited")
-        self.assertEqual(await self.db.admin_credit_once(1, 123, 40, "key-12345678", "компенсация", 9), "duplicate")
-        self.assertEqual(await self.db.admin_credit_once(1, 999, 40, "key-other-123", "нет кошелька", 9), "missing")
-        self.assertEqual((await self.db.balances(123))["paid_credits"], 40)
-        with self.assertRaises(ValueError):
-            await self.db.admin_credit_once(1, 123, 0, "key-zero-1234", "x", 9)
-
     async def test_admin_credit_writes_ledger_and_rejects_unknown_user(self):
         await self.db.ensure_user(123, "test")
         self.assertTrue(await self.db.admin_credit(1, 123, 50))
