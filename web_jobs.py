@@ -112,7 +112,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
     if form.get("voice"):
         body["voice"] = form["voice"]
     for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "trend", "draft", "narrations"):
-        if form.get(extra):
+        if form.get(extra) or (extra == "audio" and form.get(extra) is False):   # a muted request must not share a fingerprint with an unmuted one
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
     if doc_hashes:
@@ -439,7 +439,7 @@ class WebJobs:
         lane = "heavy" if units > 1 or getattr(spec, "kind", None) in ("video", "music", "voice") else "fast"
         job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes, doc_hashes, ref_hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {"inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "trend": form.get("trend") or None, "resolution": resolution or None,
+               "params": {"inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "trend": form.get("trend") or None, "audio": False if form.get("audio") is False else None, "resolution": resolution or None,
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "cover": True if form.get("sample") and getattr(spec, "kind", None) == "music" else None,
                           "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
@@ -940,7 +940,7 @@ class WebJobs:
 
     async def _strip_ref_audio(self, params, spec):
         """A muted request (audio=False, a model without sound) or a trend job (its own track is muxed later) must not send the reference clip's
-        music: the provider rejects copyrighted audio even when no sound is requested. Best effort - on failure the original clip is sent."""
+        music: the provider rejects copyrighted audio even when no sound is requested. Fails closed: if the clip cannot be stripped the job fails (full refund) instead of sending the music upstream."""
         if not (params.get("audio") is False or not getattr(spec, "audio", True) or params.get("trend")):
             return
         for item in params.get("refs") or []:
@@ -953,8 +953,9 @@ class WebJobs:
             try:
                 out = await asyncio.wait_for(video_stitch.strip_audio(path, os.path.join(work, "silent.mp4")), STITCH_TIMEOUT)
                 await asyncio.to_thread(shutil.copyfile, out, path)   # same key: cleanup and resume keep working
-            except Exception:
-                log.warning("reference audio was not stripped; the original clip is sent", exc_info=True)
+            except Exception as exc:
+                log.warning("reference audio was not stripped; the job fails and is refunded", exc_info=True)
+                raise AIError("Не удалось подготовить референс-видео. Монеты возвращены.") from exc
             finally:
                 shutil.rmtree(work, ignore_errors=True)
 

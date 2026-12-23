@@ -65,8 +65,54 @@ class StripAudioTests(unittest.IsolatedAsyncioTestCase):
                 raise video_stitch.StitchError("x")
 
             with mock.patch.object(video_stitch, "strip_audio", boom):
-                await jobs._strip_ref_audio({"audio": False, "refs": [{"key": key, "role": "ref_video"}]}, SimpleNamespace(audio=True))
-            self.assertEqual(storage.read(key), b"with-music")
+                with self.assertRaises(web_jobs.AIError):   # fail closed: the job is refunded, the music is never sent
+                    await jobs._strip_ref_audio({"audio": False, "refs": [{"key": key, "role": "ref_video"}]}, SimpleNamespace(audio=True))
+
+    async def test_muted_job_requests_no_sound_and_strips(self):
+        with tempfile.TemporaryDirectory() as d:
+            storage = ResultStorage(d)
+            key = storage.save(b"with-music", "video/mp4")
+            seen = {}
+
+            async def video(model, prompt, duration, resolution, **kw):
+                seen.update(kw, clip=storage.read(key))
+                return SimpleNamespace(data=b"v", filename="v.mp4", api_usd=None)
+
+            jobs = object.__new__(web_jobs.WebJobs)
+            jobs.storage = storage
+            jobs.backend = SimpleNamespace(video=video)
+            jobs._read_inputs = lambda *a, **k: []
+            jobs._reference_links = lambda *a, **k: [("ref_video", "https://x/y.mp4")]
+            jobs._call = lambda fn, *a, **k: fn(*a, **k)
+            jobs._remember = lambda job: None
+            jobs._media = lambda *a, **k: {}
+            jobs._mux_trend_audio = lambda params, result: _done(result)
+            jobs.actual_credits = lambda *a: _done(1)
+
+            async def fake(src, out):
+                open(out, "wb").write(b"silent")
+                return out
+
+            spec = SimpleNamespace(audio=True, duration=5, resolution="480p")
+            params = {"audio": False, "refs": [{"key": key, "role": "ref_video"}]}
+            with mock.patch.object(video_stitch, "strip_audio", fake), mock.patch.object(web_jobs.mc, "video_units", lambda *a: 1):
+                await jobs._provide_video({"prompt": "p"}, spec, SimpleNamespace(model="m"), params)
+            self.assertIs(seen["audio"], False)
+            self.assertEqual(seen["clip"], b"silent")
+
+    def test_muted_and_unmuted_fingerprints_differ(self):
+        base = {"action": "video", "model": "seedance", "prompt": "cat"}
+        muted = web_jobs.fingerprint({**base, "audio": False})
+        self.assertNotEqual(muted, web_jobs.fingerprint({**base, "audio": True}))
+        self.assertNotEqual(muted, web_jobs.fingerprint(base))
+
+    def test_mute_flag_is_persisted_in_job_params(self):
+        src = open(web_jobs.__file__, encoding="utf-8").read()
+        self.assertIn('"audio": False if form.get("audio") is False else None', src)
+
+
+async def _done(value):
+    return value
 
 
 if __name__ == "__main__":
