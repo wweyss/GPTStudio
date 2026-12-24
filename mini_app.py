@@ -802,7 +802,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
             if fields["audio"] == "0":
                 out["audio"] = False
         if "keep_ref_audio" in fields:   # «Сохранить звук»: the reference clip's own sound is muxed back; upstream is silent and priced as the silent slot
-            if not browser_video or fields["keep_ref_audio"] != "1" or "ref_video" not in (out.get("refs") or {}):
+            if not browser_video or fields["keep_ref_audio"] != "1" or not {"ref_video", "ref_audio"} & set(out.get("refs") or {}):
                 raise FormError("Неподдерживаемый параметр.")
             out["keep_ref_audio"] = True
             out["audio"] = False

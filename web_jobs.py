@@ -966,6 +966,13 @@ class WebJobs:
 
     async def _extract_ref_audio(self, params, work):
         """Best effort: the reference clip's sound goes to params['_ref_audio'] (a file in `work`), or nothing if it has none / ffmpeg fails."""
+        if params.get("keep_ref_audio"):   # a reference recording wins over the clip's own sound; it is muxed afterwards and never sent upstream
+            for item in params.get("refs") or []:
+                if item.get("role") == "ref_audio":
+                    path = self.storage.path(item["key"])
+                    if path and os.path.isfile(path):
+                        params["_ref_audio"] = path
+                        return
         for item in params.get("refs") or []:
             if item.get("role") != "ref_video":
                 continue
@@ -1008,6 +1015,8 @@ class WebJobs:
         out = []
         for item in params.get("refs") or []:
             role = item.get("role")
+            if role == "ref_audio" and params.get("keep_ref_audio"):
+                continue   # «Сохранить звук»: the recording is muxed onto the result, not sent to the provider
             if role == "ref_image" and getattr(spec, "model", None) not in (mc.V2V_MODEL, mc.MOTION_MODEL, mc.OMNI_MODEL):
                 data = self.storage.read(item["key"])
                 if data is None:

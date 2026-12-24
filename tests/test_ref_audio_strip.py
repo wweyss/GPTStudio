@@ -235,6 +235,25 @@ class StripAudioTests(unittest.IsolatedAsyncioTestCase):
         src = open(web_jobs.__file__, encoding="utf-8").read()
         self.assertIn('"keep_ref_audio": True if form.get("keep_ref_audio") else None', src)
 
+    async def test_keep_ref_audio_prefers_the_reference_recording(self):
+        with tempfile.TemporaryDirectory() as d:
+            storage = ResultStorage(d)
+            clip = storage.save(b"with-music", "video/mp4")
+            rec = storage.save(b"my-voice", "audio/mpeg")
+            jobs = object.__new__(web_jobs.WebJobs)
+            jobs.storage = storage
+            params = {"keep_ref_audio": True, "refs": [{"key": clip, "role": "ref_video"}, {"key": rec, "role": "ref_audio"}]}
+
+            async def boom(*a):
+                raise AssertionError("the clip's sound must not be extracted when a recording is attached")
+
+            with mock.patch.object(video_stitch, "extract_audio", boom):
+                await jobs._extract_ref_audio(params, d)
+            self.assertEqual(open(params["_ref_audio"], "rb").read(), b"my-voice")
+            with mock.patch.object(web_jobs.signed_input, "url", lambda key: "https://x/" + key):
+                roles = [r for r, _ in jobs._reference_links(params)]
+            self.assertEqual(roles, ["ref_video"])   # the recording is muxed, never sent upstream
+
     def test_muted_and_unmuted_fingerprints_differ(self):
         base = {"action": "video", "model": "seedance", "prompt": "cat"}
         muted = web_jobs.fingerprint({**base, "audio": False})
