@@ -59,6 +59,8 @@ TEXT_REASONS = ("Недостаточно монеток для ответа", "
 RAW_SEP = "\n§ "   # jobs.error = "<user text>§ <raw provider reason>"; only the first part is ever shown to the user
 _SAFETY_RE = re.compile(r"safety|nsfw|content[_ ]?policy|policy[_ ]violation|moderat|flagged|sensitive|prohibited|filter|completed with no output|безопасн|фильтр|модерац", re.I)
 _REFERENCE_RE = re.compile(r"image[_ ]?(url|size|format|dimension)|unsupported|invalid image|file[_ ]?(size|format)|too large|aspect|reference|фото|формат|размер|изображени", re.I)
+ERROR_REAL_PERSON = "Модель Seedance не принимает фото реальных людей. Выберите Kling 2.6 или Kling 4.0 — монеты возвращены."
+_REAL_PERSON_RE = re.compile(r"may contain real person|real person", re.I)
 _OVERLOAD_RE = re.compile(r"timeout|timed out|overload|rate limit|too many|\b(429|503|504)\b|перегруж|не отвечает|не успела|занят", re.I)
 
 
@@ -70,6 +72,8 @@ def classify_error(exc):
     haystack = f"{text} {raw}"
     if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or isinstance(exc, TransientError):
         return ERROR_OVERLOAD, tech
+    if _REAL_PERSON_RE.search(haystack):   # before the reference / safety patterns: those would only say «try another photo»
+        return ERROR_REAL_PERSON, tech
     if _CHECKER_RE.search(haystack):
         return ERROR_CONTENT_CHECKER, tech
     if _COPYRIGHT_RE.search(haystack):
@@ -926,10 +930,48 @@ class WebJobs:
             return await self._mux_trend_audio(params, await self._long_video(job, spec, q, job["prompt"], extra, units))
         muted = params.get("audio") is False or (bool(params.get("trend")) and getattr(spec, "audio_toggle", False))   # a trend's sound is muxed afterwards; muted only where sound is free
         sound = {"audio": not muted} if spec.audio else {}  # priced with audio, so audio is requested (never an unpriced extra); only a free-sound model may be muted
-        out = await self._call(self.backend.video, q.model, job["prompt"], spec.duration, spec.resolution,
-                               on_request=self._remember(job), resume=job.get("provider_task_id") or None, **sound, **extra)
+        call = lambda: self._call(self.backend.video, q.model, job["prompt"], spec.duration, spec.resolution,
+                                  on_request=self._remember(job), resume=job.get("provider_task_id") or None, **sound, **extra)
+        bridged = Decimal(0)
+        try:
+            out = await call()
+        except AIError as error:
+            if isinstance(error, UnknownOutcome) or not self._real_person_refusal(q, error, extra):
+                raise
+            bridged = await self._bridge_real_person(extra)   # one retry with Seedream re-rendered photos; a repeated refusal -> ERROR_REAL_PERSON
+            out = await call()
         reported = getattr(out, "api_usd", None)
+        if bridged:   # the extra Seedream call is a real cost of this job: it goes into api_usd (margin_watchdog) next to the video
+            reported = Decimal(str(reported if reported else q.api_usd)) + bridged
         return await self._mux_trend_audio(params, self._media(out.data, "video/mp4", out.filename, q, reported, await self.actual_credits(spec, q, reported)))
+
+    @staticmethod
+    def _real_person_refusal(q, error, extra):
+        """Seedance 400 «may contain real person» and there is a photo to re-render (start / end frame or ref_image)."""
+        if not str(getattr(q, "model", "")).startswith("bytedance/seedance") or not _REAL_PERSON_RE.search(f"{error} {getattr(error, 'raw', '')}"):
+            return False
+        return bool(extra.get("first_frame") or extra.get("last_frame") or any(role == "ref_image" for role, _ in extra.get("references") or ()))
+
+    async def _bridge_real_person(self, extra):
+        """Re-render every photo of the request with Seedream (OpenRouter) and put the UNMODIFIED result in its place; -> USD spent."""
+        spent = Decimal(0)
+
+        async def one(photo):
+            nonlocal spent
+            data, mime = photo[0], photo[1]
+            bridged = await self.backend.real_person_bridge(data, mime)
+            spent += Decimal(str(bridged[3]))
+            return tuple(bridged[:3])
+        try:
+            for key in ("first_frame", "last_frame"):
+                if extra.get(key):
+                    extra[key] = await one(extra[key])
+            if extra.get("references"):
+                extra["references"] = [(role, await one(value)) if role == "ref_image" else (role, value) for role, value in extra["references"]]
+        except AIError as error:
+            log.warning("real-person bridge failed: %s", error)
+            raise AIError("may contain real person") from None   # the original refusal stands -> ERROR_REAL_PERSON, full refund
+        return spent
 
     async def _mux_trend_audio(self, params, result):
         """A video made from a trend card that has an audio track: the track replaces the clip's sound. Best effort - the video is already paid

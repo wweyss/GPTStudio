@@ -41,7 +41,7 @@ import provider_balances
 import provider_registry
 import request_store
 import attachments
-from ai_provider import _image_from_bytes, job_limit_usd, note_provider
+from ai_provider import _image_from_bytes, job_limit_usd, note_provider, real_person_bridge
 from ai_provider import (AIConfig, AIError, VideoUnsupported, close_markdown, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
@@ -2611,6 +2611,10 @@ class WebBackend:
 
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)
+
+    async def real_person_bridge(self, data, mime):
+        """Seedance refused a photo of a real person: the same photo re-rendered by Seedream (OpenRouter) -> (bytes, mime, 'raw', api_usd)."""
+        return await real_person_bridge(ai_config, data, mime)
 
     async def text(self, uid, spec, q, prompt, continue_last=False, budget=None, by_balance=None, images=None, docs=None, reasoning=False, length=None, on_explanation=None, on_text=None, role_prompt=None):
         """-> (answer, api_usd, estimated, final credits, meta). Uses the account's shared dialog; over-long history -> ask for a new dialog.
