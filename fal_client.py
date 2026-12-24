@@ -25,7 +25,8 @@ QUEUE_HOST = "queue.fal.run"
 MAX_FILE = 49 * 1024 * 1024
 DEADLINE = 1800.0       # seconds a live queue job is awaited (no earlier give-up, no time-based refund)
 POLL_INTERVAL = 3.0
-MAX_POLL_ERRORS = 15    # consecutive transient status failures tolerated
+MAX_POLL_ERRORS = 15    # consecutive transient status failures tolerated ...
+POLL_ERROR_GRACE = 600.0  # ... AND only after the status has been failing for this long (15 quick 5xx used to give up in ~45 s)
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 UNAVAILABLE = "Модели fal.ai временно недоступны. Попробуйте позже."
 ENDPOINT = re.compile(r"[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*){1,5}")
@@ -138,7 +139,7 @@ def drop_rejected_field(body: dict, raw, optional=IMAGE_OPTIONAL) -> str | None:
 
 
 async def _wait(session, status_url, deadline, interval):
-    errors, waited = 0, 0.0
+    errors, waited, failing_since = 0, 0.0, None
     while True:
         try:
             async with session.get(status_url, proxy=proxy_url(), headers=_auth(), allow_redirects=False) as response:
@@ -151,10 +152,11 @@ async def _wait(session, status_url, deadline, interval):
                     raise AIError("Не удалось получить статус генерации.")
                 else:
                     status = await response.json()
-            errors = 0
+            errors, failing_since = 0, None
         except (TransientError, aiohttp.ClientError, TimeoutError):
             errors += 1
-            if errors >= MAX_POLL_ERRORS:
+            failing_since = waited if failing_since is None else failing_since
+            if errors >= MAX_POLL_ERRORS and waited - failing_since >= POLL_ERROR_GRACE:
                 raise UnknownOutcome("Сервис генерации не отвечает.") from None  # the paid job may still be running
             status = {}
         state = str(status.get("status", "")).upper() if isinstance(status, dict) else ""

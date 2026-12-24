@@ -703,7 +703,7 @@ async def _download_image(session, url: str) -> ImageResult:
     return _image_from_bytes(bytes(data))
 
 
-IMAGES_API_PREFIXES = ("openai/gpt-image-", "x-ai/grok-imagine-image-")   # OpenRouter: NOT served by /chat/completions (HTTP 404)
+IMAGES_API_PREFIXES = ("openai/gpt-image-", "x-ai/grok-imagine-image-", "bytedance-seed/seedream-5-0-lite")   # OpenRouter: NOT served by /chat/completions (HTTP 404)
 IMAGES_API_PREFIX = IMAGES_API_PREFIXES[0]
 # aspect ratios a family does not list (/api/v1/images/models): Grok Imagine has no 4:5 -> the nearest portrait one
 IMAGES_API_RATIO_FALLBACK = {"x-ai/grok-imagine-image-": {"4:5": "3:4"}}
@@ -732,6 +732,24 @@ def images_api_request(model: str, prompt: str, ratio: str = "1:1", refs=None, r
         parts = reference_parts(refs, MAX_IMAGES_API_REFS, "Для этой модели можно прикрепить не больше 4 фото.")
         body["input_references"] = [{"type": "image_url", "image_url": {"url": p["image_url"]["url"]}} for p in parts]
     return IMAGES_URL, body
+
+
+# Seedance refuses photos of real people ("may contain real person"). OpenRouter's own advice: regenerate the photo with Seedream and send that image
+# UNMODIFIED. Seedream 5.0 Lite takes up to 14 reference photos on /api/v1/images (verified 2026-12-24, $0.035 per output image, input free).
+REAL_PERSON_BRIDGE_MODEL = "bytedance-seed/seedream-5-0-lite"
+REAL_PERSON_BRIDGE_USD = Decimal("0.035")
+REAL_PERSON_BRIDGE_PROMPT = "Reproduce the attached photo exactly: the same person, face, pose, clothing, background, lighting and framing. Change nothing."
+RAW_IMAGE = "raw"   # third element of a frame / ref_image tuple: the bytes were produced by the bridge and go to the provider untouched
+
+
+async def real_person_bridge(config: AIConfig, data: bytes, mime: str):
+    """(bytes, mime, RAW_IMAGE, api_usd) - the photo re-rendered by Seedream so Seedance accepts it; the reported (else the list-price) cost is returned."""
+    result = await generate_image(config, REAL_PERSON_BRIDGE_MODEL, REAL_PERSON_BRIDGE_PROMPT, "auto", [(data, mime)])
+    out = bytes(result.data)
+    kind = sniff_image_mime(out)
+    if not kind:
+        raise AIError("Не удалось подготовить фото.")
+    return out, kind, RAW_IMAGE, result.api_usd or REAL_PERSON_BRIDGE_USD
 
 
 async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str = "1:1", refs=None, resolution: str = "") -> ImageResult:
@@ -885,10 +903,11 @@ def video_request_body(model: str, prompt: str, duration: int = 5, resolution: s
     for kind, frame in (("first_frame", first_frame), ("last_frame", last_frame)):   # image-to-video: (bytes, mime) per frame; without any the clip is text-to-video
         if not frame:
             continue
-        data, mime = frame
+        data, mime, *raw = frame
         if not data or len(data) > MAX_IMAGE or mime not in ("image/jpeg", "image/png", "image/webp"):
             raise AIError("Фото слишком большое или в неподдерживаемом формате.")
-        data, mime = compress_reference(data, mime)
+        if RAW_IMAGE not in raw:   # bridge output is sent byte for byte
+            data, mime = compress_reference(data, mime)
         url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
         frames.append({"type": "image_url", "image_url": {"url": url}, "frame_type": kind})
     if references:   # input_references: [(role, (bytes, mime) | https link)] -> image_url / video_url / audio_url items (reference-to-video; never together with frames)
@@ -897,10 +916,11 @@ def video_request_body(model: str, prompt: str, duration: int = 5, resolution: s
         items = []
         for role, value in references:
             if role == "ref_image":
-                data, mime = value
+                data, mime, *raw = value
                 if not data or len(data) > MAX_IMAGE or mime not in ("image/jpeg", "image/png", "image/webp"):
                     raise AIError("Фото слишком большое или в неподдерживаемом формате.")
-                data, mime = compress_reference(data, mime)
+                if RAW_IMAGE not in raw:
+                    data, mime = compress_reference(data, mime)
                 items.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"}})
             elif role in ("ref_video", "ref_audio") and isinstance(value, str) and value.startswith("https://"):   # the provider fetches a clip / recording by a public link
                 kind = "video_url" if role == "ref_video" else "audio_url"
