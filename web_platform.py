@@ -529,11 +529,12 @@ class WebPlatform(AdminMixin):
         email = ""
         if provider == "yookassa":   # the self-employed receipt is mandatory: no valid e-mail, no payment (and no orphan intent)
             email = (body.get("email") if isinstance(body.get("email"), str) else "").strip()
-            if not EMAIL_RE.fullmatch(email):
+            if email and not EMAIL_RE.fullmatch(email):
+                return reply(400, {"ok": False, "code": "email_invalid", "error": "Проверьте email или оставьте поле пустым."})
+            if not email:   # optional: fall back to the account e-mail; the NPD receipt is issued anyway (link in the operation history)
                 profile = await self.db.account_profile(uid)
-                email = ((profile or {}).get("email") or "").strip() if isinstance(profile, dict) else ""
-            if not EMAIL_RE.fullmatch(email):
-                return reply(400, {"ok": False, "code": "email_required", "error": "Укажите email — на него придёт чек об оплате."})
+                account = ((profile or {}).get("email") or "").strip() if isinstance(profile, dict) else ""
+                email = account if EMAIL_RE.fullmatch(account) else ""
         embedded = provider == "yookassa" and body.get("embedded") is True
         mark = f"co:{int(embedded)}:{hashlib.sha256(email.lower().encode()).hexdigest()[:12]}" if provider == "yookassa" else ""
         reuse = None

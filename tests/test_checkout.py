@@ -148,14 +148,22 @@ class CheckoutTests(PlatformCase):
 
     async def test_receipt_email_is_required_and_forwarded(self):
         await self.login()
-        for bad in (None, "", "no-at-sign", "a@", " ", 5):
+        for bad in ("no-at-sign", "a@"):
             r = await self.pay({"package": "p1000", "consent": True, "email": bad})
-            self.assertEqual((r.status, (await r.json())["code"]), (400, "email_required"), bad)
+            self.assertEqual((r.status, (await r.json())["code"]), (400, "email_invalid"), bad)
         self.assertEqual((self.db.intents, Gateway.created), ({}, []))   # no orphan intent, nothing sent to YooKassa
         r = await self.pay({"package": "p1000", "consent": True, "email": " Buyer@Example.com "})
         self.assertEqual(r.status, 200)
         self.assertEqual(Gateway.created[-1][1], "Buyer@Example.com")
         self.assertEqual(Gateway.created[-1][0]["receipt_email"], "Buyer@Example.com")   # saved on the intent for the receipt mail
+
+    async def test_blank_receipt_email_does_not_block_payment(self):
+        await self.login()
+        for blank in (None, "", " "):
+            r = await self.pay({"package": "p1000", "consent": True, "email": blank, "request_id": f"req-blank-{id(blank)}"})
+            self.assertEqual(r.status, 200, blank)
+            self.assertFalse(Gateway.created[-1][1])
+            self.assertFalse(Gateway.created[-1][0]["receipt_email"])
 
     async def test_embedded_returns_confirmation_token_not_url(self):
         await self.login()
