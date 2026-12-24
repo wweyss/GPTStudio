@@ -160,7 +160,7 @@ class Jobs(JobCase):
         self.assertEqual(sorted(r for r, _ in self.seen["references"]), ["ref_image", "ref_video"])
         self.assertTrue(all(isinstance(v, str) and "/api/public/job-input/" in v for _, v in self.seen["references"]))
         self.assertEqual((self.quotes[0]["ref_seconds"], self.quotes[-1]["ref_seconds"]), (10, 10))   # 9.3 s -> 10 s at acceptance and at execution
-        self.assertEqual(len([f for _, _, files in os.walk(self.tmp.name) for f in files]), 1)   # only the result remains
+        self.assertEqual(len([f for _, _, files in os.walk(self.tmp.name) for f in files]), 2)   # the result + the private copy of the reference clip kept for «Использовать со своим фото» (inputs themselves are deleted)
 
     async def test_photo_is_optional(self):
         response = await self.post(self.v2v_form(ref_video=(playable_mp4(5), "video/mp4")))

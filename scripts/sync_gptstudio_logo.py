@@ -21,10 +21,10 @@ def inline_logo(source, instance, size):
 
 
 def outputs():
-    source = SOURCE.read_text()
+    source = SOURCE.read_text(encoding="utf-8")
     result = {}
     for page, size in (("landing.html", 32), ("glossary.html", 32), ("app.html", 30)):
-        text = (ROOT / page).read_text()
+        text = (ROOT / page).read_text(encoding="utf-8")
         text, count = re.subn(r'(<span class="lg-mark">)<svg class="lgsvg".*?</svg>', lambda m: m[1]+inline_logo(source, "header", size), text, flags=re.S)
         if count != 1:
             raise ValueError(f"{page}: expected exactly one header mark, got {count}")
@@ -33,7 +33,7 @@ def outputs():
             if count != 1:
                 raise ValueError("app sidebar mark missing")
         result[page] = text
-    index = (ROOT / "index.html").read_text()
+    index = (ROOT / "index.html").read_text(encoding="utf-8")
     index, count = re.subn(r'(<span class="mark">)(?:✳|<svg class="lgsvg".*?</svg>)(</span>)', lambda m: m[1]+inline_logo(source, "mini", 30)+m[2], index, flags=re.S)
     if count != 1:
         raise ValueError("Mini App mark missing")
@@ -42,7 +42,7 @@ def outputs():
     favicon = source
     result["favicon.svg"] = favicon
     result["docs/favicon.svg"] = favicon
-    result["docs/themes.css"] = (ROOT / "themes.css").read_text()
+    result["docs/themes.css"] = (ROOT / "themes.css").read_text(encoding="utf-8")
     return result
 
 
@@ -53,7 +53,7 @@ def main():
     stale = []
     for name, value in outputs().items():
         path = ROOT / name
-        if not path.exists() or path.read_text() != value:
+        if not path.exists() or path.read_text(encoding="utf-8") != value:
             if args.check:
                 stale.append(name)
             else:
