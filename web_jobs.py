@@ -117,7 +117,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
         body["resolution"] = form["resolution"]
     if form.get("voice"):
         body["voice"] = form["voice"]
-    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "trend", "draft", "narrations"):
+    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "keep_ref_audio", "trend", "draft", "narrations"):
         if form.get(extra) or (extra == "audio" and form.get(extra) is False):   # a muted request must not share a fingerprint with an unmuted one
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
@@ -449,7 +449,7 @@ class WebJobs:
         fingerprint_form = {**form, "_telegram_copy": True} if telegram_id else form
         job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(fingerprint_form, hashes, doc_hashes, ref_hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {**({"telegram_id": telegram_id} if telegram_id else {}), "inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "trend": form.get("trend") or None, "audio": False if form.get("audio") is False else None, "resolution": resolution or None,
+               "params": {**({"telegram_id": telegram_id} if telegram_id else {}), "inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "trend": form.get("trend") or None, "audio": False if form.get("audio") is False else None, "keep_ref_audio": True if form.get("keep_ref_audio") else None, "resolution": resolution or None,
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "cover": True if form.get("sample") and getattr(spec, "kind", None) == "music" else None,
                           "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
@@ -904,7 +904,7 @@ class WebJobs:
         extra = {"first_frame": frames[0]} if frames else {}
         if len(frames) > 1:
             extra["last_frame"] = frames[1]
-        work = tempfile.mkdtemp(prefix="gs-trendref-") if params.get("trend") else None
+        work = tempfile.mkdtemp(prefix="gs-trendref-") if params.get("trend") or params.get("keep_ref_audio") else None
         try:
             return await self._provide_video_with(job, spec, q, params, extra, work)
         finally:
@@ -934,11 +934,11 @@ class WebJobs:
     async def _mux_trend_audio(self, params, result):
         """A video made from a trend card that has an audio track: the track replaces the clip's sound. Best effort - the video is already paid
         for, so ANY failure (no track, no ffmpeg, bad file) delivers the plain video unchanged."""
-        if not params.get("trend"):
+        if not params.get("trend") and not params.get("keep_ref_audio"):
             return result
         work = None
         try:
-            row = await self.db.get_site_trend(int(params["trend"]))
+            row = await self.db.get_site_trend(int(params["trend"])) if params.get("trend") else {"enabled": True, "audio_key": None}   # «Сохранить звук»: only the reference clip's own track
             files = (result.get("stored") or {}).get("files") or []
             fallback = params.get("_ref_audio")   # the reference clip's own track, used when the card has no separate audio file
             if not row or not row.get("enabled") or not (row.get("audio_key") or fallback) or not files or not str(files[0].get("mime", "")).startswith("video/"):
@@ -984,7 +984,7 @@ class WebJobs:
     async def _strip_ref_audio(self, params, spec):
         """A muted request (audio=False, a model without sound) or a trend job (its own track is muxed later) must not send the reference clip's
         music: the provider rejects copyrighted audio even when no sound is requested. Fails closed: if the clip cannot be stripped the job fails (full refund) instead of sending the music upstream."""
-        if not (params.get("audio") is False or not getattr(spec, "audio", True) or params.get("trend")):
+        if not (params.get("audio") is False or not getattr(spec, "audio", True) or params.get("trend") or params.get("keep_ref_audio")):
             return
         for item in params.get("refs") or []:
             if item.get("role") != "ref_video":
