@@ -20,14 +20,14 @@ class PayDB(FakeDB):
         super().__init__()
         self.intents, self.credited, self.failed = {}, {}, []
 
-    async def create_payment_intent(self, uid, provider, key, credits, amount_minor, currency, *, idempotency_key=None, legal=None):
+    async def create_payment_intent(self, uid, provider, key, credits, amount_minor, currency, *, idempotency_key=None, legal=None, receipt_email=None):
         for i in self.intents.values():
             if i["user_id"] == uid and i.get("idem") == idempotency_key:
                 return i
         iid = f"00000000-0000-4000-8000-{len(self.intents) + 1:012d}"
         self.intents[iid] = {"id": iid, "user_id": uid, "provider": provider, "package_key": key, "credits": credits, "amount_minor": amount_minor,
                              "currency": currency, "status": "pending", "idem": idempotency_key, "legal": legal, "external_id": None,
-                             "note": None, "created_at": dt.datetime.now(dt.timezone.utc)}
+                             "note": None, "receipt_email": receipt_email, "created_at": dt.datetime.now(dt.timezone.utc)}
         return self.intents[iid]
 
     async def recent_pending_intents(self, uid, provider, minutes=10):
@@ -155,6 +155,7 @@ class CheckoutTests(PlatformCase):
         r = await self.pay({"package": "p1000", "consent": True, "email": " Buyer@Example.com "})
         self.assertEqual(r.status, 200)
         self.assertEqual(Gateway.created[-1][1], "Buyer@Example.com")
+        self.assertEqual(Gateway.created[-1][0]["receipt_email"], "Buyer@Example.com")   # saved on the intent for the receipt mail
 
     async def test_embedded_returns_confirmation_token_not_url(self):
         await self.login()

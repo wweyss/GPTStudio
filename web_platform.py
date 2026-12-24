@@ -548,7 +548,8 @@ class WebPlatform(AdminMixin):
         key = body.get("request_id")
         key = key if isinstance(key, str) and re.fullmatch(r"[0-9A-Za-z-]{8,64}", key) else pg.new_key()
         intent = reuse or await self.db.create_payment_intent(uid, provider, package.key, package.credits, rub_minor(package), "RUB",
-                                                     idempotency_key=f"{provider}:{key}", legal=legal_docs.version())
+                                                     idempotency_key=f"{provider}:{key}", legal=legal_docs.version(),
+                                                     receipt_email=email or None)
         if intent["provider"] != provider or intent["package_key"] != package.key or intent["status"] != "pending":
             return reply(409, {"ok": False, "error": "Этот платёж уже обработан. Обновите страницу."})
         title = f"GPT Studio: {package.credits} монеток ({package.name})"

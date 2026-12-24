@@ -16,7 +16,7 @@ class ReceiptDB:
     def __init__(self, *, email="buyer@example.com"):
         self.row = {"id": "i1", "user_id": 7, "credits": 5000, "amount_minor": 50000, "paid_at": dt.datetime(2026, 12, 24, 9, tzinfo=dt.timezone.utc),
                     "provider": "yookassa", "currency": "RUB", "status": "paid", "external_id": "pay-1", "receipt_status": None, "receipt_uuid": None,
-                    "receipt_url": None, "receipt_attempts": 0, "receipt_next_at": None, "receipt_emailed_at": None}
+                    "receipt_url": None, "receipt_attempts": 0, "receipt_next_at": None, "receipt_emailed_at": None, "receipt_email": None}
         self.now, self.email = 0, email
 
     async def user_email(self, uid):
@@ -32,7 +32,8 @@ class ReceiptDB:
     def _due(self):
         r = self.row
         free = r["receipt_next_at"] is None or r["receipt_next_at"] <= self.now
-        return free and (r["receipt_status"] == "pending" or (r["receipt_status"] == "issued" and r["receipt_emailed_at"] is None and r["receipt_next_at"] is not None))
+        late = r["receipt_email"] is not None and r["receipt_attempts"] < 8
+        return free and (r["receipt_status"] == "pending" or (r["receipt_status"] == "issued" and r["receipt_emailed_at"] is None and (r["receipt_next_at"] is not None or late)))
 
     async def receipt_claim(self, iid, lease):
         if not self._due():
@@ -165,6 +166,14 @@ class ReceiptFlowTests(unittest.IsolatedAsyncioTestCase):
         await db.receipt_enqueue("i1")
         self.assertEqual(await rc.process("i1"), "failed")
         self.assertEqual((db.row["receipt_status"], len(alerts), mails), ("failed", 1, []))
+
+    async def test_checkout_email_is_used_and_old_issued_receipt_is_picked_up(self):
+        db, rc, mails, _ = make(email=None)   # Telegram login: the account has no e-mail
+        db.row.update(receipt_status="issued", receipt_uuid="u", receipt_url="https://lknpd.nalog.ru/x", receipt_attempts=1, receipt_email="typed@example.com")
+        self.assertEqual(await rc.run_due(), 1)
+        self.assertEqual(mails[0][0], "typed@example.com")
+        self.assertIsNotNone(db.row["receipt_emailed_at"])
+        self.assertEqual(await rc.run_due(), 0)
 
     async def test_no_email_keeps_the_link_for_the_history_only(self):
         db, rc, mails, _ = make(email=None)

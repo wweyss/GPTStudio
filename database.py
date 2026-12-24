@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0052_nalog_receipts"
+SCHEMA_REVISION = "0053_payment_receipt_email"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -1380,7 +1380,7 @@ class Database:
         balances = await self.balances(user_id) or {"paid_credits": 0, "bonus_credits": 0, "balance": 0}
         extra = await self.wallet_overview(user_id)
         return {**extra, "name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None,
-                "providers": list(ids), "email": email, "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"],
+                "providers": list(ids), "email": email, "receipt_email": await self.last_receipt_email(user_id), "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"],
                 "paid_credits": balances["paid_credits"], "bonus_credits": balances["bonus_credits"], "balance": balances["balance"]}
 
     HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at, trend_status, progress"
@@ -2122,7 +2122,7 @@ class Database:
                                       "WHERE job_id=CAST(:j AS UUID) AND status='started'", j=str(job_id))).rowcount
 
     # ------------------------------------------------------------------ payment intents (Stars now, YooKassa later)
-    async def create_payment_intent(self, user_id, provider, package_key, credits, amount_minor, currency, *, idempotency_key=None, legal=None):
+    async def create_payment_intent(self, user_id, provider, package_key, credits, amount_minor, currency, *, idempotency_key=None, legal=None, receipt_email=None):
         """Freeze the terms of a purchase when the invoice is issued. Same (user, idempotency_key) returns the same intent.
         `legal` = {'hash', 'effective'} of the legal edition shown at checkout (legal_docs.version())."""
         import uuid
@@ -2137,11 +2137,11 @@ class Database:
                     return dict(old)
             intent_id = str(uuid.uuid4())
             row = (await query(conn, """
-                INSERT INTO payment_intents(id, user_id, provider, package_key, credits, amount_minor, currency, status, idempotency_key, legal_hash, legal_effective)
-                VALUES (CAST(:i AS UUID), :u, :p, :pk, :c, :a, :cur, 'pending', :k, :lh, :le)
+                INSERT INTO payment_intents(id, user_id, provider, package_key, credits, amount_minor, currency, status, idempotency_key, legal_hash, legal_effective, receipt_email)
+                VALUES (CAST(:i AS UUID), :u, :p, :pk, :c, :a, :cur, 'pending', :k, :lh, :le, :re)
                 RETURNING id, user_id, provider, package_key, credits, amount_minor, currency, status
             """, i=intent_id, u=user_id, p=provider, pk=package_key, c=credits, a=amount_minor, cur=currency, k=idempotency_key,
-                lh=legal.get("hash"), le=legal.get("effective") or None)).mappings().one()
+                lh=legal.get("hash"), le=legal.get("effective") or None, re=receipt_email or None)).mappings().one()
             return dict(row)
 
     async def set_intent_external(self, intent_id, external_id, status=None):
@@ -2248,7 +2248,9 @@ class Database:
             return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
     # ------------------------------------------------------------------ self-employed (NPD) receipts for YooKassa top-ups
-    _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts"
+    _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts, receipt_email"
+    _MAIL_TODO = ("(receipt_status='pending' OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND (receipt_next_at IS NOT NULL "
+                  "OR (receipt_email IS NOT NULL AND receipt_attempts < 8))))")   # 8 = nalog_receipts.MAX_ATTEMPTS
 
     async def receipt_enqueue(self, intent_id):
         """Mark a credited RUB YooKassa intent `pending` exactly once (a repeated webhook finds receipt_status set). True = this call did it."""
@@ -2262,16 +2264,15 @@ class Database:
         async with self.engine.begin() as conn:
             row = (await query(conn, f"""UPDATE payment_intents SET receipt_attempts=receipt_attempts+1,
                        receipt_next_at=now() + make_interval(secs => :s), updated_at=now()
-                    WHERE id=CAST(:i AS UUID)
-                      AND (receipt_status='pending' OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND receipt_next_at IS NOT NULL))
+                    WHERE id=CAST(:i AS UUID) AND {self._MAIL_TODO}
                       AND (receipt_next_at IS NULL OR receipt_next_at <= now())
                     RETURNING {self._RECEIPT_COLS}""", i=str(intent_id), s=int(lease_seconds))).mappings().one_or_none()
         return dict(row) if row else None
 
     async def receipt_due(self, limit=20):
         async with self.engine.connect() as conn:
-            rows = (await query(conn, """SELECT id FROM payment_intents
-                    WHERE (receipt_status='pending' OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND receipt_next_at IS NOT NULL))
+            rows = (await query(conn, f"""SELECT id FROM payment_intents
+                    WHERE {self._MAIL_TODO}
                       AND (receipt_next_at IS NULL OR receipt_next_at <= now())
                     ORDER BY created_at LIMIT :n""", n=max(1, min(int(limit), 100)))).all()
         return [r[0] for r in rows]
@@ -2568,6 +2569,12 @@ class Database:
         return {"channel": meta["channel"] if meta else "ticket", "contact": (meta["contact_hint"] or "") if meta else "",
                 "messages": [{"id": int(m["id"]), "author": m["author"], "text": m["text"], "source": m["source"], "at": m["created_at"].isoformat(),
                               "has_attachment": bool(m["has_attachment"])} for m in rows]}
+
+    async def last_receipt_email(self, user_id):
+        """Read-only: the e-mail the user last typed in the top-up modal (prefill), None if never."""
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT receipt_email FROM payment_intents WHERE user_id=:u AND receipt_email IS NOT NULL "
+                                      "ORDER BY created_at DESC LIMIT 1", u=int(user_id))).scalar_one_or_none()
 
     async def user_email(self, user_id):
         """Read-only: the account's e-mail (email / google identity), None when it has none."""
