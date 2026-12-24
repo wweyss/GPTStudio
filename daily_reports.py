@@ -41,7 +41,8 @@ async def check_budget(platform, notify, now=None):
 
 
 def summary_text(d):
-    return (f"📊 Итоги дня {d['day']} (МСК)\n💳 Поступления: {d['topup_stars']} ⭐ (~{d['topup_rub']:.0f} ₽)\n🪙 Списано монеток: {d['spent_credits']}\n"
+    return (f"📊 Итоги дня {d['day']} (МСК)\n💳 Поступления: {d['topup_stars']} ⭐ (~{d['topup_rub']:.0f} ₽)\n"
+            f"🏦 ЮKassa: {d.get('yk_rub', 0):.2f} ₽ ({d.get('yk_count', 0)} платежей)" + (f", возвраты {d['yk_refund_rub']:.2f} ₽" if d.get("yk_refund_rub") else "") + f"\n🪙 Списано монеток: {d['spent_credits']}\n"
             f"🔌 Расход провайдеров: ${d['total_usd']:.2f} (OpenRouter ${d['openrouter_usd']:.2f} + fal.ai ${d['fal_usd']:.2f} + Kie.ai ${d.get('kie_usd', 0):.2f}"
             + (f", из них оценка ${d['estimated_usd']:.2f}" if d["estimated_usd"] else "") + f")\n📈 Расчётная маржа: ${d['margin_usd']:.2f}")
 

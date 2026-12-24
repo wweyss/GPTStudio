@@ -38,6 +38,7 @@ import support_media
 import support_chat as sc
 import legal_docs
 import payment_gateways as pg
+import nalog_receipts
 from web_admin import AdminMixin, web_label, not_found, VIRTUAL_BASE
 from ai_provider import AIError
 from web_jobs import SAFE_ERROR, TRIAL_MODEL, split_error
@@ -81,8 +82,22 @@ def build_otp_message(config, to, code):
     return msg
 
 
-def send_email_sync(config, to, code):
-    msg = build_otp_message(config, to, code)
+def build_receipt_message(config, to, url, rub):
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = "Ваш чек GPT Studio", formataddr(("GPT Studio", config.email_from)), to
+    msg.set_content(f"Спасибо за пополнение на {rub:.2f} ₽. Чек самозанятого (ФНС «Мой налог»): {url}\n\nТакже он доступен в Настройки → История операций.")
+    msg.add_alternative(
+        '<div style="background:#0b0b0e;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">'
+        '<div style="max-width:440px;margin:0 auto;padding:28px 24px;background:#141418;border:1px solid #26262d;border-radius:16px;color:#f2f2f5">'
+        '<div style="font-size:22px;font-weight:700;color:#ffb87f;margin:0 0 16px">GPT Studio</div>'
+        f'<p style="margin:0 0 14px;font-size:15px">Спасибо за пополнение на {rub:.2f} ₽. Ваш чек самозанятого готов.</p>'
+        f'<p style="margin:0 0 14px"><a href="{url}" style="color:#ffb87f;font-size:15px">Открыть чек ↗</a></p>'
+        '<p style="margin:0;font-size:13px;color:#a9a9b3">Чек также доступен в «Настройки → История операций».</p>'
+        '</div></div>', subtype="html")
+    return msg
+
+
+def _smtp_send(config, msg):
     if config.smtp_ssl:
         smtp = smtplib.SMTP_SSL(config.smtp_host, config.smtp_port, timeout=15, context=ssl.create_default_context())
     else:
@@ -95,8 +110,16 @@ def send_email_sync(config, to, code):
         smtp.send_message(msg)
 
 
+def send_email_sync(config, to, code):
+    _smtp_send(config, build_otp_message(config, to, code))
+
+
 async def send_email(config, to, code):
     await asyncio.to_thread(send_email_sync, config, to, code)
+
+
+async def send_receipt_email(config, to, url, rub):
+    await asyncio.to_thread(_smtp_send, config, build_receipt_message(config, to, url, rub))
 
 
 async def yandex_exchange(config, code, verifier):
@@ -332,7 +355,8 @@ def public_operation(o) -> dict:
     state = o.get("state")
     return {"amount": int(o["amount"]), "reason": public_reason(o["reason"], o["amount"]), "at": o["created_at"].isoformat(),
             "state": state if state in ("reserved", "captured", "refunded") else None,
-            "partial": bool(o.get("partial")), "reconciling": bool(o.get("reconciling")), "refund": bool(o.get("is_refund"))}
+            "partial": bool(o.get("partial")), "reconciling": bool(o.get("reconciling")), "refund": bool(o.get("is_refund")),
+            "receipt": o["receipt_url"] if nalog_receipts.receipt_url_ok(o.get("receipt_url")) else None}
 
 
 EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]{1,255}")
@@ -358,7 +382,7 @@ def public_pending(i) -> dict:
 
 
 class WebPlatform(AdminMixin):
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None, trend_notify=None, google_exchange_fn=None, triager=None, user_notify=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None, trend_notify=None, google_exchange_fn=None, triager=None, user_notify=None, receipts=None):
         self.trend_notify = trend_notify  # async (info dict) -> None: preview + «Одобрить / Отклонить» buttons for the admins (main.py)
         self.triager = triager          # async (system, prompt) -> str: the cheap text LLM for first-line ticket triage (main.py)
         self.user_notify = user_notify  # async (telegram_id, text) -> None: Telegram copy of a support reply (main.py)
@@ -377,6 +401,7 @@ class WebPlatform(AdminMixin):
         self.avatar = avatar  # async (telegram_id) -> (bytes, mime) | None, supplied by main.py (Bot API getUserProfilePhotos)
         self._avatars = {}
         self.mailer = mailer or (lambda to, code: send_email(config, to, code))
+        self.receipts = receipts or nalog_receipts.Receipts(db, mail=lambda to, url, rub: send_receipt_email(config, to, url, rub))  # main.py sets .alert
         self.exchange = exchange or (lambda code, verifier: yandex_exchange(config, code, verifier))
         self.google_exchange = google_exchange_fn or (lambda code, verifier: google_exchange(config, code, verifier))
         self.marketing = None
@@ -641,6 +666,11 @@ class WebPlatform(AdminMixin):
             return reply(200, {"ok": True})
         outcome = await self._credit_intent("yookassa", intent_id, f"yk:{payment['id']}", pg.minor_from(amount.get("value")),
                                             str(amount.get("currency") or ""), f"Пополнение ЮKassa (платёж {payment['id']})")
+        if outcome in ("credited", "duplicate"):   # a repeated webhook re-enters here: enqueue is once-only and never delays the answer
+            try:
+                await self.receipts.enqueue(intent_id)
+            except Exception:
+                log.warning("yookassa receipt enqueue failed", exc_info=True)   # the reconciliation loop cannot see it yet; logged for manual review
         return reply(200, {"ok": True, "result": outcome})
 
     async def _yookassa_refund(self, gateway, refund_id):
@@ -666,6 +696,13 @@ class WebPlatform(AdminMixin):
             return reply(502, {"ok": False})
         if result["deficit"]:
             log.error("yookassa refund %s: %s credits already spent, manual review", refund["id"], result["deficit"])
+        try:   # a fully refunded payment loses its FNS receipt; a transient FNS error makes YooKassa retry this (idempotent) webhook
+            await self.receipts.cancel_for_payment(payment_id)
+        except nalog_receipts.NalogTransient as exc:
+            log.warning("receipt cancel postponed: %s", exc)
+            return reply(503, {"ok": False})
+        except nalog_receipts.NalogError as exc:
+            log.error("receipt cancel for payment %s rejected: %s", payment_id, exc)
         return reply(200, {"ok": True, "result": "debited" if result["done"] else "duplicate"})
 
     async def cryptobot_webhook(self, request):
