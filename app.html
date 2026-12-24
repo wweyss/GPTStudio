@@ -2946,8 +2946,8 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
      up.append(t)});
     // muted «Motion Control» tile: the explicit way into the model (any other video model); a click switches to it, nothing is attached or sent
     const mcm=!cm().motion&&studioModels(k).find(x=>x.key===MC_KEY&&!x.unavailable&&!x.soon),vis=have.length>0||!!mcm;
-    if(mcm){const tt='Motion Control: пока доступно только в модели Kling 2.6 Motion Control',t=el('button',{type:'button',className:'vtile vmuted',title:tt,'aria-label':tt,'aria-disabled':'true'},el('span',{className:'vi',innerHTML:IC.video}),el('small',{textContent:'Motion Control'}),el('small',{textContent:'Перенос движения'}));
-     t.onclick=()=>{toast('Motion Control пока доступен только в модели Kling 2.6 Motion Control — переключаем модель');d.model=mcm.key;d.rid=null;d.long=0;d.vopen=true;route()};up.append(t)}
+    if(mcm){const tt='Перенос движения: только в модели Kling 2.6 Motion Control',t=el('button',{type:'button',className:'vtile vmuted',title:tt,'aria-label':tt,'aria-disabled':'true'},el('span',{className:'vi',innerHTML:IC.video}),el('small',{textContent:'Перенос движения'}));
+     t.onclick=async()=>{if(!await askConfirm('Перенос движения работает только в модели Kling 2.6 Motion Control. Переключиться на неё?','Переключить'))return;d.model=mcm.key;d.rid=null;d.long=0;d.vopen=true;route()};up.append(t)}
     const open=vis&&(mo()||!!d.vopen||any());up.hidden=!open;
     const vid=have.includes('ref_video')?'Видео: MP4 ('+(mo()?3:2)+'–'+(cm().motion?30:cm().v2v?20:30)+' сек)':'';
     hint.textContent=cm().motion?'Персонаж · только JPG, PNG  ·  Видео · только MP4 (3–30 сек)':[have.some(x=>x==='ref_image'||x==='start_frame')?'Фото: JPG, PNG':'',vid].filter(Boolean).join(' · ');hint.hidden=!open||!hint.textContent;fb.hidden=!vis;fb.setAttribute('aria-expanded',String(open));fb.classList.toggle('on',any());ctx.warn();if(ctx.syncPrice)ctx.syncPrice();vpills.forEach(x=>x.refresh())};
