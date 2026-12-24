@@ -48,7 +48,15 @@ PACKAGES = {p.key: p for p in (
 
 
 # Any whole-rouble amount (site YooKassa only): credits are always rub x 10, no bonus, computed here and never taken from the client.
-MIN_CUSTOM_RUB, MAX_CUSTOM_RUB = 50, 50000
+def _env_int(name, default, lo, hi):
+    try:
+        return max(lo, min(hi, int(os.getenv(name, "").strip() or default)))
+    except ValueError:
+        return default
+
+
+MIN_CUSTOM_RUB = 50
+MAX_CUSTOM_RUB = _env_int("CUSTOM_TOPUP_MAX_RUB", 50000, MIN_CUSTOM_RUB, 1_000_000)   # one ceiling for the API, the form and the input fields
 
 
 def custom_package(rub):
