@@ -100,6 +100,84 @@ class StripAudioTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(seen["audio"], False)
             self.assertEqual(seen["clip"], b"silent")
 
+    def test_copyright_rejection_has_its_own_message(self):
+        for raw in ("output audio may be related to copyright restrictions", "Copyright restrictions"):
+            self.assertEqual(web_jobs.classify_error(web_jobs.AIError(raw))[0], web_jobs.ERROR_COPYRIGHT)
+        self.assertIn("Без звука", web_jobs.ERROR_COPYRIGHT)
+        self.assertEqual(web_jobs.classify_error(web_jobs.AIError("safety filter"))[0], web_jobs.ERROR_SAFETY)
+
+    async def test_extract_audio_is_aac_and_none_without_audio(self):
+        calls = []
+
+        async def fake(*args, **kw):
+            calls.append(args)
+            open(args[-1], "wb").write(b"aac")
+
+        async def has(path):
+            return {"audio": True}
+
+        async def none(path):
+            return {"audio": False}
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(video_stitch, "_ffmpeg", fake):
+            with mock.patch.object(video_stitch, "probe", has):
+                out = await video_stitch.extract_audio("in.mp4", os.path.join(d, "a.m4a"))
+                self.assertEqual(open(out, "rb").read(), b"aac")
+            with mock.patch.object(video_stitch, "probe", none):
+                self.assertIsNone(await video_stitch.extract_audio("in.mp4", os.path.join(d, "b.m4a")))
+        a = calls[0]
+        self.assertIn("-vn", a)
+        self.assertEqual(a[a.index("-c:a") + 1], "aac")
+        self.assertEqual(len(calls), 1)
+
+    async def test_trend_without_audio_key_muxes_the_reference_sound(self):
+        with tempfile.TemporaryDirectory() as d:
+            storage = ResultStorage(d)
+            clip = storage.save(b"with-music", "video/mp4")
+            made = storage.save(b"result", "video/mp4")
+            seen, muxed = {}, {}
+
+            async def video(model, prompt, duration, resolution, **kw):
+                seen.update(kw, clip=storage.read(clip))
+                return SimpleNamespace(data=b"v", filename="v.mp4", api_usd=None)
+
+            async def extract(src, out):
+                open(out, "wb").write(b"ref-aac")
+                return out
+
+            async def strip(src, out):
+                open(out, "wb").write(b"silent")
+                return out
+
+            async def mux(v, a, out):
+                muxed["audio"] = open(a, "rb").read()
+                open(out, "wb").write(b"final")
+
+            async def trend(_id):
+                return {"enabled": True, "audio_key": None}
+
+            jobs = object.__new__(web_jobs.WebJobs)
+            jobs.storage = storage
+            jobs.db = SimpleNamespace(get_site_trend=trend)
+            jobs.backend = SimpleNamespace(video=video)
+            jobs._read_inputs = lambda *a, **k: []
+            jobs._reference_links = lambda *a, **k: []
+            jobs._call = lambda fn, *a, **k: fn(*a, **k)
+            jobs._remember = lambda job: None
+            jobs._media = lambda *a, **k: {"stored": {"files": [{"key": made, "mime": "video/mp4"}]}}
+            jobs._store = lambda data, mime: storage.save(data, mime)
+            jobs.actual_credits = lambda *a: _done(1)
+            spec = SimpleNamespace(audio=True, audio_toggle=True, duration=5, resolution="480p")
+            params = {"trend": 7, "refs": [{"key": clip, "role": "ref_video"}]}
+            with mock.patch.object(video_stitch, "extract_audio", extract), mock.patch.object(video_stitch, "strip_audio", strip), \
+                    mock.patch.object(video_stitch, "mux_audio", mux), mock.patch.object(web_jobs.mc, "video_units", lambda *a: 1):
+                result = await jobs._provide_video({"prompt": "p"}, spec, SimpleNamespace(model="m"), params)
+            self.assertIs(seen["audio"], False)          # silent upstream
+            self.assertEqual(seen["clip"], b"silent")    # the clip's music never leaves
+            self.assertEqual(muxed["audio"], b"ref-aac") # the original sound goes back on the result
+            self.assertEqual(storage.read(result["stored"]["files"][0]["key"]), b"final")
+            self.assertNotIn("_ref_audio", params)
+
     def test_muted_and_unmuted_fingerprints_differ(self):
         base = {"action": "video", "model": "seedance", "prompt": "cat"}
         muted = web_jobs.fingerprint({**base, "audio": False})

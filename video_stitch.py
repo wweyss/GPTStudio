@@ -169,6 +169,22 @@ async def strip_audio(video_path: str, out_path: str) -> str:
     return out_path
 
 
+async def extract_audio(video_path: str, out_path: str) -> str | None:
+    """The audio track of a video as AAC, or None when the video has no audio stream. Raises StitchError; the input is never modified."""
+    if not (await probe(video_path)).get("audio"):
+        return None
+    work = tempfile.mkdtemp(prefix="gs-extract-")
+    try:
+        tmp = os.path.join(work, "out.m4a")
+        await _ffmpeg("-y", "-i", video_path, "-vn", "-c:a", "aac", "-b:a", "128k", "-f", "ipod", tmp)
+        if not os.path.isfile(tmp) or os.path.getsize(tmp) <= 0:
+            raise StitchError("empty output")
+        await asyncio.to_thread(shutil.move, tmp, out_path)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return out_path
+
+
 async def concat_files(paths: list[str], out_path: str) -> None:
     """Join MP4 files on disk into out_path (`-c copy`; re-encode only as a fallback). Inputs are never modified or deleted,
     so a failed join can simply be repeated without calling the AI again."""

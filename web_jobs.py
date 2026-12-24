@@ -51,6 +51,8 @@ SAFE_ERROR = "Временный сбой на стороне нейросети
 ERROR_SAFETY = "Запрос отклонён фильтром безопасности нейросети — монетки возвращены на баланс"
 ERROR_CONTENT_CHECKER = "Запрос отклонён фильтром безопасности модели — попробуйте переформулировать промпт без упоминания брендов или защищённых имён"
 _CHECKER_RE = re.compile(r"content[_ -]?checker", re.I)
+ERROR_COPYRIGHT = "В референс-видео звучит музыка с авторскими правами. Переключите звук на «Без звука» и повторите — монеты возвращены."
+_COPYRIGHT_RE = re.compile(r"copyright|авторск", re.I)
 ERROR_REFERENCE = "Нейросеть не смогла обработать прикреплённое фото (попробуйте другой формат или размер) — монетки возвращены на баланс"
 ERROR_OVERLOAD = "Нейросеть перегружена и не успела ответить вовремя — монетки возвращены на баланс"
 TEXT_REASONS = ("Недостаточно монеток для ответа", "Модель вернула пустой ответ", "Выбранная модель недоступна", "GPTStudio не смог выполнить запрос", "Ответ сервиса слишком большой")
@@ -70,6 +72,8 @@ def classify_error(exc):
         return ERROR_OVERLOAD, tech
     if _CHECKER_RE.search(haystack):
         return ERROR_CONTENT_CHECKER, tech
+    if _COPYRIGHT_RE.search(haystack):
+        return ERROR_COPYRIGHT, tech
     if _SAFETY_RE.search(haystack):
         return ERROR_SAFETY, tech
     if _OVERLOAD_RE.search(haystack):
@@ -900,6 +904,17 @@ class WebJobs:
         extra = {"first_frame": frames[0]} if frames else {}
         if len(frames) > 1:
             extra["last_frame"] = frames[1]
+        work = tempfile.mkdtemp(prefix="gs-trendref-") if params.get("trend") else None
+        try:
+            return await self._provide_video_with(job, spec, q, params, extra, work)
+        finally:
+            params.pop("_ref_audio", None)
+            if work:
+                shutil.rmtree(work, ignore_errors=True)
+
+    async def _provide_video_with(self, job, spec, q, params, extra, work):
+        if work:
+            await self._extract_ref_audio(params, work)   # before the strip: the clip's own sound is muxed back onto the result
         await self._strip_ref_audio(params, spec)
         refs = self._reference_links(params, spec)
         if refs:
@@ -909,7 +924,8 @@ class WebJobs:
         units = mc.video_units(spec, params.get("duration")) or 1
         if units > 1:
             return await self._mux_trend_audio(params, await self._long_video(job, spec, q, job["prompt"], extra, units))
-        sound = {"audio": params.get("audio") is not False} if spec.audio else {}  # priced with audio, so audio is requested (never an unpriced extra); only a free-sound model may be muted
+        muted = params.get("audio") is False or (bool(params.get("trend")) and getattr(spec, "audio_toggle", False))   # a trend's sound is muxed afterwards; muted only where sound is free
+        sound = {"audio": not muted} if spec.audio else {}  # priced with audio, so audio is requested (never an unpriced extra); only a free-sound model may be muted
         out = await self._call(self.backend.video, q.model, job["prompt"], spec.duration, spec.resolution,
                                on_request=self._remember(job), resume=job.get("provider_task_id") or None, **sound, **extra)
         reported = getattr(out, "api_usd", None)
@@ -924,9 +940,10 @@ class WebJobs:
         try:
             row = await self.db.get_site_trend(int(params["trend"]))
             files = (result.get("stored") or {}).get("files") or []
-            if not row or not row.get("enabled") or not row.get("audio_key") or not files or not str(files[0].get("mime", "")).startswith("video/"):
+            fallback = params.get("_ref_audio")   # the reference clip's own track, used when the card has no separate audio file
+            if not row or not row.get("enabled") or not (row.get("audio_key") or fallback) or not files or not str(files[0].get("mime", "")).startswith("video/"):
                 return result
-            audio = ResultStorage(os.path.join(self.storage.root, "site")).path(row["audio_key"])
+            audio = ResultStorage(os.path.join(self.storage.root, "site")).path(row["audio_key"]) if row.get("audio_key") else fallback
             video = self.storage.path(files[0]["key"])
             if not audio or not video or not os.path.isfile(audio) or not os.path.isfile(video):
                 return result
@@ -946,6 +963,23 @@ class WebJobs:
             if work:
                 shutil.rmtree(work, ignore_errors=True)
         return result
+
+    async def _extract_ref_audio(self, params, work):
+        """Best effort: the reference clip's sound goes to params['_ref_audio'] (a file in `work`), or nothing if it has none / ffmpeg fails."""
+        for item in params.get("refs") or []:
+            if item.get("role") != "ref_video":
+                continue
+            path = self.storage.path(item["key"])
+            if not path or not os.path.isfile(path):
+                continue
+            try:
+                out = await asyncio.wait_for(video_stitch.extract_audio(path, os.path.join(work, "ref.m4a")), STITCH_TIMEOUT)
+            except Exception:
+                log.warning("reference audio was not extracted", exc_info=True)
+                return
+            if out:
+                params["_ref_audio"] = out
+            return
 
     async def _strip_ref_audio(self, params, spec):
         """A muted request (audio=False, a model without sound) or a trend job (its own track is muxed later) must not send the reference clip's
