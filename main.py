@@ -2781,7 +2781,7 @@ async def main():
             guard = AbuseGuard.from_config(db, web_config, notify=None)  # the breaker is logged, not sent to Telegram
             abuse_guard = guard
             jobs = None
-            reports_task = None
+            reports_task = receipts_task = None
             if web_config.enabled and web_config.storage_path:
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard, telegram_delivery=telegram_copy)
                 telegram_jobs = jobs
@@ -2793,6 +2793,8 @@ async def main():
                 support_routing = bot_support.SupportRouting(db, bot, platform, admin_ids, notify_support_admins)
                 platform.support_route = support_routing.enqueue
                 reports_task = asyncio.create_task(daily_reports.run(platform, alert_admins))
+                platform.receipts.alert = alert_admins
+                receipts_task = asyncio.create_task(platform.receipts.run()) if platform.receipts.enabled else None
                 web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=platform), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
@@ -2812,6 +2814,8 @@ async def main():
                     provider_sync.cancel()
                 if reports_task:
                     reports_task.cancel()
+                if receipts_task:
+                    receipts_task.cancel()
                 if monitor:
                     monitor.cancel()
                 if radar:

@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0051_claude55_slots"
+SCHEMA_REVISION = "0052_nalog_receipts"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -547,8 +547,10 @@ class Database:
             rows = (await query(conn, """
                 SELECT l.amount, l.reason, l.created_at, l.settle_state AS state, (l.refund_charge_id IS NOT NULL) AS is_refund,
                        COALESCE(j.status = 'reconciliation', FALSE) AS reconciling,
-                       COALESCE(j.status = 'succeeded' AND j.charged_credits > 0 AND j.charged_credits < j.reserved_paid + j.reserved_bonus, FALSE) AS partial
+                       COALESCE(j.status = 'succeeded' AND j.charged_credits > 0 AND j.charged_credits < j.reserved_paid + j.reserved_bonus, FALSE) AS partial,
+                       CASE WHEN p.receipt_status = 'issued' THEN p.receipt_url END AS receipt_url
                 FROM ledger l LEFT JOIN generation_jobs j ON j.reservation_ledger_id = l.id
+                LEFT JOIN payment_intents p ON p.provider = 'yookassa' AND l.charge_id IS NOT NULL AND l.charge_id = 'yk:' || p.external_id
                 WHERE l.user_id=:uid ORDER BY l.id DESC LIMIT :lim""", uid=user_id, lim=limit)).mappings().all()
         return [dict(r) for r in rows]
 
@@ -2245,6 +2247,87 @@ class Database:
             revoked = await self._revoke_referral_bonus(conn, payer, charge_id)
             return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
+    # ------------------------------------------------------------------ self-employed (NPD) receipts for YooKassa top-ups
+    _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts"
+
+    async def receipt_enqueue(self, intent_id):
+        """Mark a credited RUB YooKassa intent `pending` exactly once (a repeated webhook finds receipt_status set). True = this call did it."""
+        async with self.engine.begin() as conn:
+            return (await query(conn, "UPDATE payment_intents SET receipt_status='pending', receipt_next_at=NULL, updated_at=now() "
+                                      "WHERE id=CAST(:i AS UUID) AND provider='yookassa' AND currency='RUB' AND status='paid' AND receipt_status IS NULL "
+                                      "RETURNING id", i=str(intent_id))).scalar_one_or_none() is not None
+
+    async def receipt_claim(self, intent_id, lease_seconds):
+        """Take a short lease on a due receipt (attempt+1, next try after the lease): the webhook task and the loop never issue the same one twice."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, f"""UPDATE payment_intents SET receipt_attempts=receipt_attempts+1,
+                       receipt_next_at=now() + make_interval(secs => :s), updated_at=now()
+                    WHERE id=CAST(:i AS UUID)
+                      AND (receipt_status='pending' OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND receipt_next_at IS NOT NULL))
+                      AND (receipt_next_at IS NULL OR receipt_next_at <= now())
+                    RETURNING {self._RECEIPT_COLS}""", i=str(intent_id), s=int(lease_seconds))).mappings().one_or_none()
+        return dict(row) if row else None
+
+    async def receipt_due(self, limit=20):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """SELECT id FROM payment_intents
+                    WHERE (receipt_status='pending' OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND receipt_next_at IS NOT NULL))
+                      AND (receipt_next_at IS NULL OR receipt_next_at <= now())
+                    ORDER BY created_at LIMIT :n""", n=max(1, min(int(limit), 100)))).all()
+        return [r[0] for r in rows]
+
+    async def receipt_issued(self, intent_id, receipt_uuid, receipt_url):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET receipt_status='issued', receipt_uuid=:u, receipt_url=:l, "
+                              "receipt_next_at=now() + interval '2 minutes', updated_at=now() WHERE id=:i", u=receipt_uuid, l=receipt_url, i=intent_id)
+
+    async def receipt_retry(self, intent_id, delay_seconds, max_attempts):
+        """A transient FNS error: try again later; after `max_attempts` the receipt is `failed`. True = it just failed."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "SELECT receipt_attempts FROM payment_intents WHERE id=:i FOR UPDATE", i=intent_id)).scalar_one()
+            if int(row) >= int(max_attempts):
+                await query(conn, "UPDATE payment_intents SET receipt_status='failed', receipt_next_at=NULL, updated_at=now() WHERE id=:i", i=intent_id)
+                return True
+            await query(conn, "UPDATE payment_intents SET receipt_next_at=now() + make_interval(secs => :d), updated_at=now() WHERE id=:i",
+                        d=int(delay_seconds), i=intent_id)
+            return False
+
+    async def receipt_fail(self, intent_id):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET receipt_status='failed', receipt_next_at=NULL, updated_at=now() WHERE id=:i", i=intent_id)
+
+    async def receipt_mail_done(self, intent_id, sent):
+        """sent=True stamps receipt_emailed_at; sent=False (no address) just stops the e-mail retries."""
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET receipt_next_at=NULL, receipt_emailed_at=CASE WHEN :s THEN now() ELSE receipt_emailed_at END, "
+                              "updated_at=now() WHERE id=:i", s=bool(sent), i=intent_id)
+
+    async def receipt_mail_retry(self, intent_id, delay_seconds, max_attempts):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET receipt_next_at=CASE WHEN receipt_attempts >= :m THEN NULL "
+                              "ELSE now() + make_interval(secs => :d) END, updated_at=now() WHERE id=:i",
+                        m=int(max_attempts), d=int(delay_seconds), i=intent_id)
+
+    async def receipt_cancel_target(self, payment_id):
+        """The issued receipt of a fully refunded YooKassa payment, or None (not issued / still partly paid / already cancelled)."""
+        async with self.engine.connect() as conn:
+            row = (await query(conn, "SELECT id, receipt_uuid, paid_at FROM payment_intents WHERE provider='yookassa' AND external_id=:e "
+                                     "AND status='refunded' AND receipt_status='issued' AND receipt_uuid IS NOT NULL", e=str(payment_id))).mappings().one_or_none()
+        return dict(row) if row else None
+
+    async def receipt_cancelled(self, intent_id):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET receipt_status='cancelled', receipt_next_at=NULL, updated_at=now() WHERE id=:i", i=intent_id)
+
+    async def yookassa_day_sums(self, start, end):
+        """RUB accepted through YooKassa between two timestamps (by paid_at): payments (count, minor units) and refunds (by refunded_at)."""
+        async with self.engine.connect() as conn:
+            paid = (await query(conn, "SELECT COUNT(*), COALESCE(SUM(amount_minor),0) FROM payment_intents WHERE provider='yookassa' AND currency='RUB' "
+                                      "AND paid_at>=:a AND paid_at<:b", a=start, b=end)).one()
+            refunded = (await query(conn, "SELECT COALESCE(SUM(amount_minor),0) FROM payment_intents WHERE provider='yookassa' AND currency='RUB' "
+                                          "AND status='refunded' AND refunded_at>=:a AND refunded_at<:b", a=start, b=end)).scalar_one()
+        return {"yk_count": int(paid[0]), "yk_rub": int(paid[1]) / 100, "yk_refund_rub": int(refunded) / 100}
+
     # ------------------------------------------------------------------ idempotent paid prompt enhancer
     async def enhance_claim(self, user_id, request_id, fingerprint):
         """('new'|'pending'|'done'|'failed'|'conflict', row). 'new' = this call owns the (only) paid attempt for the request id."""
@@ -3034,7 +3117,7 @@ class Database:
                                        "AND reason NOT LIKE 'Сгорание%' AND reason NOT LIKE 'Отзыв%' AND created_at>=:a AND created_at<:b", a=start, b=end)).scalar_one()
             models = (await query(conn, "SELECT COALESCE(model,'—'), COALESCE(SUM(api_usd),0), COALESCE(SUM(api_usd) FILTER (WHERE api_usd_estimated),0) FROM ledger "
                                         "WHERE api_usd IS NOT NULL AND created_at>=:a AND created_at<:b GROUP BY 1", a=start, b=end)).all()
-        return {"topup_credits": int(top[0]), "topup_stars": int(top[1]), "spent_credits": int(spent),
+        return {"topup_credits": int(top[0]), "topup_stars": int(top[1]), "spent_credits": int(spent), **await self.yookassa_day_sums(start, end),
                 "models": [(m, float(u), float(e)) for m, u, e in models]}
 
     async def margin_audit(self, start, end, usd_rub, *, only_anomalies=False):

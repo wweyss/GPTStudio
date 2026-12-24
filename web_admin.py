@@ -1261,4 +1261,4 @@ class AdminMixin:
         income_rub = totals["topup_stars"] * float(pricing.star_rub_rate(usd_rub))
         revenue_usd = totals["spent_credits"] * float(pricing.NET_RUB_PER_CREDIT) / float(usd_rub)  # a coin is worth 0.10 RUB (pricing.NET_RUB_PER_CREDIT)
         return {"day": start.date().isoformat(), "topup_stars": totals["topup_stars"], "topup_rub": round(income_rub, 2),
-                "spent_credits": totals["spent_credits"], **sums, "margin_usd": round(revenue_usd - sums["total_usd"], 4)}
+                **{k: totals[k] for k in ("yk_count", "yk_rub", "yk_refund_rub") if k in totals}, "spent_credits": totals["spent_credits"], **sums, "margin_usd": round(revenue_usd - sums["total_usd"], 4)}
