@@ -434,7 +434,7 @@ class ProfileUrlTests(Base):
                             "packages": [{"key": k.key, "credits": k.credits, "stars": k.stars} for k in main.PACKAGES.values()],
                             "catalog": items}
         profile = main.web_profile(main.profiles[7])
-        self.assertEqual(len(profile["c"]), 28)
+        self.assertEqual(len(profile["c"]), 29)
         from mini_app import build_profile_url
         url = build_profile_url("https://example.github.io/GPTStudio/index.html", profile, TOKEN)
         self.assertLessEqual(len(url.encode()), 4000)

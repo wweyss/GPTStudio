@@ -287,7 +287,7 @@ class MigrationTests(unittest.TestCase):
         migration = load_migration("0023_search_text_slots")
         self.assertEqual(migration.down_revision, "0022_trends_and_private_share")
         self.assertTrue(set(load_migration("0021_more_text_slots").SLOTS) < set(migration.SLOTS))
-        self.assertTrue(set(mc.TEXT_BY_KEY) <= set(load_migration("0042_codex_text_slot").SLOTS))
+        self.assertTrue(set(mc.TEXT_BY_KEY) <= set(load_migration("0051_claude55_slots").SLOTS))
         self.assertTrue({"sonar_web", "sonar_pro_web"} <= set(migration.SLOTS))
         with self.assertRaises(RuntimeError):
             migration.downgrade()
