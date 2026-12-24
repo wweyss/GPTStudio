@@ -449,7 +449,7 @@ a.btn:not(.main){display:inline-flex;align-items:center;color:var(--text);text-d
 .ptab[aria-selected=true]{background:#ece6df;color:#1a1612}
 .pbody{display:flex;flex-direction:column;gap:12px}.pbody .card h3{margin:0 0 8px}
 .slist,.oplist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;font-size:14px;color:var(--muted)}
-.oplist li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04)}.oplist .ot{display:flex;flex-direction:column;min-width:0;color:var(--text)}.oplist small{color:var(--muted)}.oplist b{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.oplist b.plus{color:#7ddc9a}.oplist b.minus{color:#f0a0a0}
+.oplist li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04)}.oplist .ot{display:flex;flex-direction:column;min-width:0;color:var(--text)}.oplist small{color:var(--muted)}.oplist b{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.oplist b.opin{color:#7ddc9a}.oplist b.opout{color:#f0a0a0}.oplist li.oppend b{color:var(--muted)}
 .oplist li{padding-right:16px}.oplist b{flex:none;overflow:visible;padding-right:2px;margin-left:auto}.oplist b .coin,.oplist b svg{flex:none;overflow:visible;margin-right:0}
 .sgr{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}.stile{display:flex;flex-direction:column;gap:2px;padding:14px;border-radius:14px;background:rgba(255,255,255,.05)}.stile b{font-size:26px}.stile span{color:var(--muted);font-size:13px}
 /* model cards: only one description + price on the right */
@@ -1513,7 +1513,7 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 }
 @media(max-width:360px){.ucomposer>.umodes button{font-size:11px}.ucomp .uright .mpick{max-width:40vw}}
 
-.topupdlg .pkamounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.topupdlg .pkamount{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}.topupdlg .pkamount:focus-within{border-color:var(--ac-hi)}
+.topupdlg .pkamounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.topupdlg .pkamount{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}.topupdlg .pkneed{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0 0 10px;padding:12px;border:1px solid rgba(var(--ac),.35);border-radius:14px;background:rgba(var(--cu),.12);font-size:14px}.topupdlg .pkamount:focus-within{border-color:var(--ac-hi)}
 .topupdlg .pkamount{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
 .topupdlg .pkamount:focus-within{border-color:rgba(var(--ac),.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(var(--ac),.25)}
 .topupdlg .cbtn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
@@ -2388,7 +2388,7 @@ function modelCards(kinds){const box=el('div',{}),grid=el('div',{});let tab='all
 function relative(s){const d=s?new Date(s):null;return d&&!isNaN(d)?d.toLocaleString('ru-RU'):''}
 // ---- notification center: one glass card system (top right) + a bell with the history; toast() keeps its name and shows a small card
 const NC={items:[],unread:0,lastId:0,shown:new Set(),timer:0,first:true,promos:false};
-const NC_ICON={generation_done:'✨',bonus:'🎁',trend_approved:'🌟',trend_rejected:'⚑',promo:'📣',info:''};
+const NC_ICON={generation_done:'✨',bonus:'🎁',pay_pending:'⏳',pay_ok:'✅',pay_fail:'⚠️',trend_approved:'🌟',trend_rejected:'⚑',promo:'📣',info:''};
 const ncIc=k=>{const t=NC_ICON[k];return el('span',{className:'ncic','aria-hidden':'true',textContent:t===undefined||t===''?'':t},...(t===undefined||t===''?[el('img',{className:'ncbrand',src:'/gptstudio-logo.svg',alt:''})]:[]))};
 function ncStack(){let x=$('ncstack');if(!x){x=el('div',{id:'ncstack',className:'ncstack','aria-live':'polite'});document.body.append(x)}return x}
 function notify(o){const st=ncStack(),c=el('div',{className:'ncard '+(o.kind||'info'),role:'status'});
@@ -2414,7 +2414,7 @@ async function ncPoll(){if(!state.user||document.hidden)return;const r=await api
  if(!NC.first)items.filter(x=>x.id>NC.lastId&&!x.read).reverse().forEach(x=>{if(x.kind==='generation_done')document.dispatchEvent(new Event('gs-job-done'));if(x.kind==='generation_done'&&NC.shown.has(String(x.ref)))return;if(x.kind==='generation_done'&&x.ref){NC.shown.add(String(x.ref));api('/api/miniapp/history/'+encodeURIComponent(x.ref)).then(h=>{const j=h&&h.item;NC.shown.delete(String(x.ref));if(j)notifyDone(j);else notify({kind:x.kind,title:x.title,body:x.body,ttl:5000})});return}
   notify({kind:x.kind,title:x.title,body:x.body,ttl:6000,...(x.link&&/^#[a-z]{2,20}$/.test(x.link)?{action:{label:'Открыть →',fn:()=>{location.hash=x.link}}}:{})})});
  NC.first=false;NC.items=items;NC.unread=r.unread||0;NC.promos=!!r.promos;NC.lastId=Math.max(NC.lastId,...items.map(x=>x.id),0);ncPaint()}
-function ncSync(){const w=$('nc-wrap');if(w)w.hidden=!state.user;if(!state.user){clearInterval(NC.timer);NC.timer=0;NC.first=true;NC.lastId=0;NC.items=[];NC.unread=0;ncPaint();return}if(!NC.timer){ncPoll();NC.timer=setInterval(ncPoll,20000)}}
+function ncSync(){const w=$('nc-wrap');if(w)w.hidden=!state.user;if(!state.user){clearInterval(NC.timer);NC.timer=0;NC.first=true;NC.lastId=0;NC.items=[];NC.unread=0;ncPaint();return}if(!NC.timer){ncPoll();NC.timer=setInterval(ncPoll,20000)}payResume()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)ncPoll()});
 function askConfirm(msg,ok){return new Promise(res=>{const d=el('dialog',{className:'askdlg mdlg','aria-label':'Подтверждение'});let v=false;const y=el('button',{type:'button',className:'btn main sm',textContent:ok||'Да',onclick:()=>{v=true;d.close()}}),n=el('button',{type:'button',className:'btn sm',textContent:'Отмена',onclick:()=>d.close()});
  d.append(el('p',{textContent:String(msg||'')}),el('div',{className:'ask-b'},n,y));d.addEventListener('close',()=>{d.remove();res(v)});document.body.append(d);d.showModal();n.focus()})}
@@ -3145,7 +3145,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
    refresh().then(trialSync);return
   }
   else if(r.status===401){state.pending={k,model:m.key,price:m.price};openAuth()}
-  else if(r.status===402){notice((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».')}
+  else if(r.status===402){lowFunds(j,notice)}
   else notice(j.error||'Не удалось отправить запрос.')}
  catch(e){notice('Сеть недоступна. Повторите — запрос не будет продублирован.');const g=$('st-go');if(g)g.classList.add('retry')}
  finally{if(b){b.disabled=false;b.removeAttribute('aria-busy')}}}
@@ -3275,7 +3275,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
    if(r.status===202){ok=true;if(!over)projTagChat();if(!over){d.rid=null;d.prompt='';d.files=[];d.quote='';ta.value='';grow();if(ctx.drawAtt)ctx.drawAtt()}intro(false);if(!wrapF.querySelector('.msg'))wrapF.textContent='';if(lastModel&&lastModel!==m.key)wrapF.append(divider(m.key));lastModel=m.key;if(!over||cont===false)wrapF.append(bubble('user',(files.length?files.map(f=>'📎 '+f.name).join('\n')+'\n':'')+shown,false,m.key));const t=typing();wrapF.append(t);down();await refresh();ctx.onModel&&ctx.onModel();await waitJob(j.generation_id,t,m.key)}
    else if(r.status===401){state.pending={k:'chat',model:m.key,price:m.price};openAuth()}
-   else if(r.status===402)say((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».');
+   else if(r.status===402)lowFunds(j,say);
    else say(j.error||'Не удалось отправить запрос.')}
   catch(e){say('Сеть недоступна. Повторите — запрос не будет продублирован.');go.classList.add('retry')}
   finally{busy=false;go.disabled=false}return ok};
@@ -3834,13 +3834,31 @@ async function openBonusInfo(){const dlg=modalShell('Что за бонусы?',
   el('ul',{},el('li',{textContent:'Сначала списываются бонусные монетки, потом основной баланс.'}),el('li',{textContent:'Приветственные и подарочные бонусы бессрочные. Акционные бонусы (например, за приглашённых друзей и пополнения) действуют 30 дней с момента начисления, затем сгорают. Основной баланс не сгорает.'}),el('li',{textContent:'Бонусами можно оплатить базовые нейросети — в каталоге они отмечены как доступные с бонусного счёта. Остальные нейросети, картинки, видео и обработка фото оплачиваются основным балансом.'})));
  if(ch)dlg.append(el('a',{href:ch,target:'_blank',rel:'noopener',textContent:'Новости и акции — наш Telegram-канал →',style:'color:var(--copper2)'}));
  dlg.showModal()}
-let payPoll=0;
-async function openTopup(){if(!state.user){openAuth();return}const dlg=modalShell('Пополнение','topupdlg');const body=el('div',{});dlg.append(body);dlg.showModal();body.textContent='Загрузка…';
+function lowFunds(j,say){const u=state.user||{},have=(+(u.paid_credits??u.paid??0))+(+(u.bonus_credits??u.bonus??0));
+ if(j&&j.need>0){say('Не хватает монеток для этой генерации.');openTopup({need:Math.max(1,j.need-have)})}else say(((j&&j.error)||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».')}
+var payTimer=0,payCard=null;
+function payDrop(c){if(c&&c.isConnected){clearTimeout(c._t);c.classList.remove('on');setTimeout(()=>c.remove(),300)}}
+function payStore(v){try{v?localStorage.setItem('gs.paywatch',JSON.stringify(v)):localStorage.removeItem('gs.paywatch')}catch(e){}}
+function payResume(){if(payTimer)return;let w=null;try{w=JSON.parse(localStorage.getItem('gs.paywatch')||'null')}catch(e){}
+ if(w&&w.id&&Date.now()-w.t<20*60000)payWatch(w);else if(w)payStore(null)}
+// one live card per payment: «Ожидаем оплату» is replaced by «Оплата прошла» (or «Платёж отменён»), also after a return from the bank page
+function payWatch(w){clearInterval(payTimer);payDrop(payCard);payStore(w);
+ payCard=notify({kind:'pay_pending',title:'Ожидаем оплату',body:w.credits.toLocaleString('ru-RU')+' 🪙 за '+w.rub+' ₽ — зачислим сразу после оплаты',ttl:1200000});
+ const end=()=>{clearInterval(payTimer);payTimer=0;payDrop(payCard);payCard=null};
+ const tick=async()=>{if(document.hidden)return;
+  let cur=null;try{cur=localStorage.getItem('gs.paywatch')}catch(e){cur='x'}
+  if(!cur){end();refresh();return}   // another tab already reported the result
+  let r=null;try{r=await api('/api/web/topup/status?intent='+encodeURIComponent(w.id))}catch(e){r=null}
+  if(r&&r.ok&&r.status==='paid'){end();payStore(null);notify({kind:'pay_ok',title:'Оплата прошла',body:'+'+r.credits.toLocaleString('ru-RU')+' 🪙 на балансе',ttl:7000,action:{label:'История →',fn:()=>goProfile('history')}});refresh();return}
+  if(r&&r.ok&&(r.status==='cancelled'||r.status==='failed')){end();payStore(null);notify({kind:'pay_fail',title:'Платёж не прошёл',body:'Деньги не списаны. Можно попробовать ещё раз.',ttl:7000});return}
+  if(Date.now()-w.t>20*60000){end();payStore(null);notify({kind:'pay_pending',title:'Платёж ещё обрабатывается',body:'Если вы уже оплатили, монетки появятся сами. Статус — в «Истории операций».',ttl:9000})}};
+ payTimer=setInterval(tick,5000);tick()}
+async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.need>0?Math.ceil(o.need):0;const dlg=modalShell('Пополнение','topupdlg');const body=el('div',{});dlg.append(body);dlg.showModal();body.textContent='Загрузка…';
  let t;try{t=await fetch('/api/web/topup').then(r=>r.json())}catch(e){t=null}
  if(!t||!t.ok||!(t.packages||[]).length){body.textContent='Пополнение временно недоступно.';return}
- const M=t.methods||{},lg=t.legal||{},linked=!!state.user.telegram_linked,rid=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);
- const methods=[];if(M.yookassa)methods.push({id:'yookassa',label:'💳 Банковские карты РФ и СБП',cur:'rub',unit:'₽',cap:'Рубли'});if(M.stars)methods.push({id:'stars',label:'⭐ Telegram Stars',cur:'stars',unit:'⭐',cap:'Telegram Stars'});
- let sel=t.packages[Math.min(1,t.packages.length-1)],method=methods[0]||null,busy=false,task=null;body.textContent='';
+ const C=t.custom||{min:50,max:50000},cust=rub=>({key:'custom',custom:true,credits:rub*10,rub}),M=t.methods||{},lg=t.legal||{},linked=!!state.user.telegram_linked,rid=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);
+ const methods=[];if(M.yookassa)methods.push({id:'yookassa',label:'💳 Банковские карты РФ и СБП',cur:'rub',unit:'₽',cap:'Рубли'});
+ const exact=need?Math.max(C.min,Math.ceil(need/10)):0;let sel=need?cust(exact):t.packages[Math.min(1,t.packages.length-1)],method=methods[0]||null,busy=false,task=null;body.textContent='';
  const rate=k=>{const l=(state.catalog||[]).filter(i=>i.kind===k&&!i.unavailable&&!i.soon&&lowPrice(i)>0);const r=l.find(i=>i.recommended)||l.sort((a,b)=>lowPrice(a)-lowPrice(b))[0];return r?lowPrice(r):0};
  const eq=(c,kinds)=>kinds.map(([k,w])=>{const r=rate(k);return r?'≈ '+Math.floor(c/r).toLocaleString('ru-RU')+' '+w:''}).filter(Boolean).join(' · ');
  const TASKS=[['🎓','Учёба и тексты',2500,[['text','ответов']]],['📱','Соцсети и Reels',5000,[['image','картинок'],['video','видео']],true],['🛍️','Маркетплейсы',10000,[['image','картинок']]],['🎬','Видео и клипы',25000,[['video','видео']]]];
@@ -3848,19 +3866,19 @@ async function openTopup(){if(!state.user){openAuth();return}const dlg=modalShel
  const consent=el('input',{type:'checkbox',id:'pay-consent'});
  const amount=(label,unit,caption)=>{const input=el('input',{type:'text',inputMode:'numeric',maxLength:9,'aria-label':label,autocomplete:'off'});const cap=el('small',{className:'muted',textContent:caption});return {input,cap,unitEl:unit,box:el('label',{className:'pkamount'},el('span',{className:'muted',textContent:label}),el('span',{className:'pkamountval'},input,unit),cap)}};
  const receive=amount('Вы получите',coin(),'Монеток'),unitSpan=el('span',{textContent:method?method.unit:'₽'}),cost=amount('Вы заплатите',unitSpan,method?method.cap:'');
- const key=()=>method&&method.cur==='stars'?'stars':'rub',price=p=>key()==='stars'?p.stars+' ⭐':p.rub+' ₽';
+ const key=()=>'rub',price=p=>p.rub+' ₽';
  const sync=()=>{grid.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(t.packages[i]===sel)));tasks.querySelectorAll('.pktask').forEach(b=>b.setAttribute('aria-pressed',String(!!task&&task===sel&&b.firstChild.textContent.includes(TASKS.find(x=>x[2]===task.credits)[1]))));
   document.querySelectorAll('.pkm').forEach(b=>b.setAttribute('aria-pressed',String(!!method&&b.id==='pkm-'+method.id)));
   if(method){unitSpan.textContent=method.unit;cost.cap.textContent=method.cap;if(sel)cost.input.value=String(sel[key()])}
-  const needTg=method&&method.id==='stars'&&!linked,needLegal=method&&method.cur==='rub'&&lg.ready===false;
-  pay.disabled=busy||!sel||!method||!consent.checked||needTg;pay.textContent=!method?'Способы оплаты недоступны':sel?'Оплатить '+price(sel):'Выберите доступный пакет';
-  msg.textContent=!method?'Оплата сейчас недоступна.':!sel?'Сейчас доступны фиксированные пакеты — выберите один из вариантов ниже.':!consent.checked?'Отметьте согласие с условиями, чтобы оплатить.':needTg?'Для оплаты Stars привяжите Telegram.':needLegal?'Рублёвая оплата откроется после публикации документов.':msg.dataset.keep||'';msg.classList.toggle('hint',!!method&&!sel)};
+  const needLegal=method&&method.cur==='rub'&&lg.ready===false;
+  pay.disabled=busy||!sel||!method||!consent.checked;pay.textContent=!method?'Способы оплаты недоступны':sel?'Оплатить '+price(sel):'Введите сумму';
+  msg.textContent=!method?'Оплата сейчас недоступна.':!sel?'Введите сумму от '+C.min+' до '+C.max.toLocaleString('ru-RU')+' ₽ или выберите пакет ниже.':!consent.checked?'Отметьте согласие с условиями, чтобы оплатить.':needLegal?'Рублёвая оплата откроется после публикации документов.':msg.dataset.keep||'';msg.classList.toggle('hint',!!method&&!sel)};
  const choose=p=>{sel=p;receive.input.value=String(p.credits);if(method)cost.input.value=String(p[key()]);msg.dataset.keep='';sync()};
- const edit=(source,other,k,ok)=>{source.value=source.value.replace(/[^0-9]/g,'');sel=t.packages.find(p=>String(p[k])===source.value)||null;other.value=sel?String(sel[ok]):'';sync()};
+ const edit=(source,other,k,ok)=>{source.value=source.value.replace(/[^0-9]/g,'');const n=+source.value,inr=r=>r>=C.min&&r<=C.max;sel=t.packages.find(p=>String(p[k])===source.value)||(n&&k==='rub'&&inr(n)?cust(n):n&&k==='credits'&&n%10===0&&inr(n/10)?cust(n/10):null);other.value=sel?String(sel[ok]):'';sync()};
  receive.input.oninput=()=>edit(receive.input,cost.input,'credits',key());cost.input.oninput=()=>edit(cost.input,receive.input,key(),'credits');
  const tasks=el('div',{className:'pktasks',role:'group','aria-label':'Подбор пакета под задачу'});
  TASKS.forEach(([ic,nm,cr,kinds,pop])=>{const pk=t.packages.find(p=>p.credits===cr);if(!pk)return;const e=eq(cr,kinds),b=el('button',{type:'button',className:'ibtn pktask','aria-pressed':'false',title:e},el('span',{textContent:ic+' '+nm}),pop?el('small',{className:'pkpop',textContent:'Популярный'}):null,e?el('small',{className:'pkeq',textContent:e}):null);b.onclick=()=>{task=pk;choose(pk)};tasks.append(b)});
- t.packages.forEach(p=>{const ki=({1000:1,2500:2,5000:3,10000:4,25000:0})[p.credits],b=el('button',{type:'button',className:'pkb','aria-pressed':'false'},(ki!==undefined&&window.gsPkIcon)?el('span',{className:'pkic',innerHTML:window.gsPkIcon(ki)}):null,el('span',{style:'display:inline-flex;align-items:center;gap:4px'},p.credits.toLocaleString('ru-RU')+' ',coin()),el('small',{textContent:(p.rub?p.rub.toLocaleString('ru-RU')+' ₽ · ':'')+p.stars.toLocaleString('ru-RU')+' ⭐'}),el('small',{className:'pkeq',textContent:eq(p.credits,[['image','картинок']])||eq(p.credits,[['text','ответов']])}));b.onclick=()=>choose(p);grid.append(b)});
+ t.packages.forEach(p=>{const ki=({1000:1,2500:2,5000:3,10000:4,25000:0})[p.credits],b=el('button',{type:'button',className:'pkb','aria-pressed':'false'},(ki!==undefined&&window.gsPkIcon)?el('span',{className:'pkic',innerHTML:window.gsPkIcon(ki)}):null,el('span',{style:'display:inline-flex;align-items:center;gap:4px'},p.credits.toLocaleString('ru-RU')+' ',coin()),el('small',{textContent:p.rub.toLocaleString('ru-RU')+' ₽'}),el('small',{className:'pkeq',textContent:eq(p.credits,[['image','картинок']])||eq(p.credits,[['text','ответов']])}));b.onclick=()=>choose(p);grid.append(b)});
  const pm=el('div',{className:'pkms',role:'group','aria-label':'Способ оплаты'});
  methods.forEach(m=>pm.append(el('button',{type:'button',className:'pkm','aria-pressed':'false',id:'pkm-'+m.id,onclick:()=>{method=m;if(sel)cost.input.value=String(sel[key()]);sync()}},el('span',{textContent:m.label}),el('small',{textContent:m.cap}))));
  if(!methods.length)pm.append(el('div',{className:'muted',textContent:'Оплата сейчас недоступна.'}));
@@ -3868,15 +3886,15 @@ async function openTopup(){if(!state.user){openAuth();return}const dlg=modalShel
  const L=lg.links||{offer:'/legal/offer',tariffs:'/legal/tariffs',privacy:'/legal/privacy'},link=(h,txt)=>el('a',{href:h,target:'_blank',rel:'noopener',textContent:txt});
  body.append(el('label',{className:'pkcons'},consent,el('span',{},'Я принимаю условия ',link(L.offer||'/legal/offer','Публичной оферты'),', ',link(L.tariffs||'/legal/tariffs','Тарифов и возврата'),' и даю согласие на обработку ПДн согласно ',link(L.privacy||'/legal/privacy','Политике конфиденциальности'))));
  consent.onchange=sync;
- if(M.stars&&!linked)body.append(el('button',{type:'button',className:'btn pklink',textContent:'Привязать Telegram',onclick:()=>{dlg.close();location.hash='#profile'}}));
- const startPoll=()=>{clearInterval(payPoll);const was=state.user.paid;let n=0;payPoll=setInterval(async()=>{await refresh();if((state.user&&state.user.paid)>was){clearInterval(payPoll);toast('Баланс пополнен');dlg.open&&dlg.close()}else if(++n>60)clearInterval(payPoll)},5000)};
  pay.onclick=async()=>{if(pay.disabled||!sel||!method)return;
-  if(method.id==='stars'){window.open('https://t.me/'+t.bot+'?start=topup_'+sel.key,'_blank','noopener');msg.dataset.keep='Откройте счёт в Telegram. Баланс обновится здесь автоматически.';msg.textContent=msg.dataset.keep;startPoll();return}
-  busy=true;sync();let r=null;try{r=await api('/api/web/topup/'+method.id,{method:'POST',body:JSON.stringify({package:sel.key,consent:consent.checked,request_id:rid})})}catch(e){r=null}
-  busy=false;if(r&&r.ok&&r.url){window.open(r.url,'_blank','noopener');msg.dataset.keep='Страница оплаты открыта в новой вкладке. Баланс обновится здесь автоматически.';startPoll()}else msg.dataset.keep=(r&&r.error)||'Не удалось создать платёж. Попробуйте позже.';sync();if(!pay.disabled&&msg.dataset.keep)msg.textContent=msg.dataset.keep};
+  busy=true;sync();let r=null;try{r=await api('/api/web/topup/'+method.id,{method:'POST',body:JSON.stringify({...(sel.custom?{amount_rub:sel.rub}:{package:sel.key}),consent:consent.checked,request_id:rid})})}catch(e){r=null}
+  busy=false;if(r&&r.ok&&r.url){window.open(r.url,'_blank','noopener');msg.dataset.keep='Страница оплаты открыта в новой вкладке. Баланс обновится здесь автоматически.';dlg.close();payWatch({id:r.intent,credits:sel.credits,rub:sel.rub,t:Date.now()})}else msg.dataset.keep=(r&&r.error)||'Не удалось создать платёж. Попробуйте позже.';sync();if(!pay.disabled&&msg.dataset.keep)msg.textContent=msg.dataset.keep};
  body.append(pay,msg);
  if(lg.seller)body.append(el('div',{className:'pkseller',textContent:lg.seller}));
  const row=el('div',{className:'bonrow'},el('button',{type:'button',className:'linkbtn',textContent:'Бонусы ⓘ',onclick:()=>openBonusInfo()}));body.append(row);
+ if(need){const pk=t.packages.find(p=>p.credits>=Math.max(need*2,exact*10+1)),low=need<C.min*10;
+  body.prepend(el('div',{className:'pkneed',role:'status'},el('span',{textContent:'Для этой генерации не хватает '+need.toLocaleString('ru-RU')+' 🪙. '+(low?'Минимальный платёж — '+C.min+' ₽ ('+(C.min*10)+' 🪙).':'Достаточно '+exact+' ₽.')}),
+   pk?el('button',{type:'button',className:'btn sm',textContent:'Хотите больше? Пакет '+pk.credits.toLocaleString('ru-RU')+' 🪙 — '+pk.rub.toLocaleString('ru-RU')+' ₽',onclick:()=>choose(pk)}):null))}
  choose(sel)}
 // ---- live feed (polls only while something is active and the tab is visible)
 // ---- full-bleed result canvas: the freshly finished work of THIS session fills the studio area (history lives in «Библиотека»)
@@ -4491,12 +4509,12 @@ async function drawProfileTab(body,k){body.textContent='';const u=state.user;if(
   box.append(el('div',{style:'margin-top:12px'},out,ask));body.append(box);return}
  if(k==='history'){const ops=d.operations||[];const box=el('div',{className:'card'},el('h3',{textContent:'История операций'}));
   if(!ops.length)box.append(el('div',{className:'muted',textContent:'Пока нет операций.'}));
-  else{const ul=el('ul',{className:'oplist'});ops.forEach(o=>ul.append(el('li',{},el('span',{className:'ot'},el('span',{textContent:o.reason||'Операция'}),el('small',{textContent:whenTxt(o.at)+opState(o)})),el('b',{className:o.amount>0?'plus':'minus'},(o.amount>0?'+':'')+o.amount+' ',coin()))));box.append(ul)}
+  else{const ul=el('ul',{className:'oplist'});ops.forEach(o=>ul.append(el('li',{className:o.pending?'oppend':''},el('span',{className:'ot'},el('span',{textContent:o.reason||'Операция'}),el('small',{textContent:whenTxt(o.at)+opState(o)})),el('b',{className:o.amount>0?'opin':'opout'},(o.amount>0?'+':'')+o.amount+' ',coin()))));box.append(ul)}
   body.append(box);return}
  if(k==='stats'){const st=d.stats||{};const box=el('div',{className:'card'},el('h3',{textContent:'Ваша статистика'}),el('div',{className:'muted',textContent:'Успешно созданные работы за всё время.'}));
   const g=el('div',{className:'sgr'});[['text','Тексты'],['image','Картинки'],['video','Видео'],['edit','Обработка фото']].forEach(([key,t])=>g.append(el('div',{className:'stile'},el('b',{textContent:String(st[key]||0)}),el('span',{textContent:t}))));box.append(g);body.append(box)}}
 const PNAME={telegram:'Telegram',email:'Email',yandex:'Яндекс ID',google:'Google'};
-function opState(o){const t=[];if(o.reserved||o.state==='reserved')t.push('в резерве');if(o.state==='refunded'||o.refund)t.push('возврат');if(o.partial)t.push('частично выполнено');if(o.reconciling)t.push('на сверке');return t.length?' · '+t.join(', '):''}
+function opState(o){const t=[];if(o.pending)t.push('ожидает оплаты');if(o.reserved||o.state==='reserved')t.push('в резерве');if(o.state==='refunded'||o.refund)t.push('возврат');if(o.partial)t.push('частично выполнено');if(o.reconciling)t.push('на сверке');return t.length?' · '+t.join(', '):''}
 function profileLinks(u){const has=p=>(u.providers||[]).includes(p)||(p==='telegram'&&u.telegram_linked);const box=el('div',{className:'links'},el('div',{className:'muted lhead',textContent:'Способы входа в этот аккаунт (общий баланс):'}));
  for(const p of ['telegram','email','yandex','google']){const row=el('div',{className:'lrow'});const on=has(p);
   row.append(el('span',{className:'lname'},el('span',{className:'mpl',innerHTML:PROVIDER_ICONS[p==='google'?'gsign':p]||''}),el('span',{className:'lt'},el('b',{textContent:PNAME[p]}),el('small',{className:on?'ok':'muted',textContent:on?'привязан ✓':'не привязан'}),...(p==='telegram'&&!on&&tgBadge()?[tgBadge()]:[]))));

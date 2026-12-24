@@ -47,6 +47,17 @@ PACKAGES = {p.key: p for p in (
 )}
 
 
+# Any whole-rouble amount (site YooKassa only): credits are always rub x 10, no bonus, computed here and never taken from the client.
+MIN_CUSTOM_RUB, MAX_CUSTOM_RUB = 50, 50000
+
+
+def custom_package(rub):
+    """Package for a free amount in whole roubles, else None (bool / float / string / out of range are rejected)."""
+    if type(rub) is not int or not MIN_CUSTOM_RUB <= rub <= MAX_CUSTOM_RUB:
+        return None
+    return Package("custom", rub * 10, rub, "Своя сумма")
+
+
 def rub_minor(package):
     """RUB price in kopecks (what a payment intent freezes for RUB providers)."""
     return package.rub * 100
