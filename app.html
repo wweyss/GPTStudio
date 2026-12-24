@@ -907,6 +907,9 @@ dialog.mdlg.topupdlg::backdrop{background:rgba(4,5,8,.6);-webkit-backdrop-filter
 .topupdlg .pkb{border-radius:18px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);padding:12px 14px;transition:box-shadow .2s,border-color .2s,background .2s}.topupdlg .pkb:hover{background:rgba(255,255,255,.09)}
 .topupdlg .pkb[aria-pressed=true]{border-color:rgba(var(--ac-hi-rgb),.6);background:rgba(var(--ac-hi-rgb),.1);box-shadow:0 0 0 1px rgba(var(--ac-hi-rgb),.25),0 0 28px rgba(var(--ac-hi-rgb),.25)}
 dialog.mdlg.topupdlg .paycap{border-radius:999px!important;min-height:46px}
+/* scrollbar stays inside the rounded glass: track is inset from the corners, thumb floats with a transparent border */
+dialog.mdlg{scrollbar-gutter:auto}dialog.mdlg::-webkit-scrollbar{width:10px}dialog.mdlg::-webkit-scrollbar-track{background:transparent;margin:24px 0}dialog.mdlg::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+.oplist .oppay{flex:none;min-height:32px;padding:4px 12px;border-radius:999px;white-space:nowrap;color:var(--copper2);border-color:rgba(var(--ac),.35)}.prof,.prof .card{max-width:100%;box-sizing:border-box}.prof{overflow-x:clip}.oplist li{flex-wrap:wrap}
 /* library: centered empty state, capsule hidden unless editing */
 .lib .lgrid{padding-bottom:60px}.lib .lselbar{bottom:24px}
 .lempty{grid-column:1/-1;display:flex;justify-content:center;align-items:center;min-height:min(62vh,560px);padding:24px 12px}
@@ -3862,6 +3865,11 @@ function ykReturn(u){try{const x=new URL(u||'/studio#wallet',location.origin);re
 async function ykWidget(body,r,w,done){if(!await ykLoad())return false;const cs=getComputedStyle(document.documentElement),box=el('div',{className:'ykw'}),host=el('div',{id:'yk-widget'});box.append(host);body.textContent='';body.append(box);
  let ok=false,failed=false;try{const widget=new window.YooMoneyCheckoutWidget({confirmation_token:r.confirmation_token,return_url:ykReturn(r.return_url),customization:{colors:{control_primary:ykHex(cs.getPropertyValue('--copper'),'#C9D6DF'),background:ykHex(cs.getPropertyValue('--panel'),'#101417'),text:ykHex(cs.getPropertyValue('--text'),'#EEF2F5'),border:ykHex(cs.getPropertyValue('--line'),'#262E34')}},error_callback:e=>{console.warn('YooKassa widget error',e);failed=true}});
   const fin=()=>{if(ok)return;ok=true;done();payWatch(w);};widget.on('success',fin);widget.on('complete',fin);widget.on('fail',()=>{failed=true});widget.render('yk-widget');await new Promise(x=>setTimeout(x,400));return !failed}catch(e){console.warn('YooKassa widget init failed',e);return false}}
+async function resumePay(o){if(!state.user)return;const r=await api('/api/web/topup/resume?intent='+encodeURIComponent(o.intent));
+ if(!r||!r.ok){toast((r&&r.error)||'Не удалось открыть платёж');return}
+ if(!r.confirmation_token){if(r.url){window.open(r.url,'_blank','noopener');payWatch({id:r.intent,credits:r.credits,rub:r.rub,t:Date.now()})}return}
+ const dlg=modalShell('Оплата','topupdlg'),body=el('div',{});dlg.append(body);dlg.showModal();
+ if(!await ykWidget(body,r,{id:r.intent,credits:r.credits,rub:r.rub,t:Date.now()},()=>dlg.close())){dlg.close();toast('Не удалось открыть форму оплаты')}}
 async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.need>0?Math.ceil(o.need):0;const dlg=modalShell('Пополнение','topupdlg');const body=el('div',{});dlg.append(body);dlg.showModal();body.textContent='Загрузка…';
  let t;try{t=await fetch('/api/web/topup').then(r=>r.json())}catch(e){t=null}
  if(!t||!t.ok||!(t.packages||[]).length){body.textContent='Пополнение временно недоступно.';return}
@@ -4522,12 +4530,12 @@ async function drawProfileTab(body,k){body.textContent='';const u=state.user;if(
   box.append(el('div',{style:'margin-top:12px'},out,ask));body.append(box);return}
  if(k==='history'){const ops=d.operations||[];const box=el('div',{className:'card'},el('h3',{textContent:'История операций'}));
   if(!ops.length)box.append(el('div',{className:'muted',textContent:'Пока нет операций.'}));
-  else{const ul=el('ul',{className:'oplist'});ops.forEach(o=>ul.append(el('li',{className:o.pending?'oppend':''},el('span',{className:'ot'},el('span',{textContent:o.reason||'Операция'}),el('small',{textContent:whenTxt(o.at)+opState(o)})),el('b',{className:o.amount>0?'opin':'opout'},(o.amount>0?'+':'')+o.amount+' ',coin()))));box.append(ul)}
+  else{const ul=el('ul',{className:'oplist'});ops.forEach(o=>ul.append(el('li',{className:o.pending?'oppend':''},el('span',{className:'ot'},el('span',{textContent:o.reason||'Операция'}),el('small',{textContent:whenTxt(o.at)+opState(o)})),el('b',{className:o.amount>0?'opin':'opout'},(o.amount>0?'+':'')+o.amount+' ',coin()),o.pending&&o.intent?el('button',{type:'button',className:'btn sm oppay',textContent:'Оплатить →',onclick:()=>resumePay(o)}):null)));box.append(ul)}
   body.append(box);return}
  if(k==='stats'){const st=d.stats||{};const box=el('div',{className:'card'},el('h3',{textContent:'Ваша статистика'}),el('div',{className:'muted',textContent:'Успешно созданные работы за всё время.'}));
   const g=el('div',{className:'sgr'});[['text','Тексты'],['image','Картинки'],['video','Видео'],['edit','Обработка фото']].forEach(([key,t])=>g.append(el('div',{className:'stile'},el('b',{textContent:String(st[key]||0)}),el('span',{textContent:t}))));box.append(g);body.append(box)}}
 const PNAME={telegram:'Telegram',email:'Email',yandex:'Яндекс ID',google:'Google'};
-function opState(o){const t=[];if(o.pending)t.push('ожидает оплаты');if(o.reserved||o.state==='reserved')t.push('в резерве');if(o.state==='refunded'||o.refund)t.push('возврат');if(o.partial)t.push('частично выполнено');if(o.reconciling)t.push('на сверке');return t.length?' · '+t.join(', '):''}
+function opState(o){const t=[];if(o.pending)t.push('ожидает оплаты');if(o.expired)t.push('истёк срок');if(o.reserved||o.state==='reserved')t.push('в резерве');if(o.state==='refunded'||o.refund)t.push('возврат');if(o.partial)t.push('частично выполнено');if(o.reconciling)t.push('на сверке');return t.length?' · '+t.join(', '):''}
 function profileLinks(u){const has=p=>(u.providers||[]).includes(p)||(p==='telegram'&&u.telegram_linked);const box=el('div',{className:'links'},el('div',{className:'muted lhead',textContent:'Способы входа в этот аккаунт (общий баланс):'}));
  for(const p of ['telegram','email','yandex','google']){const row=el('div',{className:'lrow'});const on=has(p);
   row.append(el('span',{className:'lname'},el('span',{className:'mpl',innerHTML:PROVIDER_ICONS[p==='google'?'gsign':p]||''}),el('span',{className:'lt'},el('b',{textContent:PNAME[p]}),el('small',{className:on?'ok':'muted',textContent:on?'привязан ✓':'не привязан'}),...(p==='telegram'&&!on&&tgBadge()?[tgBadge()]:[]))));
