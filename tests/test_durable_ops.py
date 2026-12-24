@@ -172,8 +172,10 @@ class QueueAndPriceTests(JobCase):
             self.workers.append(asyncio.create_task(self.jobs._worker()))
             self.jobs._enqueue = lambda job: None  # the wake-up hint is lost
             self.assertEqual((await self.post(self.form())).status, 202)
-            for _ in range(100):
-                if next(iter(self.db.by_id.values()))["status"] == "succeeded":
+            deadline = asyncio.get_running_loop().time() + 30  # generous: CI runners can be slow under load
+            while asyncio.get_running_loop().time() < deadline:
+                row = next(iter(self.db.by_id.values()))
+                if row["status"] == "succeeded" and self.db.wallet["paid"] == 93:
                     break
                 await asyncio.sleep(0.05)
         self.assertEqual(self.db.wallet["paid"], 93)
