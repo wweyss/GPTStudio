@@ -335,6 +335,9 @@ def public_operation(o) -> dict:
             "partial": bool(o.get("partial")), "reconciling": bool(o.get("reconciling")), "refund": bool(o.get("is_refund"))}
 
 
+EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]{1,255}")
+
+
 def public_pending(i) -> dict:
     """A started but unsettled top-up as a history row; it is replaced by the real ledger row once the payment is credited."""
     name = "ЮKassa" if i["provider"] == "yookassa" else "криптовалютой"
@@ -486,6 +489,14 @@ class WebPlatform(AdminMixin):
             return reply(503, {"ok": False, "error": "Этот способ оплаты сейчас недоступен."})
         if not legal_docs.ready():
             return reply(503, {"ok": False, "error": "Оплата откроется после публикации юридических документов."})
+        email = ""
+        if provider == "yookassa":   # the self-employed receipt is mandatory: no valid e-mail, no payment (and no orphan intent)
+            email = (body.get("email") if isinstance(body.get("email"), str) else "").strip()
+            if not EMAIL_RE.fullmatch(email):
+                profile = await self.db.account_profile(uid)
+                email = ((profile or {}).get("email") or "").strip() if isinstance(profile, dict) else ""
+            if not EMAIL_RE.fullmatch(email):
+                return reply(400, {"ok": False, "code": "email_required", "error": "Укажите email — на него придёт чек об оплате."})
         key = body.get("request_id")
         key = key if isinstance(key, str) and re.fullmatch(r"[0-9A-Za-z-]{8,64}", key) else pg.new_key()
         intent = await self.db.create_payment_intent(uid, provider, package.key, package.credits, rub_minor(package), "RUB",
@@ -496,11 +507,7 @@ class WebPlatform(AdminMixin):
         return_url = f"{self.public_base()}/studio?pay=return"
         try:
             if provider == "yookassa":
-                email = body.get("email") if isinstance(body.get("email"), str) else ""
-                if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,255}", email.strip()):
-                    profile = await self.db.account_profile(uid)
-                    email = (profile or {}).get("email") or "" if isinstance(profile, dict) else ""
-                created = await gateway.create_payment(intent, title, return_url, (email or "").strip() or None)
+                created = await gateway.create_payment(intent, title, return_url, email)
             else:
                 created = await gateway.create_invoice(intent, title, return_url)
             if not await self.db.set_intent_external(intent["id"], created["id"]):

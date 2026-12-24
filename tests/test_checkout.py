@@ -97,6 +97,7 @@ class CheckoutTests(PlatformCase):
         await super().asyncTearDown()
 
     async def pay(self, body, method="yookassa"):
+        body = {"email": "buyer@example.com", **body} if method == "yookassa" else body   # the receipt e-mail is mandatory for YooKassa
         return await self.client.post(f"/api/web/topup/{method}", json=body, headers={**ORIGIN, "X-CSRF-Token": await self.csrf()})
 
     async def test_consent_is_required_and_the_package_must_exist(self):
@@ -122,6 +123,16 @@ class CheckoutTests(PlatformCase):
         intent = next(iter(self.db.intents.values()))
         self.assertEqual((intent["credits"], intent["amount_minor"], intent["currency"], intent["provider"]), (5000, 50000, "RUB", "yookassa"))
         self.assertEqual(len(intent["legal"]["hash"]), 64)
+
+    async def test_receipt_email_is_required_and_forwarded(self):
+        await self.login()
+        for bad in (None, "", "no-at-sign", "a@", " ", 5):
+            r = await self.pay({"package": "p1000", "consent": True, "email": bad})
+            self.assertEqual((r.status, (await r.json())["code"]), (400, "email_required"), bad)
+        self.assertEqual((self.db.intents, Gateway.created), ({}, []))   # no orphan intent, nothing sent to YooKassa
+        r = await self.pay({"package": "p1000", "consent": True, "email": " Buyer@Example.com "})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(Gateway.created[-1][1], "Buyer@Example.com")
 
     async def test_custom_amount_is_priced_by_the_server(self):
         await self.login()
