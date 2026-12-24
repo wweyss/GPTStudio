@@ -1,4 +1,4 @@
-"""The six AI providers GPT Studio can route to, and which of them are usable right now. Pure: no network, no billing.
+"""The AI providers GPT Studio can route to, and which of them are usable right now. Pure: no network, no billing.
 
 * A provider with no API key is simply not available: it drops out of every chain, nothing crashes (OpenRouter-only setups keep working).
 * `proxyapi` (ruble-invoiced, Russian host) is called directly (use_proxy False); every other provider goes through the explicit Xray proxy.
@@ -30,6 +30,7 @@ PROVIDERS = {p.name: p for p in (
     Provider("proxyapi", "ProxyAPI", "PROXYAPI_API_KEY", "PROXYAPI_BASE_URL", "https://api.proxyapi.ru/openai/v1", use_proxy=False, text_direct=True),
     Provider("kie", "Kie", "KIE_API_KEY", "", "https://api.kie.ai"),
     Provider("fal", "Fal", "FAL_KEY", "", "https://queue.fal.run"),
+    Provider("vmodel", "VModel", "VMODEL_API_TOKEN", "", "https://api.vmodel.ai"),
 )}
 ORDER = tuple(PROVIDERS)
 
@@ -43,6 +44,8 @@ def api_key(name) -> str:
 
 
 def enabled(name) -> bool:
+    if name == "vmodel" and os.getenv("VMODEL_ENABLED") != "true":
+        return False
     return bool(api_key(name))
 
 
@@ -71,6 +74,8 @@ def model_ids() -> dict:
 
 def link_model(name, slug):
     """Model id to send to `name` for the catalog model `slug`; None = this provider has no verified id for it (the link is skipped)."""
+    if name == "vmodel":
+        return None  # media only
     if name == "openrouter":
         return slug
     return model_ids().get(name, {}).get(slug) or KNOWN_MODEL_IDS.get(name, {}).get(slug)
