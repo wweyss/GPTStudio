@@ -91,18 +91,25 @@ class YooKassa:
                 "items": [{"description": title[:128], "quantity": "1.00", "amount": {"value": value, "currency": "RUB"},
                            "vat_code": 1, "payment_subject": "service", "payment_mode": "full_payment"}]}
 
-    async def create_payment(self, intent, title, return_url, email=None):
-        """Redirect payment (bank cards RF and SBP are chosen on the YooKassa page). Idempotence key = the intent id."""
+    async def create_payment(self, intent, title, return_url, email=None, embedded=False):
+        """Redirect payment (cards RF and SBP are chosen on the YooKassa page), or embedded=True for the in-page checkout widget
+        (returns confirmation_token). Idempotence key = the intent id."""
         if not self.configured:
             raise GatewayError("YooKassa is not configured")
         body = {"amount": {"value": money(intent["amount_minor"]), "currency": "RUB"}, "capture": True,
-                "confirmation": {"type": "redirect", "return_url": return_url},
+                "confirmation": {"type": "embedded"} if embedded else {"type": "redirect", "return_url": return_url},
                 "description": title[:128], "metadata": {"intent_id": str(intent["id"]), "user_id": str(intent["user_id"])}}
         receipt = self.receipt(intent, title, email)
         if receipt:
             body["receipt"] = receipt
         data = await _request("POST", f"{YOOKASSA_API}/payments", json=body, auth=self._auth(), headers={"Idempotence-Key": str(intent["id"])})
-        url = (data.get("confirmation") or {}).get("confirmation_url")
+        conf = data.get("confirmation") or {}
+        if embedded:
+            token = conf.get("confirmation_token")
+            if not data.get("id") or not isinstance(token, str) or not token:
+                raise GatewayError("YooKassa returned no confirmation token")
+            return {"id": data["id"], "token": token, "url": None}
+        url = conf.get("confirmation_url")
         if not data.get("id") or not url or not str(url).startswith("https://"):
             raise GatewayError("YooKassa returned no confirmation url")
         return {"id": data["id"], "url": url}

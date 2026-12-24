@@ -69,8 +69,10 @@ class Gateway:
 
     @classmethod
     def patch(cls):
-        async def create_payment(self, intent, title, return_url, email=None):
+        async def create_payment(self, intent, title, return_url, email=None, embedded=False):
             cls.created.append((intent, email))
+            if embedded:
+                return {"id": "2f0c1e5b-000f-5000-8000-1a2b3c4d5e6f", "token": "ct-abc", "url": None}
             return {"id": "2f0c1e5b-000f-5000-8000-1a2b3c4d5e6f", "url": "https://yoomoney.ru/checkout/payments/v2/contract?orderId=1"}
 
         async def get_payment(self, pid):
@@ -133,6 +135,15 @@ class CheckoutTests(PlatformCase):
         r = await self.pay({"package": "p1000", "consent": True, "email": " Buyer@Example.com "})
         self.assertEqual(r.status, 200)
         self.assertEqual(Gateway.created[-1][1], "Buyer@Example.com")
+
+    async def test_embedded_returns_confirmation_token_not_url(self):
+        await self.login()
+        r = await self.pay({"package": "p1000", "consent": True, "embedded": True})
+        data = await r.json()
+        self.assertEqual((r.status, data["confirmation_token"]), (200, "ct-abc"))
+        self.assertNotIn("url", data)
+        r = await self.pay({"package": "p1000", "consent": True, "embedded": "yes", "request_id": "other-key-1"})
+        self.assertIn("url", await r.json())   # only a literal true selects the widget
 
     async def test_custom_amount_is_priced_by_the_server(self):
         await self.login()
@@ -232,6 +243,24 @@ class GatewayUnitTests(unittest.TestCase):
         self.assertEqual((receipt["items"][0]["payment_subject"], receipt["items"][0]["payment_mode"]), ("service", "full_payment"))
         self.assertIsNone(pg.YooKassa.receipt(intent, "x", None))
         self.assertEqual(pg.minor_from("500.00"), 50000)
+
+    def test_create_payment_embedded_body_and_token(self):
+        import asyncio
+        sent = {}
+
+        async def fake(method, url, **kw):
+            sent.update(kw["json"])
+            conf = kw["json"]["confirmation"]
+            return {"id": "2f0c1e5b-000f-5000-8000-1a2b3c4d5e6f", "confirmation": {"type": conf["type"], "confirmation_token": "ct-1", "confirmation_url": "https://yoomoney.ru/x"}}
+        gw = pg.YooKassa("shop", "key")
+        intent = {"id": 1, "user_id": 2, "amount_minor": 10000}
+        with mock.patch.object(pg, "_request", fake):
+            out = asyncio.run(gw.create_payment(intent, "t", "https://x.ru/r", "a@b.test", embedded=True))
+            self.assertEqual(sent["confirmation"], {"type": "embedded"})
+            self.assertEqual(out["token"], "ct-1")
+            out = asyncio.run(gw.create_payment(intent, "t", "https://x.ru/r", "a@b.test"))
+            self.assertEqual(sent["confirmation"]["type"], "redirect")
+            self.assertTrue(out["url"].startswith("https://"))
 
     def test_yookassa_ip_ranges(self):
         self.assertTrue(pg.yookassa_ip_ok("185.71.76.5"))
