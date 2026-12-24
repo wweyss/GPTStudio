@@ -500,7 +500,7 @@ class WebJobs:
     def _refusal(self, state, total):
         """(status, body) for a job the database did not accept, else None."""
         if state == "funds":
-            return 402, {"ok": False, "error": f"Недостаточно монеток: нужно {total}."}
+            return 402, {"ok": False, "need": int(total), "error": f"Недостаточно монеток: нужно {total}."}
         if state == "conflict":
             return 409, {"ok": False, "error": "Этот запрос уже принят с другими параметрами."}
         if state == "busy":

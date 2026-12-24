@@ -38,6 +38,20 @@ class PayDB(FakeDB):
     async def payment_intent(self, iid):
         return self.intents.get(str(iid))
 
+    async def operations(self, uid, limit=50):
+        return []
+
+    async def usage_counts(self, uid):
+        return {}
+
+    async def active_sessions(self, uid):
+        return []
+
+    async def pending_intents(self, uid, limit=5):
+        import datetime as dt
+        return [dict(i, created_at=dt.datetime(2026, 12, 24, 19, 5, tzinfo=dt.timezone.utc)) for i in self.intents.values()
+                if i["user_id"] == uid and i["status"] in ("created", "pending") and i["external_id"]]
+
     async def credit_stars_payment(self, uid, credits, amount, charge, *, intent_id=None, currency="XTR", provider="telegram_stars", reason=None):
         intent = self.intents[str(intent_id)]
         if intent["provider"] != provider or intent["amount_minor"] != amount or intent["currency"] != currency or intent["user_id"] != uid:
@@ -83,6 +97,7 @@ class CheckoutTests(PlatformCase):
         await super().asyncTearDown()
 
     async def pay(self, body, method="yookassa"):
+        body = {"email": "buyer@example.com", **body} if method == "yookassa" else body   # the receipt e-mail is mandatory for YooKassa
         return await self.client.post(f"/api/web/topup/{method}", json=body, headers={**ORIGIN, "X-CSRF-Token": await self.csrf()})
 
     async def test_consent_is_required_and_the_package_must_exist(self):
@@ -108,6 +123,66 @@ class CheckoutTests(PlatformCase):
         intent = next(iter(self.db.intents.values()))
         self.assertEqual((intent["credits"], intent["amount_minor"], intent["currency"], intent["provider"]), (5000, 50000, "RUB", "yookassa"))
         self.assertEqual(len(intent["legal"]["hash"]), 64)
+
+    async def test_receipt_email_is_required_and_forwarded(self):
+        await self.login()
+        for bad in (None, "", "no-at-sign", "a@", " ", 5):
+            r = await self.pay({"package": "p1000", "consent": True, "email": bad})
+            self.assertEqual((r.status, (await r.json())["code"]), (400, "email_required"), bad)
+        self.assertEqual((self.db.intents, Gateway.created), ({}, []))   # no orphan intent, nothing sent to YooKassa
+        r = await self.pay({"package": "p1000", "consent": True, "email": " Buyer@Example.com "})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(Gateway.created[-1][1], "Buyer@Example.com")
+
+    async def test_custom_amount_is_priced_by_the_server(self):
+        await self.login()
+        r = await self.pay({"amount_rub": 50, "consent": True, "credits": 99999999, "rub": 1})
+        self.assertEqual((r.status, (await r.json())["ok"]), (200, True))
+        intent = next(iter(self.db.intents.values()))
+        self.assertEqual((intent["package_key"], intent["credits"], intent["amount_minor"], intent["currency"]), ("custom", 500, 5000, "RUB"))
+        r = await self.pay({"amount_rub": 1234, "consent": True, "request_id": "custom-0002-abcd"})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(sorted(i["credits"] for i in self.db.intents.values()), [500, 12340])
+
+    async def test_custom_amount_rejects_bad_values(self):
+        await self.login()
+        for bad in (49, 0, -50, 50001, 50.5, "100", True, None, [100]):
+            self.assertEqual((await self.pay({"amount_rub": bad, "consent": True})).status, 400, bad)
+        self.assertEqual((await self.pay({"amount_rub": 100})).status, 400)   # consent still required
+        self.assertEqual((await self.pay({"amount_rub": 100, "consent": True}, method="crypto")).status, 400)   # YooKassa only
+        self.assertEqual(self.db.intents, {})
+
+    async def test_topup_lists_custom_limits_and_no_stars_on_the_site(self):
+        body = await (await self.client.get("/api/web/topup")).json()
+        self.assertEqual(body["custom"], {"min": 50, "max": 50000})
+        self.assertFalse(body["methods"]["stars"])
+
+    async def test_status_endpoint_is_owner_only_and_follows_the_intent(self):
+        await self.login()
+        iid = (await (await self.pay({"package": "p1000", "consent": True})).json())["intent"]
+        read = lambda i: self.client.get(f"/api/web/topup/status?intent={i}")
+        self.assertEqual((await (await read(iid)).json())["status"], "pending")
+        self.db.intents[iid]["status"] = "paid"
+        body = await (await read(iid)).json()
+        self.assertEqual((body["status"], body["credits"], body["rub"]), ("paid", 1000, 100))
+        self.db.intents[iid]["status"] = "cancelled"
+        self.assertEqual((await (await read(iid)).json())["status"], "cancelled")
+        self.db.intents[iid]["user_id"] += 1   # somebody else's payment
+        self.assertEqual((await read(iid)).status, 404)
+        self.assertEqual((await read("nope")).status, 404)
+
+    async def test_pending_payment_is_listed_until_it_is_credited(self):
+        await self.login()
+        iid = (await (await self.pay({"package": "p1000", "consent": True})).json())["intent"]
+        ops = (await (await self.client.get("/api/profile/overview")).json())["operations"]
+        self.assertEqual([(o["pending"], o["amount"], o["reason"]) for o in ops], [(True, 1000, "Пополнение ЮKassa")])
+        self.db.intents[iid]["status"] = "paid"
+        self.assertEqual((await (await self.client.get("/api/profile/overview")).json())["operations"], [])
+
+    def test_history_reason_hides_provider_payment_ids(self):
+        from web_platform import public_reason
+        self.assertEqual(public_reason("Пополнение ЮKassa (платёж 32bf5680-000f-5001-a000-1c23f2b0cd78)"), "Пополнение ЮKassa")
+        self.assertEqual(public_reason("Пополнение криптовалютой (счёт 123456)"), "Пополнение криптовалютой")
 
     async def webhook(self, status="succeeded", value="500.00", intent_id=None, event="payment.succeeded"):
         await self.login()

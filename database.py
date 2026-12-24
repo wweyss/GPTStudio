@@ -552,6 +552,16 @@ class Database:
                 WHERE l.user_id=:uid ORDER BY l.id DESC LIMIT :lim""", uid=user_id, lim=limit)).mappings().all()
         return [dict(r) for r in rows]
 
+    async def pending_intents(self, user_id, limit=5):
+        """Own RUB payments that were started at the provider and are not settled yet (shown in the history as «ожидает оплаты»).
+        They drop out by themselves: a credited payment is `paid` (and has its ledger row), an abandoned one expires after 2 hours."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT id, provider, credits, amount_minor, created_at FROM payment_intents
+                WHERE user_id=:u AND status IN ('created','pending') AND external_id IS NOT NULL AND provider IN ('yookassa','cryptobot')
+                  AND created_at > now() - interval '2 hours' ORDER BY created_at DESC LIMIT :n""", u=user_id, n=max(1, min(int(limit), 20)))).mappings().all()
+        return [dict(r) for r in rows]
+
     async def wallet_overview(self, user_id):
         """One source for every surface (site, Mini App, bot): permanent / expiring bonus (+ burn date), frozen reservations,
         jobs under reconciliation. Expired promo credits are burned first, so the numbers never include dead credits."""

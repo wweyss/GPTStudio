@@ -324,7 +324,7 @@ def public_reason(reason, amount=0) -> str:
     if re.search(r"администратор|\badmin\b", text, re.I):
         return "Пополнение баланса" if int(amount) >= 0 else "Корректировка баланса"
     text = re.sub(r"^Резерв:\s*", "", text)
-    text = re.sub(r"\s*\((?:charge|ID|id)\s[^)]*\)", "", text)
+    text = re.sub(r"\s*\((?:charge|ID|id|платёж|счёт)\s[^)]*\)", "", text)
     return text[:120] or "Операция"
 
 def public_operation(o) -> dict:
@@ -333,6 +333,16 @@ def public_operation(o) -> dict:
     return {"amount": int(o["amount"]), "reason": public_reason(o["reason"], o["amount"]), "at": o["created_at"].isoformat(),
             "state": state if state in ("reserved", "captured", "refunded") else None,
             "partial": bool(o.get("partial")), "reconciling": bool(o.get("reconciling")), "refund": bool(o.get("is_refund"))}
+
+
+EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]{1,255}")
+
+
+def public_pending(i) -> dict:
+    """A started but unsettled top-up as a history row; it is replaced by the real ledger row once the payment is credited."""
+    name = "ЮKassa" if i["provider"] == "yookassa" else "криптовалютой"
+    return {"amount": int(i["credits"]), "reason": f"Пополнение {name}", "at": i["created_at"].isoformat(), "state": None,
+            "partial": False, "reconciling": False, "refund": False, "pending": True}
 
 
 class WebPlatform(AdminMixin):
@@ -440,14 +450,15 @@ class WebPlatform(AdminMixin):
 
     async def topup(self, request):
         """Display-only packages for the top-up window. The price, the credit amount and the payment itself stay on the server/bot side."""
-        from payments import PACKAGES
+        from payments import MAX_CUSTOM_RUB, MIN_CUSTOM_RUB, PACKAGES
         bot = self.config.bot_username if self.config.methods()["telegram"] else ""
         channel = self.config.channel_url
         yk, cp = pg.YooKassa.from_env(), pg.CryptoPay.from_env()
         units = await self.topup_unit_prices()
         support_bot = legal_docs.support_bot() or (self.config.bot_username if re.fullmatch(r"[A-Za-z0-9_]{4,32}", self.config.bot_username or "") else "")
         return reply(200, {"ok": True, "bot": bot, "support_bot": support_bot, "channel": channel, "support": self.config.support_url,
-                           "methods": {"stars": bool(bot), "yookassa": yk.shop_visible, "crypto": cp.configured, "promo": False},
+                           "methods": {"stars": False, "yookassa": yk.shop_visible, "crypto": cp.configured, "promo": False},
+                           "custom": {"min": MIN_CUSTOM_RUB, "max": MAX_CUSTOM_RUB},
                            "legal": legal_docs.public_summary(),
                            "packages": [{"key": p.key, "name": p.name, "credits": p.credits, "stars": p.stars, "rub": p.rub, "bonus": 0,
                                          "examples": [{"label": label, "count": p.credits // units[key]} for key, label in self.TOPUP_EXAMPLE_SLOTS
@@ -457,7 +468,7 @@ class WebPlatform(AdminMixin):
     async def _checkout(self, request, provider):
         """Create a provider payment for a package: price and credits are frozen server-side in a payment intent together with the
         legal edition the user accepted. The browser only receives the provider's payment page URL."""
-        from payments import PACKAGES, rub_minor
+        from payments import MAX_CUSTOM_RUB, MIN_CUSTOM_RUB, PACKAGES, custom_package, rub_minor
         uid, token = await self.session(request)
         if uid is None:
             return reply(401, {"ok": False, "error": "Войдите, чтобы пополнить баланс."})
@@ -465,8 +476,12 @@ class WebPlatform(AdminMixin):
             return reply(403, {"ok": False, "error": "Запрос отклонён."})
         body = await self._json(request)
         package = PACKAGES.get(body.get("package")) if body and isinstance(body.get("package"), str) else None
+        if package is None and body and provider == "yookassa" and "amount_rub" in body:   # free amount: the server derives the credits
+            package = custom_package(body.get("amount_rub"))
+            if package is None:
+                return reply(400, {"ok": False, "error": f"Сумма — целое число от {MIN_CUSTOM_RUB} до {MAX_CUSTOM_RUB} ₽."})
         if package is None:
-            return reply(400, {"ok": False, "error": "Выберите пакет."})
+            return reply(400, {"ok": False, "error": "Выберите пакет или сумму."})
         if body.get("consent") is not True:
             return reply(400, {"ok": False, "error": "Подтвердите согласие с офертой, тарифами и политикой конфиденциальности."})
         gateway = pg.YooKassa.from_env() if provider == "yookassa" else pg.CryptoPay.from_env()
@@ -474,6 +489,14 @@ class WebPlatform(AdminMixin):
             return reply(503, {"ok": False, "error": "Этот способ оплаты сейчас недоступен."})
         if not legal_docs.ready():
             return reply(503, {"ok": False, "error": "Оплата откроется после публикации юридических документов."})
+        email = ""
+        if provider == "yookassa":   # the self-employed receipt is mandatory: no valid e-mail, no payment (and no orphan intent)
+            email = (body.get("email") if isinstance(body.get("email"), str) else "").strip()
+            if not EMAIL_RE.fullmatch(email):
+                profile = await self.db.account_profile(uid)
+                email = ((profile or {}).get("email") or "").strip() if isinstance(profile, dict) else ""
+            if not EMAIL_RE.fullmatch(email):
+                return reply(400, {"ok": False, "code": "email_required", "error": "Укажите email — на него придёт чек об оплате."})
         key = body.get("request_id")
         key = key if isinstance(key, str) and re.fullmatch(r"[0-9A-Za-z-]{8,64}", key) else pg.new_key()
         intent = await self.db.create_payment_intent(uid, provider, package.key, package.credits, rub_minor(package), "RUB",
@@ -484,11 +507,7 @@ class WebPlatform(AdminMixin):
         return_url = f"{self.public_base()}/studio?pay=return"
         try:
             if provider == "yookassa":
-                email = body.get("email") if isinstance(body.get("email"), str) else ""
-                if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,255}", email.strip()):
-                    profile = await self.db.account_profile(uid)
-                    email = (profile or {}).get("email") or "" if isinstance(profile, dict) else ""
-                created = await gateway.create_payment(intent, title, return_url, (email or "").strip() or None)
+                created = await gateway.create_payment(intent, title, return_url, email)
             else:
                 created = await gateway.create_invoice(intent, title, return_url)
             if not await self.db.set_intent_external(intent["id"], created["id"]):
@@ -498,6 +517,17 @@ class WebPlatform(AdminMixin):
             await self.db.intent_status(intent["id"], "failed", "gateway error")
             return reply(502, {"ok": False, "error": "Не удалось создать платёж. Попробуйте позже или выберите другой способ."})
         return reply(200, {"ok": True, "url": created["url"], "intent": str(intent["id"])})
+
+    async def topup_status(self, request):
+        """Own payment progress for the site's notification: pending | paid | cancelled | failed. Read-only, owner-checked."""
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы увидеть платёж."})
+        intent = await self.db.payment_intent(request.query.get("intent", ""))
+        if intent is None or intent["user_id"] != uid:
+            return reply(404, {"ok": False, "error": "Платёж не найден."})
+        status = {"paid": "paid", "refunded": "paid", "cancelled": "cancelled", "failed": "failed"}.get(intent["status"], "pending")
+        return reply(200, {"ok": True, "status": status, "credits": int(intent["credits"]), "rub": int(intent["amount_minor"]) // 100})
 
     async def topup_yookassa(self, request):
         return await self._checkout(request, "yookassa")
@@ -747,7 +777,7 @@ class WebPlatform(AdminMixin):
         bot = self.config.bot_username if self.config.methods()["telegram"] else ""
         ref = f"https://t.me/{bot}?start=ref_{int(tid)}" if bot and tid else ""
         return reply(200, {"ok": True, "id": str(uid), "ref_link": ref,
-                           "operations": [public_operation(o) for o in ops],
+                           "operations": [public_pending(i) for i in await self.db.pending_intents(uid)] + [public_operation(o) for o in ops],
                            "stats": await self.db.usage_counts(uid),
                            "sessions": [{"created": r["created_at"].isoformat(), "expires": r["expires_at"].isoformat()} for r in await self.db.active_sessions(uid)]})
 
@@ -3073,6 +3103,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/web/topup", self.topup)
         add("GET", "/api/web/price-test", self.price_test)
         add("GET", "/api/public/job-input/{token}", self.job_input)
+        add("GET", "/api/web/topup/status", self.topup_status)
         add("POST", "/api/web/topup/yookassa", self.topup_yookassa)
         add("POST", "/api/web/topup/crypto", self.topup_crypto)
         add("POST", "/api/webhooks/yookassa", self.yookassa_webhook)
