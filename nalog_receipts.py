@@ -179,7 +179,7 @@ class Receipts:
         return await self._email(row)
 
     async def _email(self, row):
-        to = await self.db.user_email(row["user_id"])
+        to = row.get("receipt_email") or await self.db.user_email(row["user_id"])
         if not to or not self.mail:
             await self.db.receipt_mail_done(row["id"], sent=False)   # no address: the link stays in the operation history
             return "issued"
