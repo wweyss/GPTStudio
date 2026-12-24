@@ -32,7 +32,7 @@ class MatrixTests(unittest.TestCase):
 
     def test_every_model_has_its_target_margin(self):
         expected = {"mass_text": ("haiku", "primary", "deepseek_flash", "qwen4_fast", "sonar_web"),
-                    "flagship_text": ("sonnet55", "fable52", "opus55", "gpt4o", "astra", "sol62", "gemini4", "r1", "qwen4_max", "sonar_pro_web"),
+                    "flagship_text": ("sonnet56", "fable52", "opus56", "gpt4o", "astra", "sol62", "gemini4", "r1", "qwen4_max", "sonar_pro_web"),
                     "image": ("flux", "gemini_image", "seedream", "flux_dev", "flux31", "flux31_fast", "gpt_image26", "kling_image", "grok_image"),
                     "image_pro": ("banana3", "seedream55", "gpt_image"), "image_value": ("banana_pro",),
                     "video": ("veo", "veo31_fast", "veo31", "wan", "wan3", "seedance", "seedance_flash", "hailuo", "kling_5", "kling4_5",

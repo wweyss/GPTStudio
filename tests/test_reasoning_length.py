@@ -18,12 +18,12 @@ class ReasoningModeTests(unittest.TestCase):
         modes = {s.key: s.reasoning for s in mc.TEXT}
         self.assertTrue(set(modes.values()) <= {"none", "toggleable", "always_on"})
         self.assertEqual(modes["r1"], "always_on")
-        self.assertEqual(modes["sonnet55"], "toggleable")
+        self.assertEqual(modes["sonnet56"], "toggleable")
         for key in ("gpt4o", "primary", "qwen_max", "sonar_web", "sonar_pro_web"):
             self.assertEqual(modes[key], "none", key)
 
     def test_thinking_is_off_by_default_and_always_on_for_r1(self):
-        sonnet, r1, gpt = mc.ALL["sonnet55"], mc.ALL["r1"], mc.ALL["gpt4o"]
+        sonnet, r1, gpt = mc.ALL["sonnet56"], mc.ALL["r1"], mc.ALL["gpt4o"]
         self.assertFalse(mc.thinking_on(sonnet))
         self.assertTrue(mc.thinking_on(sonnet, True))
         self.assertTrue(mc.thinking_on(r1) and mc.thinking_on(r1, False))
@@ -43,7 +43,7 @@ class ReasoningModeTests(unittest.TestCase):
         self.assertEqual(sys_of("medium"), sys_of(None))
 
     def test_the_web_form_accepts_reasoning_for_browsers_only(self):
-        base = {"request_id": "req-12345678", "action": "text_request", "prompt": "hi", "model": "sonnet55"}
+        base = {"request_id": "req-12345678", "action": "text_request", "prompt": "hi", "model": "sonnet56"}
         self.assertTrue(mini_app.validate_form({**base, "reasoning": "1"}, [], browser=True)["reasoning"])
         self.assertFalse(mini_app.validate_form({**base, "reasoning": "0"}, [], browser=True)["reasoning"])
         self.assertFalse(mini_app.validate_form({**base, "model": "gpt4o", "reasoning": "1"}, [], browser=True)["reasoning"])  # no switch on this model
@@ -88,7 +88,7 @@ class LengthCeilingTests(unittest.TestCase):
              mock.patch.object(mc, "get_usd_rub", mock.AsyncMock(return_value=Decimal(90))):
             items = {i["key"]: i for i in asyncio.run(mc.storefront())}
         self.assertEqual(items["r1"]["reasoning"], "always_on")
-        self.assertEqual(items["sonnet55"]["reasoning"], "toggleable")
+        self.assertEqual(items["sonnet56"]["reasoning"], "toggleable")
         self.assertEqual(len(items["gpt4o"]["k"]), 3)
         self.assertNotIn("k", items["flux"])
 
@@ -105,7 +105,7 @@ class JobWiringTests(unittest.IsolatedAsyncioTestCase):
 
         jobs = web_jobs.WebJobs.__new__(web_jobs.WebJobs)
         jobs.backend = Backend()
-        spec = mc.ALL["sonnet55"]
+        spec = mc.ALL["sonnet56"]
         q = mc.Quote(spec, spec.model, Decimal("0.001"), 2, RATES, True, True, Decimal(0), 200000, ceiling=40)
         job = {"user_id": 1, "prompt": "hi"}
         await jobs._provide_text(job, spec, q, {"reasoning": True, "length": "long", "quote": {"ceiling": 20}})
@@ -115,7 +115,7 @@ class JobWiringTests(unittest.IsolatedAsyncioTestCase):
 
     def test_reasoning_changes_the_request_fingerprint(self):
         import web_jobs
-        form = {"action": "text_request", "model": "sonnet55", "prompt": "hi", "length": "medium"}
+        form = {"action": "text_request", "model": "sonnet56", "prompt": "hi", "length": "medium"}
         self.assertNotEqual(web_jobs.fingerprint(form), web_jobs.fingerprint({**form, "reasoning": True}))
 
 

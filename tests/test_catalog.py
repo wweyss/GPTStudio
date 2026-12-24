@@ -64,7 +64,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(spec.legacy_media)  # photo is sold only when the live media catalog lists it
         self.assertIsNotNone(astra.fallback_rates)
         self.assertGreater(banana.fallback_usd, 0)
-        for key in ("sonnet55", "seedream", "veo"):
+        for key in ("sonnet56", "seedream", "veo"):
             self.assertTrue(mc.ALL[key].recommended)
         self.assertFalse(mc.ALL["primary"].recommended or mc.ALL["primary"].is_new)
 
@@ -77,7 +77,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
 
     def test_registry_matches_spec(self):
         self.assertEqual([s.key for s in mc.TEXT], ["primary", "haiku", "r1", "gpt4o", "astra", "qwen3", "qwen_max",
-                                                     "deepseek_flash", "sonnet55", "sonnet5_5", "fable52", "opus55", "opus5_5", "sol62", "gemini4", "qwen4_max", "qwen4_fast", "grok43", "grok47", "codex", "sonar_web", "sonar_pro_web"])
+                                                     "deepseek_flash", "sonnet56", "sonnet5_5", "fable52", "opus56", "opus5_5", "sol62", "gemini4", "qwen4_max", "qwen4_fast", "grok43", "grok47", "codex", "sonar_web", "sonar_pro_web"])
         self.assertEqual([s.model for s in mc.TEXT], ["deepseek/deepseek-chat", "anthropic/claude-haiku-5.5", "deepseek/deepseek-r1",
                                                       "openai/gpt-4o", "openai/gpt-6.3-astra", "qwen/qwen3-235b-a22b", "qwen/qwen-max",
                                                       "deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-sonnet-5.6", "anthropic/claude-sonnet-5.5", "anthropic/claude-fable-5.2", "anthropic/claude-opus-5.6", "anthropic/claude-opus-5.5",
@@ -199,8 +199,8 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
              patch.object(mc.openrouter_pricing, "get_media_catalog", AsyncMock(return_value=None)), \
              patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))):
             items = {i["key"]: i for i in await mc.storefront()}
-        self.assertTrue(items["sonnet55"]["unavailable"])
-        self.assertEqual(mc.price_label(items["sonnet55"]), "Временно недоступна")
+        self.assertTrue(items["sonnet56"]["unavailable"])
+        self.assertEqual(mc.price_label(items["sonnet56"]), "Временно недоступна")
         self.assertNotIn("unavailable", items["wan"])
         self.assertTrue(items["seedance"]["unavailable"])  # new video model without a specialised-catalog entry
         self.assertNotIn("grok_video", items)
@@ -232,9 +232,9 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
              patch.dict(os.environ, {}, clear=True):
             items = await mc.storefront()
         by = {i["key"]: i for i in items}
-        self.assertTrue(mc.price_label(by["sonnet55"]).startswith("от "))
-        self.assertRegex(mc.price_label(by["sonnet55"]), r"^от 🪙 \d+$")
-        self.assertNotIn("CR", mc.price_label(by["sonnet55"]))
+        self.assertTrue(mc.price_label(by["sonnet56"]).startswith("от "))
+        self.assertRegex(mc.price_label(by["sonnet56"]), r"^от 🪙 \d+$")
+        self.assertNotIn("CR", mc.price_label(by["sonnet56"]))
         self.assertFalse(mc.price_label(by["veo"]).startswith("от"))
         self.assertEqual(mc.price_label(by["song"]), "Скоро")
         self.assertEqual(mc.price_label(by["edit_speed"]), f"🪙 {by['edit_speed']['price']}")

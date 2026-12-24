@@ -149,7 +149,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.db.save_exchange(123, "old prompt", "old reply", kind="ai")
         self.assertTrue(await self.db.select_model(123, "claude"))
         self.assertFalse(await self.db.ai_enabled(123))
-        self.assertEqual(await self.db.model_slot(123), "sonnet55")  # the legacy alias "claude" is stored as its successor
+        self.assertEqual(await self.db.model_slot(123), "sonnet56")  # the legacy alias "claude" is stored as its successor
         self.assertEqual(await self.db.ai_context(123), [])
         self.assertEqual(await self.db.ensure_user(123, "test"), 250)
         self.assertFalse(await self.db.select_model(123, "claude"))

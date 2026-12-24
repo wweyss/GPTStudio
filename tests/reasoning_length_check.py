@@ -84,7 +84,7 @@ def main():
             use("r1")
             check(vis(".thinkbd") and not vis(".thinkp"), f"{tag}: always_on -> info badge only")
             check(pg.locator(".thinkbd").inner_text().strip() == "🧠 Всегда думает" and "встроены" in pg.locator(".thinkbd").get_attribute("title"), f"{tag}: badge text and hint")
-            use("sonnet55")
+            use("sonnet56")
             check(vis(".thinkp") and not vis(".thinkbd"), f"{tag}: toggleable -> pill")
             check(pg.locator(".thinkp").get_attribute("aria-pressed") == "false", f"{tag}: thinking is OFF by default")
             check("Средний" in pg.locator(".pp2.plen > .ibtn").inner_text(), f"{tag}: «Средний ▾» is the default")

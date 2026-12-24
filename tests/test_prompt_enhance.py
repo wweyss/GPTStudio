@@ -231,8 +231,8 @@ class CheapestFastModel(unittest.IsolatedAsyncioTestCase):
             "anthropic/claude-sonnet-5.6": {"prompt": "0.000002", "completion": "0.00001"}}
 
     def test_candidates_are_real_fast_models_and_creative_is_the_current_sonnet(self):
-        self.assertEqual(enhance_pricing.MODES["creative"], "sonnet55")
-        self.assertEqual(mc.TEXT_BY_KEY["sonnet55"].model, "anthropic/claude-sonnet-5.6")
+        self.assertEqual(enhance_pricing.MODES["creative"], "sonnet56")
+        self.assertEqual(mc.TEXT_BY_KEY["sonnet56"].model, "anthropic/claude-sonnet-5.6")
         families = {slug.split("/")[1].split("-")[0] for slug in enhance_pricing.FAST_CANDIDATES}
         self.assertTrue({"deepseek", "claude", "gemini", "gpt"} <= families)
         self.assertEqual(enhance_pricing.FAST_CANDIDATES[0], mc.TEXT_BY_KEY[enhance_pricing.MODES["fast"]].model)   # offline default

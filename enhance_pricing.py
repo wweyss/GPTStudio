@@ -13,7 +13,7 @@ import models_catalog as mc
 import openrouter_pricing
 from pricing import MARGINS, calc_credits, tokens_cost_usd
 
-MODES = {"fast": "deepseek_flash", "creative": "sonnet55"}   # mode -> catalog text model key (same as main.WEB_ENHANCE_MODELS)
+MODES = {"fast": "deepseek_flash", "creative": "sonnet56"}   # mode -> catalog text model key (same as main.WEB_ENHANCE_MODELS)
 # «Быстро»: the model is not fixed. Every day the cheapest of these fast OpenRouter models (by the live token tariff x the typical
 # enhancement volume) is picked from the fetched price list; the first entry is also the offline fallback (MODES["fast"]).
 # «Креативно» always uses the current Claude Sonnet (MODES["creative"]). Both prices come from the single margin formula (pricing.py).

@@ -109,7 +109,7 @@ def check_app(browser, base, label, size, failures, shots):
     shot("library-full")
 
     # --- chat: thinking pill states, length popover, bubble time
-    for key, mode, text in (("sonnet55", "toggleable", "🧠 Размышления ▾"), ("r1", "always_on", "🧠 Всегда думает"), ("gpt4o", "none", "🧠 Размышления недоступны")):
+    for key, mode, text in (("sonnet56", "toggleable", "🧠 Размышления ▾"), ("r1", "always_on", "🧠 Всегда думает"), ("gpt4o", "none", "🧠 Размышления недоступны")):
         page.goto(base + "/studio#chat")
         page.wait_for_selector(".ucomposer")
         page.evaluate("k => { draftOf('chat').model = k; route() }", key)
@@ -119,7 +119,7 @@ def check_app(browser, base, label, size, failures, shots):
             failures.append(f"{tag}/{key}: think pill shows {seen}, expected {text}")
         if mode == "none" and "без режима размышлений" not in (page.get_attribute(".thinkna", "title") or ""):
             failures.append(f"{tag}: missing tooltip on the unavailable pill")
-    page.evaluate("() => { draftOf('chat').model = 'sonnet55'; route() }")
+    page.evaluate("() => { draftOf('chat').model = 'sonnet56'; route() }")
     page.wait_for_timeout(500)
     if page.locator(".wstart").count():
         page.click(".wstart")
@@ -144,7 +144,7 @@ def check_app(browser, base, label, size, failures, shots):
         failures.append(f"{tag}: length popover style {st}")
     shot("length")
     page.keyboard.press("Escape")
-    html = page.evaluate("""() => { const b = bubble('ai', 'ответ', false, 'sonnet55', {at: '2026-12-15T09:07:00+03:00'}); document.body.append(b); const t = b.querySelector('.mtime');
+    html = page.evaluate("""() => { const b = bubble('ai', 'ответ', false, 'sonnet56', {at: '2026-12-15T09:07:00+03:00'}); document.body.append(b); const t = b.querySelector('.mtime');
         const r = t.getBoundingClientRect(), m = b.querySelector('.mbody').getBoundingClientRect(); b.remove(); return {t: t.textContent, right: Math.abs(r.right - m.right) < 20, bottom: Math.abs(r.bottom - m.bottom) < 40}; }""")
     if not (len(html["t"]) == 5 and html["t"][2] == ":" and html["right"] and html["bottom"]):
         failures.append(f"{tag}: bubble time {html}")
