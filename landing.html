@@ -1279,7 +1279,7 @@ const b=document.createElement('b');b.textContent=p.credits.toLocaleString('ru-R
 const sm=document.createElement('small');sm.textContent=Number(p.rub).toLocaleString('ru-RU')+' ₽ · '+Number(p.stars).toLocaleString('ru-RU')+' ⭐';c.append(b,sm);
 const ex=Array.isArray(p.examples)?p.examples:[];if(ex.length){const wt=document.createElement('div');wt.className='pk-w-t';wt.textContent='На что хватит (примерно)';wt.title='Расчёт по текущим ценам сервиса, число округляется вниз';const ul=document.createElement('ul');ul.className='pk-w';
 ex.forEach(t=>{const li=document.createElement('li');li.textContent='~'+fmt(t.count)+' '+t.label;ul.append(li)});c.append(wt,ul)}
-const btn=document.createElement('button');btn.type='button';btn.className='gbtn';btn.textContent='Пополнить';btn.onclick=()=>window.gsAuth.open('/studio#wallet');c.append(btn);box.append(c)})}).catch(()=>{box.hidden=true})})();
+const btn=document.createElement('button');btn.type='button';btn.className='gbtn';btn.textContent='Пополнить';btn.onclick=()=>window.gsAuth.open('/studio?topup='+encodeURIComponent(p.rub)+'#wallet');c.append(btn);box.append(c)})}).catch(()=>{box.hidden=true})})();
 
 // ---- tools dropdown (click/keyboard; hover handled in CSS)
 (()=>{const dds=[...document.querySelectorAll('.dd')];if(!dds.length)return;
