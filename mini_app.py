@@ -289,7 +289,7 @@ MAX_EDIT_FORM_IMAGES = 2
 MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1..2)
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
-FIELD_LIMITS = {"delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
+FIELD_LIMITS = {"confirmation": 64, "delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
                 "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
@@ -299,7 +299,7 @@ WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked 
 REF_LIMITS = {"ref_image": MAX_IMAGE_FILE, "ref_video": 50 * 1024 * 1024, "ref_audio": 10 * 1024 * 1024}   # reference media of a video request (bytes per file)
 VIDEO_RATIOS = ("16:9", "9:16", "1:1")
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
-STATIC_FILES = {"/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/gs-support.js": "docs/gs-support.js", "/gs-cutout.js": "docs/gs-cutout.js", "/gs-trend.js": "docs/gs-trend.js", "/static/trends/index.json": "static/trends/index.json", "/gs-support.css": "docs/gs-support.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
+STATIC_FILES = {"/gs-presets.js": "docs/gs-presets.js", "/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/gs-support.js": "docs/gs-support.js", "/gs-cutout.js": "docs/gs-cutout.js", "/gs-trend.js": "docs/gs-trend.js", "/static/trends/index.json": "static/trends/index.json", "/gs-support.css": "docs/gs-support.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
 PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
 VOICE_NAME = re.compile(r"[A-Za-z]{1,20}\.mp3")
@@ -1235,6 +1235,34 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 uid = authenticate_form(fields, bot_token)
             except (ValueError, TypeError, UnicodeError):
                 return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
+        if fields.get("action", "").startswith("preset_"):
+            import video_presets
+            if fields["action"] not in video_presets.ACTIONS or docs or samples or refs:
+                return reply(400, {"ok": False, "error": "Проверьте параметры тренда."})
+            if not web_on or platform.jobs is None:
+                return reply(503, {"ok": False, "error": "Видеотренды временно недоступны."})
+            tid = None
+            if not browser:
+                from web_platform import client_ip
+                guard = getattr(platform, "guard", None)
+                if guard is not None and not guard.ip_allowed(client_ip(request)):
+                    return reply(429, {"ok": False, "error": ERR_IP})
+                tid = uid
+                uid = await platform.db.telegram_account(tid)
+                if uid is None:
+                    return reply(403, {"ok": False, "error": "Сначала отправь боту /start."})
+                delivery = fields.pop("delivery", "both")
+                if delivery not in ("library", "both") or (delivery == "library" and not fields.get("initData")):
+                    return reply(400, {"ok": False, "error": "Проверьте способ получения результата."})
+                if delivery == "library":
+                    tid = None
+            try:
+                return reply(*await video_presets.handle(platform, uid, fields, images, tid))
+            except Exception:
+                log.exception("preset request failed")
+                return reply(500, {"ok": False, "error": "Проверьте библиотеку перед повторной попыткой."})
+        if "confirmation" in fields:
+            return reply(400, {"ok": False, "error": "Неподдерживаемый параметр."})
         delivery = fields.pop("delivery", None)
         if delivery is not None:
             if browser or delivery not in ("both", "library") or fields.get("action") not in ("generate", "photo_edit", "text_request"):

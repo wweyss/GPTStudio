@@ -683,7 +683,10 @@ class WebJobs:
         label = self.label(spec, form) if spec else "AI"
         unknown_kind = getattr(spec, "kind", None) in ("video", "music", "voice")
         try:
-            if job["action"] in reel.ACTIONS:   # many priced steps and models: reel.py quotes, records and settles them itself
+            if params.get("preset"):
+                import video_presets
+                result = await asyncio.wait_for(video_presets.run(self, job, params), 3 * reel.STEP_TIMEOUT + 60)
+            elif job["action"] in reel.ACTIONS:   # many priced steps and models: reel.py quotes, records and settles them itself
                 result = await asyncio.wait_for(reel.run(self, job, params), self._timeout(job, spec))
             else:
                 paid_refs = len(params.get("inputs") or []) if getattr(spec, "ref_input_usd", 0) else 0
