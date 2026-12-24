@@ -2598,11 +2598,13 @@ function videoResPill(d,onPick){const p=popPill((panel,close)=>{const m=currentM
   optList(panel,close,tiers.map(r=>{const t=tierSlot(m,r,want);return[r,resLabel(r),t.price*(t.seconds===10?k:1),false]}),m.res,v=>{const t=tierSlot(m,v,want);d.model=t.key;if(d.long&&t.seconds!==10)d.long=0;d.rid=null;p.refresh();onPick()},'res')});
  p.refresh=()=>{const m=currentModel('video'),n=m?new Set(groupSibs(m).filter(sameSnd(m)).map(x=>x.res)).size:0;p.hidden=n<2;if(n>=2)p.setLabel(ico('res'),resLabel(m.res))};p.refresh();p.title='Качество';p.heading='Качество видео';p.classList.add('pres');return p}
 // sound: a toggle only where both prices are verified (PixVerse V7: free); otherwise a status pill (always included / not supported). The price never changes with it
+function hasSndRef(d,m){return !!(d&&m&&m.audio_toggle&&!(d.files&&d.files.length)&&d.refs&&['ref_video','ref_audio'].some(id=>d.refs[id]&&((m.inputs)||[]).includes(id)))}
+function keepRef(d,m){return !!(d&&d.keep&&hasSndRef(d,m))}   // «Сохранить звук»: the reference clip's own sound is muxed back onto the silent result
 function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'});
  const twin=m=>m&&m.audio_pair?groupSibs(m).find(x=>x.res===m.res&&x.seconds===m.seconds&&!!x.audio!==!!m.audio):null;
  const paint=()=>{const m=currentModel('video'),pr=twin(m),tog=!!(m&&m.audio_toggle)||!!pr,on=!!(m&&m.audio)&&!(m&&m.audio_toggle&&d.mute);b.hidden=!m||!!(m.v2v||m.motion);b.classList.toggle('astat',!tog);b.tabIndex=tog?0:-1;b.setAttribute('aria-disabled',String(!tog));
-  b.textContent=on?'🔊 Со звуком':'🔇 Без звука';b.title=tog?'Нажмите, чтобы '+(on?'отключить':'включить')+' звук'+(pr?' (цена изменится)':' (цена не меняется)'):on?'Звук входит в цену модели':'Эта модель создаёт видео без звука';b.setAttribute('aria-label','Звук: '+(on?'со звуком':'без звука')+(tog?'':' (не переключается)'))};
- b.onclick=()=>{const m=currentModel('video'),pr=twin(m);if(pr){d.model=pr.key;d.rid=null;paint();onPick();return}if(!m||!m.audio_toggle)return;d.mute=!d.mute;d.rid=null;paint();onPick()};b.refresh=paint;paint();return b}
+  const kp=keepRef(d,m);b.textContent=kp?'🎞 Сохранить звук':on?'🔊 Со звуком':'🔇 Без звука';b.title=kp?'Оригинальный звук из вашего видео (цена как «Без звука»)':tog?'Нажмите, чтобы '+(on?'отключить':'включить')+' звук'+(pr?' (цена изменится)':' (цена не меняется)'):on?'Звук входит в цену модели':'Эта модель создаёт видео без звука';b.setAttribute('aria-label','Звук: '+(kp?'сохранить звук из вашего видео':on?'со звуком':'без звука')+(tog?'':' (не переключается)'))};
+ b.onclick=()=>{const m=currentModel('video'),pr=twin(m);if(pr){d.model=pr.key;d.rid=null;paint();onPick();return}if(!m||!m.audio_toggle)return;if(hasSndRef(d,m)){if(d.keep){d.keep=false;d.mute=false}else if(d.mute){d.keep=true}else d.mute=true}else d.mute=!d.mute;d.rid=null;paint();onPick()};b.refresh=paint;paint();return b}
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
   if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,20,30,60].map(n=>[String(n),n+' сек','Kling, Seedance, HappyWan',true])],'5',()=>{});return}
   if(k==='video'){const ten=sib.find(x=>x.seconds===10),cur=d.long||(m&&m.seconds)||5,refd=Object.keys(d.refs||{}).length>0;
@@ -2919,6 +2921,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
      if(size(f)>(sl.ref?REF_TOTAL_V:REF_TOTAL)){say('Общий размер файлов — не больше '+(sl.ref?58:24)+' МБ.');return}
      if(sl.ref&&sl.type!=='image'){const sec=await mediaSeconds(f,sl.type),lo=mo()?3:2,hi=cm().motion?30:cm().v2v?20:30;if(!(sec>0)){say('Не удалось прочитать длительность файла.');return}if(sec<lo||sec>hi){say(sl.label+': длительность от '+lo+' до '+hi+' секунд.');return}f._sec=sec}
      say('');if(sl.ref)d.refs[sl.id]=f;else d.files[sl.i]=f;
+    if(sl.id==='ref_video'||sl.id==='ref_audio'){d.keep=true;d.mute=false}   // «Сохранить звук» is the default once a reference clip / recording is attached
     if(sl.ref&&d.long>10){const c=cm();d.long=0;d.rid=null;if(durP)durP.refresh();toast('В '+(c.group==='wan'?'HappyWan':c.name)+' референсы до 10 сек (выбрано 10 сек). Для роликов 20–30 сек с референсом выберите Kling 4.0 Flash V2V или Kling Motion Control')}
     if(sl.id==='ref_video'&&!d.long&&!cm().v2v&&!cm().motion){const m0=cm(),sb=siblings(m0).filter(x=>(x.inputs||[]).includes('ref_video')),t=sb.find(x=>x.seconds>=f._sec)||sb[sb.length-1];if(t&&t.key!==m0.key){d.model=t.key;d.rid=null;if(durP)durP.refresh();toast('Длительность '+(t.seconds>m0.seconds?'увеличена':'изменена')+' до '+t.seconds+' с под референс-видео')}}
     draw()};
@@ -2945,8 +2948,8 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
      up.append(t)});
     // muted «Motion Control» tile: the explicit way into the model (any other video model); a click switches to it, nothing is attached or sent
     const mcm=!cm().motion&&studioModels(k).find(x=>x.key===MC_KEY&&!x.unavailable&&!x.soon),vis=have.length>0||!!mcm;
-    if(mcm){const tt='Motion Control: пока доступно только в модели Kling 2.6 Motion Control',t=el('button',{type:'button',className:'vtile vmuted',title:tt,'aria-label':tt,'aria-disabled':'true'},el('span',{className:'vi',innerHTML:IC.video}),el('small',{textContent:'Motion Control'}),el('small',{textContent:'Перенос движения'}));
-     t.onclick=()=>{toast('Motion Control пока доступен только в модели Kling 2.6 Motion Control — переключаем модель');d.model=mcm.key;d.rid=null;d.long=0;d.vopen=true;route()};up.append(t)}
+    if(mcm){const tt='Перенос движения: только в модели Kling 2.6 Motion Control',t=el('button',{type:'button',className:'vtile vmuted',title:tt,'aria-label':tt,'aria-disabled':'true'},el('span',{className:'vi',innerHTML:IC.video}),el('small',{textContent:'Перенос движения'}));
+     t.onclick=async()=>{if(!await askConfirm('Перенос движения работает только в модели Kling 2.6 Motion Control. Переключиться на неё?','Переключить'))return;d.model=mcm.key;d.rid=null;d.long=0;d.vopen=true;route()};up.append(t)}
     const open=vis&&(mo()||!!d.vopen||any());up.hidden=!open;
     const vid=have.includes('ref_video')?'Видео: MP4 ('+(mo()?3:2)+'–'+(cm().motion?30:cm().v2v?20:30)+' сек)':'';
     hint.textContent=cm().motion?'Персонаж · только JPG, PNG  ·  Видео · только MP4 (3–30 сек)':[have.some(x=>x==='ref_image'||x==='start_frame')?'Фото: JPG, PNG':'',vid].filter(Boolean).join(' · ');hint.hidden=!open||!hint.textContent;fb.hidden=!vis;fb.setAttribute('aria-expanded',String(open));fb.classList.toggle('on',any());ctx.warn();if(ctx.syncPrice)ctx.syncPrice();vpills.forEach(x=>x.refresh())};
@@ -3106,7 +3109,8 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if((k==='images'||k==='editor')&&!local)fd.append('count',String(k==='editor'&&(presetList(d).length>1||d.preset==='upscale')?1:[1,2,4].includes(d.count)?d.count:1));
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
  if(k==='video'&&d.vratio&&!(m.v2v||m.motion))fd.append('ratio',d.vratio);
- if(k==='video'&&m.audio_toggle&&d.mute)fd.append('audio','0');
+ if(k==='video'&&m.audio_toggle&&d.mute&&!keepRef(d,m))fd.append('audio','0');
+ if(k==='video'&&keepRef(d,m))fd.append('keep_ref_audio','1');
  if(k==='video'&&d.trend)fd.append('trend',String(d.trend));
  if(k==='video'&&d.files[0]){fd.append('images[]',d.files[0]);if(d.files[1]&&((m&&m.inputs)||[]).includes('end_frame'))fd.append('images[]',d.files[1])}
  if(k==='video'&&!d.files.length)['ref_image','ref_video','ref_audio'].forEach(id=>{if(d.refs&&d.refs[id]&&((m&&m.inputs)||[]).includes(id))fd.append(id,d.refs[id])});

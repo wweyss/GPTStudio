@@ -290,7 +290,7 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "trend": 9, "draft": 36, "narrations": 8192}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
 COVER_SECONDS = (3.0, 120.0)
@@ -801,6 +801,11 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
                 raise FormError("Неподдерживаемый параметр.")
             if fields["audio"] == "0":
                 out["audio"] = False
+        if "keep_ref_audio" in fields:   # «Сохранить звук»: the reference clip's own sound is muxed back; upstream is silent and priced as the silent slot
+            if not browser_video or fields["keep_ref_audio"] != "1" or not {"ref_video", "ref_audio"} & set(out.get("refs") or {}):
+                raise FormError("Неподдерживаемый параметр.")
+            out["keep_ref_audio"] = True
+            out["audio"] = False
         if "trend" in fields:   # «Повторить» of a trend card: the card's optional audio track is muxed onto the finished video (looked up on the server by this id)
             if not browser_video or not fields["trend"].isdigit() or not 0 < int(fields["trend"]) < 10 ** 9:
                 raise FormError("Неподдерживаемый параметр.")

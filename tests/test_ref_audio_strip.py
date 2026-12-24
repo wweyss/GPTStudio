@@ -178,6 +178,82 @@ class StripAudioTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(storage.read(result["stored"]["files"][0]["key"]), b"final")
             self.assertNotIn("_ref_audio", params)
 
+    async def test_keep_ref_audio_studio_job_is_silent_upstream_and_muxes_original(self):
+        with tempfile.TemporaryDirectory() as d:
+            storage = ResultStorage(d)
+            clip = storage.save(b"with-music", "video/mp4")
+            made = storage.save(b"result", "video/mp4")
+            seen, muxed = {}, {}
+
+            async def video(model, prompt, duration, resolution, **kw):
+                seen.update(kw, clip=storage.read(clip))
+                return SimpleNamespace(data=b"v", filename="v.mp4", api_usd=None)
+
+            async def extract(src, out):
+                open(out, "wb").write(b"ref-aac")
+                return out
+
+            async def strip(src, out):
+                open(out, "wb").write(b"silent")
+                return out
+
+            async def mux(v, a, out):
+                muxed["audio"] = open(a, "rb").read()
+                open(out, "wb").write(b"final")
+
+            async def no_trend(_id):
+                raise AssertionError("a Studio job has no trend card")
+
+            jobs = object.__new__(web_jobs.WebJobs)
+            jobs.storage = storage
+            jobs.db = SimpleNamespace(get_site_trend=no_trend)
+            jobs.backend = SimpleNamespace(video=video)
+            jobs._read_inputs = lambda *a, **k: []
+            jobs._reference_links = lambda *a, **k: []
+            jobs._call = lambda fn, *a, **k: fn(*a, **k)
+            jobs._remember = lambda job: None
+            jobs._media = lambda *a, **k: {"stored": {"files": [{"key": made, "mime": "video/mp4"}]}}
+            jobs._store = lambda data, mime: storage.save(data, mime)
+            jobs.actual_credits = lambda *a: _done(1)
+            spec = SimpleNamespace(audio=True, audio_toggle=True, duration=5, resolution="480p")
+            params = {"keep_ref_audio": True, "audio": False, "refs": [{"key": clip, "role": "ref_video"}]}
+            with mock.patch.object(video_stitch, "extract_audio", extract), mock.patch.object(video_stitch, "strip_audio", strip), \
+                    mock.patch.object(video_stitch, "mux_audio", mux), mock.patch.object(web_jobs.mc, "video_units", lambda *a: 1):
+                result = await jobs._provide_video({"prompt": "p"}, spec, SimpleNamespace(model="m"), params)
+            self.assertIs(seen["audio"], False)
+            self.assertEqual(seen["clip"], b"silent")
+            self.assertEqual(muxed["audio"], b"ref-aac")
+            self.assertEqual(storage.read(result["stored"]["files"][0]["key"]), b"final")
+            self.assertNotIn("_ref_audio", params)
+
+    def test_keep_ref_audio_fingerprint_and_persistence(self):
+        base = {"action": "video", "model": "seedance", "prompt": "cat"}
+        keep = web_jobs.fingerprint({**base, "audio": False, "keep_ref_audio": True})
+        self.assertNotEqual(keep, web_jobs.fingerprint({**base, "audio": False}))
+        self.assertNotEqual(keep, web_jobs.fingerprint({**base, "audio": True}))
+        self.assertNotEqual(keep, web_jobs.fingerprint(base))
+        src = open(web_jobs.__file__, encoding="utf-8").read()
+        self.assertIn('"keep_ref_audio": True if form.get("keep_ref_audio") else None', src)
+
+    async def test_keep_ref_audio_prefers_the_reference_recording(self):
+        with tempfile.TemporaryDirectory() as d:
+            storage = ResultStorage(d)
+            clip = storage.save(b"with-music", "video/mp4")
+            rec = storage.save(b"my-voice", "audio/mpeg")
+            jobs = object.__new__(web_jobs.WebJobs)
+            jobs.storage = storage
+            params = {"keep_ref_audio": True, "refs": [{"key": clip, "role": "ref_video"}, {"key": rec, "role": "ref_audio"}]}
+
+            async def boom(*a):
+                raise AssertionError("the clip's sound must not be extracted when a recording is attached")
+
+            with mock.patch.object(video_stitch, "extract_audio", boom):
+                await jobs._extract_ref_audio(params, d)
+            self.assertEqual(open(params["_ref_audio"], "rb").read(), b"my-voice")
+            with mock.patch.object(web_jobs.signed_input, "url", lambda key: "https://x/" + key):
+                roles = [r for r, _ in jobs._reference_links(params)]
+            self.assertEqual(roles, ["ref_video"])   # the recording is muxed, never sent upstream
+
     def test_muted_and_unmuted_fingerprints_differ(self):
         base = {"action": "video", "model": "seedance", "prompt": "cat"}
         muted = web_jobs.fingerprint({**base, "audio": False})
