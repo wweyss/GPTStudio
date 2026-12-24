@@ -102,11 +102,11 @@ class VoiceCatalogTests(unittest.IsolatedAsyncioTestCase):
 class ModelStackTests(unittest.TestCase):
     def test_exactly_one_claude_sonnet_and_it_is_5_5(self):
         sonnets = [s for s in mc.TEXT if "sonnet" in s.model]
-        self.assertEqual([(s.key, s.model, s.title) for s in sonnets], [("sonnet55", "anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6")])
+        self.assertEqual([(s.key, s.model, s.title) for s in sonnets], [("sonnet56", "anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6"), ("sonnet5_5", "anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5")])
         self.assertNotIn("claude", mc.ALL)
         self.assertNotIn("4.6", " ".join(s.title for s in mc.CATALOG))
-        self.assertEqual(mc.text_spec("claude").key, "sonnet55")   # an old stored slot follows its successor
-        self.assertTrue(mc.ALL["sonnet55"].recommended)
+        self.assertEqual(mc.text_spec("claude").key, "sonnet56")   # an old stored slot follows its successor
+        self.assertTrue(mc.ALL["sonnet56"].recommended)
 
     def test_new_image_models_are_verified_fal_endpoints_with_published_prices(self):
         # (key, fal endpoint, USD per image published on the fal.ai model page, checked 2026-12-15)

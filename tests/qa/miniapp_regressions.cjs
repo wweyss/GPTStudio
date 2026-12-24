@@ -46,7 +46,7 @@ const queue = [];
 const test = (name, fn) => { queue.push([name, fn]) };
 
 
-const PRICED = [['primary',1,0],['sonnet55',9,0],['flux',5,0],['veo',400,0],['wan',200,0],['edit_speed',18,0]];
+const PRICED = [['primary',1,0],['sonnet56',9,0],['flux',5,0],['veo',400,0],['wan',200,0],['edit_speed',18,0]];
 const web = () => {
   const t = load({search:'?data='+b64(profile(PRICED)),hostname:'miniapp.qa.invalid'});
   t.run('applyProfile()');
@@ -75,8 +75,8 @@ test('QA-01: no unsupported short-duration selector; explicit duration goes to s
 
 test('QA-02: refreshing profile preserves an available selected model', () => {
   const t=web();
-  t.run("setTool('chat');textKey='sonnet55';applyProfile()");
-  assert.strictEqual(t.run('textCurrent().slot'),'sonnet55');
+  t.run("setTool('chat');textKey='sonnet56';applyProfile()");
+  assert.strictEqual(t.run('textCurrent().slot'),'sonnet56');
 });
 
 test('QA-02b: late public catalog cannot overwrite fresh profile', async () => {
@@ -84,16 +84,16 @@ test('QA-02b: late public catalog cannot overwrite fresh profile', async () => {
   let release;
   t.ctx.fetch=()=>new Promise(resolve=>{release=resolve});
   const pending=t.run('loadPublicCatalog()');
-  t.run("applyProfile("+JSON.stringify(profile(PRICED))+");setTool('chat');textKey='sonnet55'");
+  t.run("applyProfile("+JSON.stringify(profile(PRICED))+");setTool('chat');textKey='sonnet56'");
   release({ok:true,json:async()=>({ok:true,c:[['primary',99,0]]})});
   await pending;
-  assert.strictEqual(t.run('textCurrent().slot'),'sonnet55');
+  assert.strictEqual(t.run('textCurrent().slot'),'sonnet56');
   assert.strictEqual(t.run("models.find(m=>m.slot==='primary').price"),1);
 });
 
 test('QA-02c: selected unavailable model falls back safely', () => {
   const t=web();
-  t.run("setTool('chat');textKey='sonnet55';applyProfile("+JSON.stringify(profile([['primary',1,0],['sonnet55',9,2]]))+")");
+  t.run("setTool('chat');textKey='sonnet56';applyProfile("+JSON.stringify(profile([['primary',1,0],['sonnet56',9,2]]))+")");
   assert.strictEqual(t.run('textCurrent().slot'),'primary');
 });
 

@@ -2335,7 +2335,7 @@ async def web_avatar(telegram_id):
     return buffer.getvalue(), "image/jpeg"
 
 
-WEB_ENHANCE_MODELS = {"fast": "deepseek_flash", "creative": "sonnet55"}   # catalog defaults; «Быстро» is re-picked daily (enhance_pricing)
+WEB_ENHANCE_MODELS = {"fast": "deepseek_flash", "creative": "sonnet56"}   # catalog defaults; «Быстро» is re-picked daily (enhance_pricing)
 WEB_ENHANCE_STYLE = {
     "fast": ("Режим «быстро»: точная и экономная детализация без воды, 2–4 предложения; держись ровно того, что описал пользователь, "
              "уточняй субъект, свет, ракурс и фон. "),

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const html = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
 const ORIGIN = 'https://miniapp.qa.invalid';
-const catalog = [['primary',1,0],['sonnet55',9,0],['flux',5,0],['veo',400,0],['edit_speed',18,0],['edit_quality',44,0]];
+const catalog = [['primary',1,0],['sonnet56',9,0],['flux',5,0],['veo',400,0],['edit_speed',18,0],['edit_quality',44,0]];
 const profile = {v:2,id:7,name:'QA',username:'qa',paid_credits:1000,bonus_credits:5,balance:1005,pk:[['p1',100,50]],c:catalog};
 
 async function boot(page, options={}) {

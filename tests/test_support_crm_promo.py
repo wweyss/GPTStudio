@@ -86,7 +86,7 @@ class PromoTests(unittest.TestCase):
 
 class SourceTests(unittest.TestCase):
     def test_primary_provider(self):
-        self.assertEqual(pp.primary_provider(mc.TEXT_BY_KEY["sonnet55"]), "openrouter")
+        self.assertEqual(pp.primary_provider(mc.TEXT_BY_KEY["sonnet56"]), "openrouter")
         self.assertEqual(pp.primary_provider(mc.ALL["flux31"]), "fal")
 
     def test_live_match_flags_fallback_without_a_row(self):
@@ -110,13 +110,13 @@ class ReasoningTests(unittest.TestCase):
         self.assertEqual(reasoning_caps.parse_support(payload), {"a/b": True, "c/d": False})
 
     def test_model_without_reasoning_omits_the_parameter(self):
-        spec = mc.TEXT_BY_KEY["sonnet55"]
+        spec = mc.TEXT_BY_KEY["sonnet56"]
         reasoning_caps.observe_support({spec.model: False})
         self.assertEqual(reasoning_caps.mode(spec), "none")
         self.assertFalse(mc.thinking_on(spec, "high"))
 
     def test_off_rejected_model_is_sent_no_reasoning_field_when_off(self):
-        spec = mc.TEXT_BY_KEY["sonnet55"]
+        spec = mc.TEXT_BY_KEY["sonnet56"]
         reasoning_caps.observe_support({spec.model: True})
         reasoning_caps.learn_off_rejected(spec.model)
         self.assertEqual(reasoning_caps.caps(spec), (True, False))
@@ -126,7 +126,7 @@ class ReasoningTests(unittest.TestCase):
         self.assertNotIn("reasoning", body)   # never effort "none" (rejected) and never a silent medium
 
     def test_hybrid_model_keeps_off(self):
-        spec = mc.TEXT_BY_KEY["sonnet55"]
+        spec = mc.TEXT_BY_KEY["sonnet56"]
         self.assertEqual(reasoning_caps.caps(spec), (True, True))
         body = ai_provider.request_body(_cfg(), spec.model, "fast", [], "hi", reasoning_mode="toggleable", reasoning=False, max_tokens=500)
         self.assertEqual(body["reasoning"], {"effort": "low", "exclude": True})
@@ -134,7 +134,7 @@ class ReasoningTests(unittest.TestCase):
     def test_storefront_exposes_the_flags(self):
         import asyncio
         items = {i["key"]: i for i in asyncio.run(mc.storefront())}
-        self.assertIn("reasoning_off", items["sonnet55"])
+        self.assertIn("reasoning_off", items["sonnet56"])
         self.assertEqual(items["primary"]["reasoning"], "none")
 
 

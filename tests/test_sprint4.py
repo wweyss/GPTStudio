@@ -294,7 +294,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         q = parse_qs(urlsplit(url).query)
         body = verify_profile_payload(q["data"][0], q["sig"][0], "1234567890:" + "A" * 35)
         self.assertEqual(body["c"], json.loads(json.dumps(profile["c"])))
-        self.assertEqual(len(body["c"]), 28)
+        self.assertEqual(len(body["c"]), 29)
         self.assertLessEqual(len(url.encode("utf-8")), 4000)
         print("measured Mini App URL bytes:", len(url.encode("utf-8")))
 

@@ -202,9 +202,9 @@ class ChatReasonTests(unittest.TestCase):
 class OpusTests(unittest.TestCase):
     def test_opus_is_a_browser_studio_text_model(self):
         import models_catalog as mc
-        spec = mc.TEXT_BY_KEY["opus55"]
+        spec = mc.TEXT_BY_KEY["opus56"]
         self.assertEqual((spec.model, spec.kind, spec.reasoning, spec.web_only), ("anthropic/claude-opus-5.6", "text", "toggleable", True))
-        self.assertNotIn("opus55", mc.static_meta())          # not part of the Telegram Mini App page
+        self.assertNotIn("opus56", mc.static_meta())          # not part of the Telegram Mini App page
         import ai_provider
         self.assertTrue(ai_provider.supports_reasoning(spec.model))
 

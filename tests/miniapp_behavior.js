@@ -75,12 +75,12 @@ test('empty catalog array in payload also falls back', () => {
 });
 
 test('confirmed payload keeps real statuses and allows paid send for ready models only', () => {
-  const t = load({search: '?data=' + b64(profile([['primary', 2, 0], ['haiku', 3, 1], ['sonnet55', 4, 2]]))});
+  const t = load({search: '?data=' + b64(profile([['primary', 2, 0], ['haiku', 3, 1], ['sonnet56', 4, 2]]))});
   t.run('applyProfile()');
   assert.strictEqual(t.run('catalogConfirmed'), true);
   assert.strictEqual(t.els['no-profile'].hidden, true);
   const st = JSON.parse(t.run('JSON.stringify(models.map(m=>[m.slot,m.status]))'));
-  assert.deepStrictEqual(st.filter(([k]) => ['primary', 'haiku', 'sonnet55'].includes(k)).sort(), [['sonnet55', 'Недоступна'], ['haiku', 'Скоро'], ['primary', 'Подключено']].sort());
+  assert.deepStrictEqual(st.filter(([k]) => ['primary', 'haiku', 'sonnet56'].includes(k)).sort(), [['sonnet56', 'Недоступна'], ['haiku', 'Скоро'], ['primary', 'Подключено']].sort());
   assert.strictEqual(t.run("send({action:'text_request',model:'primary',prompt:'hi'},{rid:true})"), true);
   assert.strictEqual(t.sent.length, 1);
   assert.strictEqual(t.run("send({action:'text_request',model:'haiku',prompt:'hi'},{rid:true})"), false);
@@ -96,7 +96,7 @@ test('sendData size limit still enforced', () => {
 });
 
 
-const PRICED = [['primary', 1, 0], ['haiku', 2, 0], ['sonnet55', 9, 0], ['flux', 5, 0], ['veo', 400, 0], ['edit_speed', 18, 0], ['edit_quality', 44, 0]];
+const PRICED = [['primary', 1, 0], ['haiku', 2, 0], ['sonnet56', 9, 0], ['flux', 5, 0], ['veo', 400, 0], ['edit_speed', 18, 0], ['edit_quality', 44, 0]];
 const web = (extra = {}) => load({search: '?data=' + b64(profile(PRICED)), hostname: 'gptstudioai.ru', ...extra});
 const fakeFile = (name, size = 1000, type = 'image/png') => ({name, size, type});
 
@@ -124,7 +124,7 @@ test('selects: dynamic one-line hint updates on change (engine, price, charge so
   t.run("setTool('chat')");
   t.els['text-select'].value = 'primary'; t.els['text-select'].handlers.change();
   assert.strictEqual(t.els['text-hint'].textContent, 'DeepSeek V4 • от 1 🪙 — быстрые ответы, можно с бонусов');
-  t.els['text-select'].value = 'sonnet55'; t.els['text-select'].handlers.change();
+  t.els['text-select'].value = 'sonnet56'; t.els['text-select'].handlers.change();
   assert.ok(/^Claude Sonnet 5\.6 • от 9 🪙 — .*основной баланс$/.test(t.els['text-hint'].textContent));
   t.els['assist-model'].value = 'haiku'; t.els['assist-model'].handlers.change();
   assert.ok(t.els['assist-hint'].textContent.startsWith('Claude Haiku 5.5 • от 2 🪙 — '));

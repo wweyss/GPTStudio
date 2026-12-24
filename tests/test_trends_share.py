@@ -308,7 +308,7 @@ class GlossaryAndEnhancerTests(PlatformCase):
         self.assertGreaterEqual(html.count('class="term'), 25)
 
     def test_enhancer_routes_fast_to_deepseek_and_creative_to_claude(self):
-        self.assertEqual(main.WEB_ENHANCE_MODELS, {"fast": "deepseek_flash", "creative": "sonnet55"})
+        self.assertEqual(main.WEB_ENHANCE_MODELS, {"fast": "deepseek_flash", "creative": "sonnet56"})
         self.assertEqual(enhance_pricing.MODES, main.WEB_ENHANCE_MODELS)
         self.assertIn("deepseek", mc.TEXT_BY_KEY[main.WEB_ENHANCE_MODELS["fast"]].model)
         self.assertIn("anthropic/claude", mc.TEXT_BY_KEY[main.WEB_ENHANCE_MODELS["creative"]].model)

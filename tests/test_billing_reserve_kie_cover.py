@@ -54,7 +54,7 @@ class PricingPolicyTests(unittest.TestCase):
 
     def test_off_stays_off_even_when_the_model_rejected_effort_none(self):
         import reasoning_caps
-        spec = mc.TEXT_BY_KEY["sonnet55"]
+        spec = mc.TEXT_BY_KEY["sonnet56"]
         reasoning_caps.observe_support({spec.model: True})
         reasoning_caps.learn_off_rejected(spec.model)
         try:
@@ -65,7 +65,7 @@ class PricingPolicyTests(unittest.TestCase):
 
 class ReserveTests(JobCase):
     async def test_text_reserves_the_whole_ceiling_not_the_start_price(self):
-        spec = mc.TEXT_BY_KEY["sonnet55"]
+        spec = mc.TEXT_BY_KEY["sonnet56"]
         rates = (Decimal("0.000002"), Decimal("0.00001"))
 
         async def quote(spec_, uid=None):

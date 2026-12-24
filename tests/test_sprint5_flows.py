@@ -276,7 +276,7 @@ class IdleResetTests(Base):
 
 class UnavailableModelTests(Base):
     async def test_missing_text_slug_blocks_paid_start(self):
-        await self.ask("sonnet55")
+        await self.ask("sonnet56")
         self.assertEqual(self.db.events, [])
         self.api.assert_not_awaited()
         self.assertIn("недоступна", self.msg.answer.await_args.args[0])
@@ -323,7 +323,7 @@ class AssistantTests(Base):
         self.api.assert_not_awaited()
 
     async def test_unavailable_helper_model_does_not_charge(self):
-        await self.enhance(text_model="sonnet55")
+        await self.enhance(text_model="sonnet56")
         self.assertEqual(self.db.events, [])
 
     async def make_draft(self, target="flux", kind="photo"):
@@ -434,7 +434,7 @@ class ProfileUrlTests(Base):
                             "packages": [{"key": k.key, "credits": k.credits, "stars": k.stars} for k in main.PACKAGES.values()],
                             "catalog": items}
         profile = main.web_profile(main.profiles[7])
-        self.assertEqual(len(profile["c"]), 28)
+        self.assertEqual(len(profile["c"]), 29)
         from mini_app import build_profile_url
         url = build_profile_url("https://example.github.io/GPTStudio/index.html", profile, TOKEN)
         self.assertLessEqual(len(url.encode()), 4000)

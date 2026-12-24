@@ -17,7 +17,7 @@
 
 Проверены без изменений: Nano Banana (`google/gemini-nano-banana-3`, `google/gemini-3-pro-image-preview`, `google/gemini-2.5-flash-image`,
 `google/gemini-3.1-flash-lite-image`), Seedream 5.0 (`bytedance-seed/seedream-5-0-flash`), Seedance 2.5 (`bytedance/seedance-2.5`),
-HappyWan (`alibaba/happywan`). Claude Sonnet 4.6 убран, слот `claude` ведёт на `sonnet55` (`anthropic/claude-sonnet-5.6`, $2 / $10 за 1M токенов).
+HappyWan (`alibaba/happywan`). Claude Sonnet 4.6 убран, слот `claude` ведёт на `sonnet56` (`anthropic/claude-sonnet-5.6`, $2 / $10 за 1M токенов).
 
 ## Улучшатор промптов
 
