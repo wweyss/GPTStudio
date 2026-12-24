@@ -58,7 +58,7 @@ class ReasoningBudgetTests(unittest.TestCase):
         self.assertEqual(off["reasoning"], {"effort": "low", "exclude": True})   # Claude 5.6: thinking is mandatory, "none" is not supported
         self.assertNotIn("temperature", ai_provider.request_body(CFG, "anthropic/claude-sonnet-5.6", "fast", [], "hi", temperature=0.9))
         self.assertEqual(ai_provider.request_body(CFG, "openai/gpt-6.2-sol", "fast", [], "hi", reasoning_mode="toggleable")["reasoning"], {"effort": "none"})
-        self.assertEqual(__import__("models_catalog").text_spec("anthropic/claude-opus-5.5").key, "opus55")
+        self.assertEqual(__import__("models_catalog").text_spec("anthropic/claude-opus-5.6").key, "opus55")
         rates = (Decimal("0.000003"), Decimal("0.000015"))
         prices = [pricing.length_price(rates, 0, Decimal(90), "flagship_text", 500, "medium", lv) for lv in (False, "low", "medium", "high")]
         self.assertEqual(prices, sorted(prices))
