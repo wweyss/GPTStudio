@@ -872,8 +872,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return web.Response(body=body, content_type="text/html", charset="utf-8", headers={**headers, **(extra or {})})
 
     web_on = bool(platform and platform.config.enabled)
-    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; "
-                                          "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'"}
+    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://yookassa.ru https://*.yookassa.ru; frame-src https://yookassa.ru https://*.yookassa.ru; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; "
+                                          "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: https://yookassa.ru https://*.yookassa.ru; frame-ancestors 'none'; base-uri 'none'"}
 
     async def index(request):
         # Telegram launches carry ?data/sig/tok (or a fragment the landing page redirects on): they always get the Mini App.
