@@ -504,10 +504,11 @@ class WebPlatform(AdminMixin):
         if intent["provider"] != provider or intent["package_key"] != package.key or intent["status"] != "pending":
             return reply(409, {"ok": False, "error": "Этот платёж уже обработан. Обновите страницу."})
         title = f"GPT Studio: {package.credits} монеток ({package.name})"
+        embedded = provider == "yookassa" and body.get("embedded") is True
         return_url = f"{self.public_base()}/studio?pay=return"
         try:
             if provider == "yookassa":
-                created = await gateway.create_payment(intent, title, return_url, email)
+                created = await gateway.create_payment(intent, title, return_url, email, embedded=embedded)
             else:
                 created = await gateway.create_invoice(intent, title, return_url)
             if not await self.db.set_intent_external(intent["id"], created["id"]):
@@ -516,6 +517,8 @@ class WebPlatform(AdminMixin):
             log.warning("%s checkout failed for intent %s: %s", provider, intent["id"], exc)
             await self.db.intent_status(intent["id"], "failed", "gateway error")
             return reply(502, {"ok": False, "error": "Не удалось создать платёж. Попробуйте позже или выберите другой способ."})
+        if created.get("token"):
+            return reply(200, {"ok": True, "confirmation_token": created["token"], "return_url": return_url, "intent": str(intent["id"])})
         return reply(200, {"ok": True, "url": created["url"], "intent": str(intent["id"])})
 
     async def topup_status(self, request):
