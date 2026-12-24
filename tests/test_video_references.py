@@ -265,7 +265,7 @@ class RefJobs(JobCase):
         self.assertEqual(self.quotes[-1]["ref_seconds"], 5)
         self.assertEqual(len(self.stored_during), 3)   # the three references are on disk while the provider runs
         left = [f for _, _, files in os.walk(self.tmp.name) for f in files]
-        self.assertEqual(len(left), 1)   # only the result remains: every reference was deleted
+        self.assertEqual(len(left), 2)   # the result + one private copy of the reference clip (for «Использовать со своим фото»); the three originals are deleted
         self.assertTrue(all(j["status"] == "succeeded" for j in self.db.by_id.values()))
 
     async def test_bad_reference_is_400_and_nothing_is_stored_or_billed(self):

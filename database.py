@@ -1292,7 +1292,7 @@ class Database:
         for (result,) in rows:
             if not isinstance(result, dict):
                 continue
-            for entry in [*(result.get("files") or []), result.get("before")]:
+            for entry in [*(result.get("files") or []), result.get("before"), result.get("ref_video")]:
                 if isinstance(entry, dict) and entry.get("key"):
                     keys.add(str(entry["key"]).replace("\\", "/"))
         async with self.engine.connect() as conn:   # the explicitly chosen «Референс стиля» of a published trend is permanent too (never the other input photos)

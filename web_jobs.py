@@ -1245,6 +1245,13 @@ class WebJobs:
         can show «До / После». It is stored like any result (same retention sweep) and is public only after a moderator approves the trend."""
         try:
             stored = result.get("stored")
+            if isinstance(stored, dict) and stored.get("files") and getattr(spec, "kind", None) == "video":
+                # a video made from a reference clip (motion / v2v): keep a private copy so «Использовать со своим фото» can restore it; public only once approved
+                clip = next((r for r in (params.get("refs") or []) if r.get("role") == "ref_video" and r.get("key")), None)
+                data = self.storage.read(clip["key"]) if clip else None
+                if data and len(data) <= 50 * 1024 * 1024:
+                    stored["ref_video"] = {"key": self._store(data, "video/mp4"), "mime": "video/mp4", **({"seconds": clip["seconds"]} if clip.get("seconds") else {})}
+                return
             inputs = [i for i in (params.get("inputs") or []) if i and str(i.get("mime", "")).startswith("image/")]
             if not isinstance(stored, dict) or not stored.get("files") or not inputs:
                 return
