@@ -1769,6 +1769,13 @@ class WebPlatform(AdminMixin):
         mime = entry.get("mime") if entry else None
         return (path, mime) if path and mime == "image/webp" and os.path.isfile(path) else (None, None)
 
+    def ref_video_file(self, row):
+        """(path, mime) of the reference clip a video work was made from (public only for an approved trend), else (None, None)."""
+        result = row.get("result") if isinstance(row.get("result"), dict) else {}
+        entry = result.get("ref_video") if isinstance(result.get("ref_video"), dict) else None
+        path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
+        return (path, "video/mp4") if path and os.path.isfile(path) else (None, None)
+
     def style_ref_file(self, row):
         """(path, mime) of the explicitly chosen public «Референс стиля» (a small WEBP copy), else (None, None)."""
         key, mime = row.get("style_ref_key"), row.get("style_ref_mime")
@@ -2000,6 +2007,10 @@ class WebPlatform(AdminMixin):
                 item["cover_url"] = f"/api/public/trends/{row['id']}/media?part=cover"
         elif kind == "image" and self.before_file(row)[0]:
             item["before_url"] = f"/api/public/trends/{row['id']}/media?part=before"
+        if kind == "video" and self.ref_video_file(row)[0]:
+            item["ref_video_url"] = f"/api/public/trends/{row['id']}/media?part=refvideo"
+            item["ref_video_seconds"] = (row["result"]["ref_video"].get("seconds") or 0)
+            item["refs"] = 1
         if kind == "image" and self.style_ref_file(row)[0]:
             item["style_ref_url"] = f"/api/public/trends/{row['id']}/media?part=style"
             item["refs"] = 1
@@ -2113,6 +2124,10 @@ class WebPlatform(AdminMixin):
             return web.Response(status=404)
         if request.query.get("part") == "cover":
             return await self.cover_response(row, "public, max-age=300")
+        if request.query.get("part") == "refvideo":
+            path, mime = self.ref_video_file(row) if row else (None, None)
+            return web.FileResponse(path, headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Content-Type": mime,
+                                                   "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"}) if path else web.Response(status=404)
         if request.query.get("part") == "style":
             path, mime = self.style_ref_file(row) if row else (None, None)
             return web.FileResponse(path, headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Content-Type": mime,
