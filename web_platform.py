@@ -338,11 +338,23 @@ def public_operation(o) -> dict:
 EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]{1,255}")
 
 
+RESUME_SECONDS = 600   # an unpaid YooKassa top-up can be reopened from the history for 10 minutes
+
+
 def public_pending(i) -> dict:
-    """A started but unsettled top-up as a history row; it is replaced by the real ledger row once the payment is credited."""
+    """A started but unsettled top-up as a history row; it is replaced by the real ledger row once the payment is credited.
+    A fresh (< 10 min) YooKassa one carries `intent` + `expires_at` so the page can reopen the widget; an older one is «истёк срок»."""
+    import datetime as _dt
     name = "ЮKassa" if i["provider"] == "yookassa" else "криптовалютой"
-    return {"amount": int(i["credits"]), "reason": f"Пополнение {name}", "at": i["created_at"].isoformat(), "state": None,
-            "partial": False, "reconciling": False, "refund": False, "pending": True}
+    row = {"amount": int(i["credits"]), "reason": f"Пополнение {name}", "at": i["created_at"].isoformat(), "state": None,
+           "partial": False, "reconciling": False, "refund": False, "pending": True}
+    if i["provider"] == "yookassa" and i.get("id"):
+        end = i["created_at"] + _dt.timedelta(seconds=RESUME_SECONDS)
+        if _dt.datetime.now(_dt.timezone.utc) < end:
+            row.update({"intent": str(i["id"]), "expires_at": end.isoformat(), "rub": int(i["amount_minor"]) // 100})
+        else:
+            row.update({"pending": False, "expired": True})
+    return row
 
 
 class WebPlatform(AdminMixin):
@@ -545,6 +557,30 @@ class WebPlatform(AdminMixin):
             return reply(404, {"ok": False, "error": "Платёж не найден."})
         status = {"paid": "paid", "refunded": "paid", "cancelled": "cancelled", "failed": "failed"}.get(intent["status"], "pending")
         return reply(200, {"ok": True, "status": status, "credits": int(intent["credits"]), "rub": int(intent["amount_minor"]) // 100})
+
+    async def topup_resume(self, request):
+        """Re-open an unpaid YooKassa top-up (< 10 min old, own intent): the live confirmation token / url is re-read from YooKassa, never stored."""
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы увидеть платёж."})
+        intent = await self.db.payment_intent(request.query.get("intent", ""))
+        if intent is None or intent["user_id"] != uid or intent["provider"] != "yookassa" or not intent.get("external_id"):
+            return reply(404, {"ok": False, "error": "Платёж не найден."})
+        import datetime as _dt
+        if intent["status"] not in ("created", "pending") or (_dt.datetime.now(_dt.timezone.utc) - intent["created_at"]).total_seconds() >= RESUME_SECONDS:
+            return reply(410, {"ok": False, "error": "Срок платежа истёк. Создайте новый."})
+        try:
+            data = await pg.YooKassa.from_env().get_payment(intent["external_id"])
+        except pg.GatewayError:
+            return reply(502, {"ok": False, "error": "Не удалось открыть платёж. Попробуйте позже."})
+        conf = data.get("confirmation") or {}
+        token, url = conf.get("confirmation_token"), conf.get("confirmation_url")
+        if data.get("status") != "pending" or not (isinstance(token, str) and token) and not (isinstance(url, str) and url.startswith("https://")):
+            return reply(410, {"ok": False, "error": "Этот платёж уже нельзя продолжить."})
+        out = {"ok": True, "intent": str(intent["id"]), "credits": int(intent["credits"]), "rub": int(intent["amount_minor"]) // 100,
+               "return_url": f"{self.public_base()}/studio?pay=return"}
+        out.update({"confirmation_token": token} if token else {"url": url})
+        return reply(200, out)
 
     async def topup_yookassa(self, request):
         return await self._checkout(request, "yookassa")
@@ -3121,6 +3157,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/web/price-test", self.price_test)
         add("GET", "/api/public/job-input/{token}", self.job_input)
         add("GET", "/api/web/topup/status", self.topup_status)
+        add("GET", "/api/web/topup/resume", self.topup_resume)
         add("POST", "/api/web/topup/yookassa", self.topup_yookassa)
         add("POST", "/api/web/topup/crypto", self.topup_crypto)
         add("POST", "/api/webhooks/yookassa", self.yookassa_webhook)

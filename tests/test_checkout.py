@@ -110,6 +110,18 @@ class CheckoutTests(PlatformCase):
         body = {"email": "buyer@example.com", **body} if method == "yookassa" else body   # the receipt e-mail is mandatory for YooKassa
         return await self.client.post(f"/api/web/topup/{method}", json=body, headers={**ORIGIN, "X-CSRF-Token": await self.csrf()})
 
+    async def test_fresh_pending_exposes_resume_and_expired_does_not(self):
+        import web_platform as wp
+        now = dt.datetime.now(dt.timezone.utc)
+        base = {"id": "00000000-0000-4000-8000-000000000001", "provider": "yookassa", "credits": 2500, "amount_minor": 25000}
+        fresh = wp.public_pending({**base, "created_at": now - dt.timedelta(minutes=3)})
+        old = wp.public_pending({**base, "created_at": now - dt.timedelta(minutes=12)})
+        self.assertEqual(fresh["intent"], base["id"])
+        self.assertTrue(fresh["pending"] and fresh["expires_at"])
+        self.assertNotIn("intent", old)
+        self.assertTrue(old["expired"] and not old["pending"])
+        self.assertNotIn("intent", wp.public_pending({**base, "provider": "cryptobot", "created_at": now}))
+
     async def test_consent_is_required_and_the_package_must_exist(self):
         await self.login()
         self.assertEqual((await self.pay({"package": "p1000"})).status, 400)
