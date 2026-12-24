@@ -56,8 +56,7 @@ class PayDB(FakeDB):
         return []
 
     async def pending_intents(self, uid, limit=5):
-        import datetime as dt
-        return [dict(i, created_at=dt.datetime(2026, 12, 24, 19, 5, tzinfo=dt.timezone.utc)) for i in self.intents.values()
+        return [dict(i) for i in self.intents.values()
                 if i["user_id"] == uid and i["status"] in ("created", "pending") and i["external_id"]]
 
     async def credit_stars_payment(self, uid, credits, amount, charge, *, intent_id=None, currency="XTR", provider="telegram_stars", reason=None):

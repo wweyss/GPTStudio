@@ -1395,6 +1395,7 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 <link rel="stylesheet" href="/gs-support.css?v=1">
 <script src="/gs-support.js?v=2"></script>
 <script src="/gs-cutout.js?v=1"></script>
+<script src="/gs-presets.js?v=1"></script>
 <script src="/gs-trend.js?v=1"></script>
 <style>
 .prof .gs-catalog-link{display:none}
@@ -2835,6 +2836,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
  tabs.classList.toggle('enter',!state.indPrev);
  MODES.forEach(([m,t,key],i)=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(tstart?m==='text':m===mode)});b.style.setProperty('--i',i);b.onclick=()=>{if(m===mode&&!tstart)return;if(tstart&&m===mode){state.textStart=false;history.replaceState(null,'','#'+key);route();return}const a=tabs.querySelector('[aria-selected=true]');if(a)state.indPrev={l:a.offsetLeft,w:a.offsetWidth};state.compH=ucomp.offsetHeight;carryPrompt(d,m,key);if(lib&&key!=='chat'){comp.remove();studioView(v,key,true);return}history.replaceState(null,'','#'+key);route()};tabs.append(b)});
  tabs.append(el('button',{type:'button',role:'tab',textContent:'Рилсы и фильмы','aria-selected':'false',onclick:()=>{location.hash='#reel'}}));
+ if(k==='video'&&!lib&&state.user)window.GSVideoPresets?.mount(tabs,()=>state.user?{headers:{'X-CSRF-Token':state.csrf}}:null);
  const placeInd=anim=>{const a=tabs.querySelector('[aria-selected=true]');if(!a||!a.offsetWidth)return;if(tabs.scrollWidth>tabs.clientWidth)tabs.scrollLeft=a.offsetLeft-(tabs.clientWidth-a.offsetWidth)/2;const pv=state.indPrev;state.indPrev=null;
   const set=(l,w)=>{ind.style.width=w+'px';ind.style.transform='translate3d('+l+'px,0,0)';tabs.style.setProperty('--pill-left',l+'px');tabs.style.setProperty('--pill-width',w+'px')};
   if(anim&&pv){ind.style.transition='none';set(pv.l,pv.w);void ind.offsetWidth;ind.style.transition='';requestAnimationFrame(()=>set(a.offsetLeft,a.offsetWidth))}else{ind.style.transition='none';set(a.offsetLeft,a.offsetWidth);void ind.offsetWidth;ind.style.transition=''}};
