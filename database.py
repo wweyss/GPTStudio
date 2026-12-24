@@ -554,13 +554,27 @@ class Database:
 
     async def pending_intents(self, user_id, limit=5):
         """Own RUB payments that were started at the provider and are not settled yet (shown in the history as «ожидает оплаты»).
-        They drop out by themselves: a credited payment is `paid` (and has its ledger row), an abandoned one expires after 2 hours."""
+        They drop out by themselves: a credited payment is `paid` (and has its ledger row), an abandoned one is hidden after 15 minutes
+        (the row stays: a late webhook still credits it)."""
         async with self.engine.connect() as conn:
             rows = (await query(conn, """
                 SELECT id, provider, credits, amount_minor, created_at FROM payment_intents
                 WHERE user_id=:u AND status IN ('created','pending') AND external_id IS NOT NULL AND provider IN ('yookassa','cryptobot')
-                  AND created_at > now() - interval '2 hours' ORDER BY created_at DESC LIMIT :n""", u=user_id, n=max(1, min(int(limit), 20)))).mappings().all()
+                  AND created_at > now() - interval '15 minutes' ORDER BY created_at DESC LIMIT :n""", u=user_id, n=max(1, min(int(limit), 20)))).mappings().all()
         return [dict(r) for r in rows]
+
+    async def recent_pending_intents(self, user_id, provider, minutes=10):
+        """Unsettled intents of one provider created in the last `minutes` (anti-spam: reuse a fresh duplicate, cap the pile)."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT id, user_id, provider, package_key, credits, amount_minor, currency, status, external_id, note, created_at FROM payment_intents
+                WHERE user_id=:u AND provider=:p AND status IN ('created','pending') AND created_at > now() - make_interval(mins => :m)
+                ORDER BY created_at DESC LIMIT 20""", u=user_id, p=provider, m=int(minutes))).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def set_intent_note(self, intent_id, note):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET note=:n WHERE id=CAST(:i AS UUID) AND status IN ('created','pending')", n=note, i=str(intent_id))
 
     async def wallet_overview(self, user_id):
         """One source for every surface (site, Mini App, bot): permanent / expiring bonus (+ burn date), frozen reservations,

@@ -1,6 +1,7 @@
 """RUB (YooKassa) and crypto checkout: consent, frozen intent with the legal edition, authoritative status re-read, idempotent crediting."""
 import hashlib
 import hmac
+import datetime as dt
 import json
 import unittest
 from unittest import mock
@@ -25,8 +26,15 @@ class PayDB(FakeDB):
                 return i
         iid = f"00000000-0000-4000-8000-{len(self.intents) + 1:012d}"
         self.intents[iid] = {"id": iid, "user_id": uid, "provider": provider, "package_key": key, "credits": credits, "amount_minor": amount_minor,
-                             "currency": currency, "status": "pending", "idem": idempotency_key, "legal": legal, "external_id": None}
+                             "currency": currency, "status": "pending", "idem": idempotency_key, "legal": legal, "external_id": None,
+                             "note": None, "created_at": dt.datetime.now(dt.timezone.utc)}
         return self.intents[iid]
+
+    async def recent_pending_intents(self, uid, provider, minutes=10):
+        return [i for i in self.intents.values() if i["user_id"] == uid and i["provider"] == provider and i["status"] in ("created", "pending")]
+
+    async def set_intent_note(self, iid, note):
+        self.intents[str(iid)]["note"] = note
 
     async def set_intent_external(self, iid, external, status=None):
         self.intents[str(iid)]["external_id"] = external
@@ -181,6 +189,32 @@ class CheckoutTests(PlatformCase):
         self.db.intents[iid]["user_id"] += 1   # somebody else's payment
         self.assertEqual((await read(iid)).status, 404)
         self.assertEqual((await read("nope")).status, 404)
+
+    async def test_identical_fresh_pending_payment_is_reused(self):
+        await self.login()
+        a = await (await self.pay({"amount_rub": 100, "consent": True, "request_id": "req-aaaaaaaa"})).json()
+        b = await (await self.pay({"amount_rub": 100, "consent": True, "request_id": "req-bbbbbbbb"})).json()
+        self.assertEqual(a["intent"], b["intent"])
+        self.assertEqual(len(self.db.intents), 1)
+        c = await (await self.pay({"amount_rub": 150, "consent": True, "request_id": "req-cccccccc"})).json()   # another amount -> new intent
+        self.assertNotEqual(a["intent"], c["intent"])
+        d = await (await self.pay({"amount_rub": 100, "consent": True, "email": "other@example.com", "request_id": "req-dddddddd"})).json()   # another e-mail
+        self.assertNotIn(d["intent"], (a["intent"], c["intent"]))
+        self.db.intents[a["intent"]]["created_at"] -= dt.timedelta(minutes=6)   # older than 5 minutes: not reused
+        e = await (await self.pay({"amount_rub": 100, "consent": True, "request_id": "req-eeeeeeee"})).json()
+        self.assertNotEqual(a["intent"], e["intent"])
+
+    async def test_too_many_unfinished_payments_are_rate_limited(self):
+        await self.login()
+        for n in range(5):
+            r = await self.pay({"amount_rub": 100 + n, "consent": True, "request_id": f"req-limit-{n:03d}"})
+            self.assertEqual(r.status, 200)
+        r = await self.pay({"amount_rub": 500, "consent": True, "request_id": "req-limit-999"})
+        self.assertEqual(r.status, 429)
+        self.assertIn("Слишком много незавершённых платежей", (await r.json())["error"])
+        self.assertEqual(len(self.db.intents), 5)
+        r = await self.pay({"amount_rub": 100, "consent": True, "request_id": "req-limit-again"})   # a fresh duplicate is still served
+        self.assertEqual(r.status, 200)
 
     async def test_pending_payment_is_listed_until_it_is_credited(self):
         await self.login()
