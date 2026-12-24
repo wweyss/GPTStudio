@@ -497,25 +497,39 @@ class WebPlatform(AdminMixin):
                 email = ((profile or {}).get("email") or "").strip() if isinstance(profile, dict) else ""
             if not EMAIL_RE.fullmatch(email):
                 return reply(400, {"ok": False, "code": "email_required", "error": "Укажите email — на него придёт чек об оплате."})
+        embedded = provider == "yookassa" and body.get("embedded") is True
+        mark = f"co:{int(embedded)}:{hashlib.sha256(email.lower().encode()).hexdigest()[:12]}" if provider == "yookassa" else ""
+        reuse = None
+        if provider == "yookassa":   # anti-spam: reuse an identical fresh payment, cap the pile of unfinished ones
+            recent = await self.db.recent_pending_intents(uid, "yookassa", 10)
+            import datetime as _dt
+            now = _dt.datetime.now(_dt.timezone.utc)
+            reuse = next((i for i in recent if i.get("external_id") and i["package_key"] == package.key and i["amount_minor"] == rub_minor(package)
+                          and i.get("note") == mark and (now - i["created_at"]).total_seconds() < 300), None)
+            if reuse is None and len(recent) >= 5:
+                return reply(429, {"ok": False, "error": "Слишком много незавершённых платежей. Завершите или подождите пару минут."})
         key = body.get("request_id")
         key = key if isinstance(key, str) and re.fullmatch(r"[0-9A-Za-z-]{8,64}", key) else pg.new_key()
-        intent = await self.db.create_payment_intent(uid, provider, package.key, package.credits, rub_minor(package), "RUB",
+        intent = reuse or await self.db.create_payment_intent(uid, provider, package.key, package.credits, rub_minor(package), "RUB",
                                                      idempotency_key=f"{provider}:{key}", legal=legal_docs.version())
         if intent["provider"] != provider or intent["package_key"] != package.key or intent["status"] != "pending":
             return reply(409, {"ok": False, "error": "Этот платёж уже обработан. Обновите страницу."})
         title = f"GPT Studio: {package.credits} монеток ({package.name})"
-        embedded = provider == "yookassa" and body.get("embedded") is True
         return_url = f"{self.public_base()}/studio?pay=return"
         try:
             if provider == "yookassa":
-                created = await gateway.create_payment(intent, title, return_url, email, embedded=embedded)
+                created = await gateway.create_payment(intent, title, return_url, email, embedded=embedded)   # Idempotence-Key = intent id: a reuse returns the same payment
             else:
                 created = await gateway.create_invoice(intent, title, return_url)
-            if not await self.db.set_intent_external(intent["id"], created["id"]):
-                raise pg.GatewayError("payment id could not be bound to its intent")
+            if reuse is None:
+                if not await self.db.set_intent_external(intent["id"], created["id"]):
+                    raise pg.GatewayError("payment id could not be bound to its intent")
+                if mark:
+                    await self.db.set_intent_note(intent["id"], mark)
         except pg.GatewayError as exc:
             log.warning("%s checkout failed for intent %s: %s", provider, intent["id"], exc)
-            await self.db.intent_status(intent["id"], "failed", "gateway error")
+            if reuse is None:
+                await self.db.intent_status(intent["id"], "failed", "gateway error")
             return reply(502, {"ok": False, "error": "Не удалось создать платёж. Попробуйте позже или выберите другой способ."})
         if created.get("token"):
             return reply(200, {"ok": True, "confirmation_token": created["token"], "return_url": return_url, "intent": str(intent["id"])})
