@@ -1173,7 +1173,8 @@ main:focus,main:focus-visible,#view:focus,#view:focus-visible{outline:none!impor
 header.top .logo{margin-left:2px;transition:filter .25s ease}.logo:hover{transform:none}.logo:hover,.logo:focus-visible{outline:none;filter:drop-shadow(0 0 12px rgba(var(--ac),.55))}
 aside{background:rgba(12,13,18,.74)!important;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-right:1px solid rgba(255,255,255,.08)!important}
 /* expanded rail: the page layers behind it start at the collapsed width (64px), so a translucent panel showed a seam there and a lighter strip on the left edge — one uniform, near-opaque glass from left:0 over the full width */
-aside{background-origin:border-box;background-clip:border-box;transition:width .22s ease,box-shadow .22s ease,background-color .22s ease}aside:hover,aside:has(a:focus-visible){background:rgba(12,13,18,.96)!important}
+aside{background-origin:border-box;background-clip:border-box;transition:width .22s ease .25s,box-shadow .22s ease,background-color .22s ease}aside:hover,aside:has(a:focus-visible){background:rgba(12,13,18,.96)!important;transition:width 0s,box-shadow .22s ease,background-color .22s ease}
+.lbox .gm-pc.lb-pc{width:min(520px,92%);height:auto;min-height:560px}.lbox .gm-pc.lb-pc .gm-pcv{width:min(340px,70%)}@media (max-width:520px){.lbox .gm-pc.lb-pc{min-height:0}.lbox .gm-pc.lb-pc .gm-pcv{width:min(240px,70%)}}
 aside a .lb2{display:flex;flex-direction:column;gap:2px;line-height:1.15}aside a .lb2 small{font-size:11px;color:var(--muted);font-weight:400;letter-spacing:.01em}
 aside a[data-k=studio]{height:54px}
 body.fullmode main{padding:0;max-width:none}
@@ -3376,7 +3377,7 @@ function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'mdlg
  const show=i=>{cur=i;const f=files[i];media.textContent='';dim.textContent='';
   const can=!!(f&&f.mime.startsWith('image/')&&j.has_before);baBtn.hidden=!can;baBtn.setAttribute('aria-pressed',String(can&&compare));
   if(can&&compare){zoom.attach(null);media.append(beforeAfter('/api/history/'+encodeURIComponent(j.id)+'/input/0',dlUrl(j,1,i)))}
-  else if(f&&f.mime.startsWith('image/')){const im=el('img',{src:dlUrl(j,1,i),alt:'Результат',className:'zoomable',draggable:false});im.onload=()=>{dim.textContent=im.naturalWidth+'×'+im.naturalHeight;zoom.attach(im)};media.append(im);zoom.attach(im)}else{zoom.attach(null);if(f&&f.mime.startsWith('video/'))media.append(el('video',{src:dlUrl(j,1,i),controls:true,preload:'metadata'}));else if(f&&f.mime.startsWith('audio/'))media.append(audioPlayer(j,{preload:'metadata'}))}
+  else if(f&&f.mime.startsWith('image/')){const im=el('img',{src:dlUrl(j,1,i),alt:'Результат',className:'zoomable',draggable:false});im.onload=()=>{dim.textContent=im.naturalWidth+'×'+im.naturalHeight;zoom.attach(im)};media.append(im);zoom.attach(im)}else{zoom.attach(null);if(f&&f.mime.startsWith('video/'))media.append(el('video',{src:dlUrl(j,1,i),controls:true,preload:'metadata'}));else if(f&&f.mime.startsWith('audio/')){if(window.GSMusic){const tl=trackList(j),pc=GSMusic.playerCard(gpEngine(()=>tl,media),{});pc.classList.add('lb-pc');media.append(pc)}else media.append(audioPlayer(j,{preload:'metadata'}))}}
   dl.hidden=!f;const isImg=!!(f&&f.mime.startsWith('image/'));photoOnly.forEach(b=>b.hidden=!isImg);if(strip)strip.querySelectorAll('button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))};
  const act=el('div',{className:'pact lib-pills'},ib('q','redo','Повторить запрос',()=>{dlg.close();usePrompt(j)}),cpb),act2=el('div',{className:'pact lib-pills2'});
  const side=el('div',{className:'lib-side'});
