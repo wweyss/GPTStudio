@@ -3512,7 +3512,7 @@ const MKT_BG=[['minimal','Минимализм','light beige studio backdrop wit
 const MKT_NICHE=[['Одежда / Обувь','Стильная новинка','ХИТ',['Дышащий материал','Удобная посадка','Большая размерная сетка'],'loft'],['Косметика','Уход для сияния кожи','НОВИНКА',['Нежная текстура','Мягкий уход','Приятный аромат'],'nature'],['Электроника','Умная техника','ТОП ПРОДАЖ',['Современный дизайн','Простое управление','Долгая работа'],'neon'],['Для дома','Уют в каждой детали','ВЫГОДНО',['Прочные материалы','Лёгкий уход','Подходит любому интерьеру'],'minimal']];
 // canvas export colours are marketplace brand looks, they are drawn into the PNG and are not page tokens
 const MKT_THEME=[['glass','Тёмное стекло',{box:'rgba(14,16,22,.72)',line:'rgba(255,255,255,.24)',text:'#f4efe9',bd:'#ff923f',bdt:'#1a0f05'}],['wb','Яркий WB',{box:'#8f1ec7',line:'#cb11ab',text:'#ffffff',bd:'#ff3d71',bdt:'#ffffff'}],['ozon','Стиль Ozon',{box:'#005bff',line:'#4d8aff',text:'#ffffff',bd:'#f91155',bdt:'#ffffff'}]];
-const MKT_GEN=['banana_pro','banana3','gpt_image'];
+const MKT_GEN=['banana_pro','banana3','gpt_image'],MKT_TEXT=['haiku','sonnet56','grok47','astra','gemini4'];   // the most creative vision models for the benefits text; the full list is only a fallback
 const MKT_VISION='Ты копирайтер маркетплейсов Wildberries и Ozon. По фото товара верни ТОЛЬКО JSON без пояснений: {"headline":"заголовок до 30 символов","badge":"бейдж капсом до 14 символов","usp":["выгода до 28 символов","выгода до 28 символов","выгода до 28 символов"]}. Не выдумывай характеристики, которых не видно на фото: пиши общие понятные выгоды.';
 function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],root=el('div',{className:'mkt reel-wide'}),sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const POS={head:[.5,.92],badge:[.24,.06],u0:[.25,.22],u1:[.75,.5],u2:[.25,.76]},newSlide=p=>({photo:null,blob:null,gen:false,img:null,url:'',theme:p?p.theme:'glass',state:'',msg:'',text:p?{...p.text}:{head:'',badge:'',u0:'',u1:'',u2:''},pos:JSON.parse(JSON.stringify(p?p.pos:POS))});
@@ -3597,9 +3597,9 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],
  const bgC=chips(MKT_BG.map(b=>[b[0],b[1]]),()=>st.bg,k=>{st.bg=k},'Стиль фона и подиума',it=>[it[1]]);
  const gens=MKT_GEN.map(cat).filter(m=>m&&m.ref);st.gm=gens.length?gens[0].key:'';
  const genC=chips(gens.map(m=>[m.key,m.name]),()=>st.gm,k=>{st.gm=k;price()},'Нейросеть',it=>priced(it[1],it[0]));
- const tms=state.catalog.filter(m=>m.kind==='text'&&m.vision&&!m.unavailable&&!m.soon).sort((a,b)=>(a.price||0)-(b.price||0));st.tm=tms.length?tms[0].key:'';
+ const tOk=state.catalog.filter(m=>m.kind==='text'&&m.vision&&!m.unavailable&&!m.soon),tCre=tOk.filter(m=>MKT_TEXT.includes(m.key)),tms=(tCre.length?tCre:tOk).sort((a,b)=>(a.price||0)-(b.price||0));st.tm=tms.length?tms[0].key:'';
  const tsel=el('select',{'aria-label':'Нейросеть для текста'},...tms.map(m=>el('option',{value:m.key,textContent:m.name+(m.price>0?' · от '+m.price+' 🪙':'')})));tsel.value=st.tm;tsel.onchange=()=>{st.tm=tsel.value};
- const fb=el('button',{type:'button',className:'btn',textContent:'✨ Заполнить УТП по фото',onclick:fill});lock.push(fb);
+ const fb=el('button',{type:'button',className:'btn',textContent:'✨ Сгенерировать преимущества по фото',onclick:fill});lock.push(fb);
  const field=(k,ph,max,lab)=>{const i=el('input',{type:'text',maxLength:max,placeholder:ph,'aria-label':lab});inp[k]=i;i.oninput=()=>{st.text[k]=i.value;draw()};return i};
  const head=field('head','Главный заголовок',40,'Главный заголовок'),badge=field('badge','Бейдж, например ТОП ПРОДАЖ',18,'Бейдж'),u=[0,1,2].map(n=>field('u'+n,'Преимущество '+(n+1),36,'Преимущество '+(n+1)));
  const tog=el('input',{type:'checkbox',checked:true,'aria-label':'Инфографика на карточке'});tog.onchange=()=>{st.on=tog.checked;draw()};
@@ -3615,9 +3615,9 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],
  const left=el('div',{className:'mkt-col'},cv,stripBox,el('label',{className:'mkt-tog'},tog,'Инфографика на карточке'),themeC.box,el('div',{className:'mkt-acts'},dl,dlAll,rm,tb('Убрать фон PNG','bg_remove',()=>tool('bg_remove')),tb('4K Апскейл','upscale_4k',()=>tool('upscale_4k')),tb('Примерка на модель (Try-On)','try_on',tryOn)));
  const right=el('div',{className:'mkt-col'},el('div',{className:'card mkt-col'},el('h2',{textContent:'1. Фото товара и ниша'}),el('div',{className:'mkt-acts'},pick,fname),upl,nicheC.box,
   el('h2',{textContent:'2. Стиль фона и подиума'}),bgC.box,el('h2',{textContent:'Вариантов фона (A/B для обложки)'}),varC.box,gens.length?genC.box:el('p',{className:'note',textContent:'Генераторы с фото-референсом сейчас недоступны.'}),
-  el('h2',{textContent:'3. Инфографика и УТП'}),tsel,fb,head,badge,el('div',{className:'mkt-usp'},...u),pl,go,msg,
+  el('h2',{textContent:'3. Преимущества товара'}),tsel,fb,head,badge,el('div',{className:'mkt-usp'},...u),pl,go,msg,
   el('p',{className:'muted',textContent:'Фото и тексты обрабатываются сторонними нейросетевыми сервисами. Загружайте только изображения, на которые у вас есть права.'})));
- root.append(el('h1',{textContent:'Карточки WB / Ozon'}),el('p',{className:'muted',textContent:'Продающая карточка 3:4 (900×1200 px): фон и подиум, инфографика и УТП.'}),el('div',{className:'mkt-grid'},left,right));v.append(root);strip();price();draw()}
+ root.append(el('h1',{textContent:'Карточки WB / Ozon'}),el('p',{className:'muted',textContent:'Продающая карточка 3:4 (900×1200 px): фон и подиум, инфографика и преимущества товара.'}),el('div',{className:'mkt-grid'},left,right));v.append(root);strip();price();draw()}
 function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wide'}),nav=el('ol',{className:'reel-steps','aria-label':'Шаги'}),body=el('div',{className:'reel-body'});let run=0;
  const title=el('h1'),badge=el('p',{className:'reel-badge',textContent:'Интерактивный монтаж · Склейка сцен · Смена моделей на ходу'}),lead=el('p',{className:'muted reel-lead',textContent:'Готовый ролик с озвучкой, музыкой и субтитрами из одной идеи: нейросеть напишет сценарий, нарисует кадры, оживит сцены и смонтирует видео.'});
  root.append(title,badge,lead,nav,body);v.append(root);

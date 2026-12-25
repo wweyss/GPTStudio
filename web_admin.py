@@ -974,7 +974,7 @@ class AdminMixin:
         return web.json_response({"ok": True, "sources": competitor_prices.SOURCES, "last_scrape": last}, headers={"Cache-Control": "no-store"})
 
     async def admin_competitors_scrape(self, request):
-        """POST /api/admin/competitors/scrape: read the GPTunneL price pages now (at most once a minute)."""
+        """POST /api/admin/competitors/scrape: read the GPTunneL / 24AI / ProxyAPI price pages now (at most once a minute)."""
         uid, denied = await self.admin_gate(request, True)
         if denied:
             return denied

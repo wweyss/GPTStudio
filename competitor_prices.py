@@ -1,4 +1,4 @@
-"""Competitor price benchmarks (GPTunneL scrape + manual Syntx AI / 24AI) and the CAC-aware price advisor.
+"""Competitor price benchmarks (GPTunneL / 24AI / ProxyAPI scrape + manual Syntx AI / chad) and the CAC-aware price advisor.
 
 Nothing here changes a price by itself. The admin sees a recommendation per model, may edit it and applies it explicitly
 (`apply_prices`): raises go through `price_pins` (a floor), cuts through `pricing.price_at_margin` (`price_margins`).
@@ -26,14 +26,16 @@ import provider_prices
 
 log = logging.getLogger(__name__)
 
-SOURCES = {"gptunnel": "GPTunneL", "syntx": "Syntx AI", "24ai": "24AI", "chad": "chad AI / BotHub"}
+SOURCES = {"gptunnel": "GPTunneL", "syntx": "Syntx AI", "24ai": "24AI", "chad": "chad AI / BotHub", "proxyapi": "ProxyAPI"}
 PAGES = (("image", "https://www.gptunnel.ru/ru/prices/image"), ("video", "https://www.gptunnel.ru/ru/prices/video"))
 _BASE = "https://www.gptunnel.ru/ru/prices/"
 # Optional vendor subpages: a missing slug (404) or a network error is skipped silently and never breaks the rest of the scrape.
 VENDOR_PAGES = tuple((f"{kind}/{vendor}", f"{_BASE}{kind}/{vendor}") for kind, vendors in
                      (("image", ("google", "grok", "bytedance")), ("video", ("kling", "minimax", "veo", "bytedance"))) for vendor in vendors)
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-MAX_PAGE_BYTES = 3_000_000
+MAX_PAGE_BYTES = 6_000_000   # proxyapi.ru/pricing is ~2.4 MB of server-rendered cards
+AI24_URL = "https://24ai.tech/ai/"
+PROXYAPI_URL = "https://proxyapi.ru/pricing"
 UNITS = {"\u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u0435": "image", "\u0441\u0435\u043a": "sec"}   # "izobrazhenie", "sek"
 RUB = "\u20bd"
 LAST_SCRAPE = "competitor_last_scrape"
@@ -106,6 +108,63 @@ def parse_prices(page):
         pct = re.sub(r"\D", "", _text(promo.group(1))) if promo else ""
         out.append({"name": _text(name.group(1)), "unit": unit, "list_rub": list_rub, "now_rub": now,
                     "promo_pct": int(pct) if pct else 0, "from_tier": _text(body).startswith("\u043e\u0442")})
+    return out
+
+
+_AI24_ITEM = re.compile(r'<li class="mgrp__item"([^>]*)>')
+_DATA_ATTR = re.compile(r'data-([\w-]+)="([^"]*)"')
+_ARTICLE = re.compile(r"<article\b.*?</article>", re.S)
+_H3 = re.compile(r"<h3\b[^>]*>(.*?)</h3>", re.S)
+_PER_SEC = re.compile(r"(\d[\d\s\u00a0]*(?:[.,]\d+)?)\s*" + RUB + r"\s*\u0437\u0430\s*1\s*\u0441\u0435\u043a\u0443\u043d\u0434")   # "N RUB za 1 sekundu"
+_FROM_WORD = re.compile(r"(?<!\S)\u043e\u0442(?!\S)")
+
+
+def _flat(fragment):
+    """Markup -> one line of text; tags become spaces so adjacent cells never glue together."""
+    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<!--.*?-->", "", fragment or "", flags=re.S)))).strip()
+
+
+def parse_24ai(page):
+    """24ai.tech/ai/ model catalogue -> image rows only. Each `li.mgrp__item` carries data-name / data-tasks / data-cost (RUB per generation,
+    `data-cost-label` starts with 'ot' for a from-price). Video is skipped: its price is per generation with no stated duration, so a
+    per-second figure cannot be derived without guessing; text models are per request."""
+    out, seen = [], set()
+    for attrs in _AI24_ITEM.findall(page or ""):
+        a = dict(_DATA_ATTR.findall(attrs))
+        name = htmllib.unescape(a.get("name", "")).strip()
+        if "image" not in a.get("tasks", "").split() or not name or name in seen:
+            continue
+        try:
+            cost = Decimal(a.get("cost", ""))
+        except Exception:
+            continue
+        if not cost.is_finite() or cost <= 0:
+            continue
+        seen.add(name)
+        out.append({"name": name, "unit": "image", "list_rub": cost, "now_rub": cost, "promo_pct": 0,
+                    "from_tier": a.get("cost-label", "").strip().startswith("\u043e\u0442")})
+    return out
+
+
+def parse_proxyapi(page):
+    """proxyapi.ru/pricing model cards (`<article>` with an `<h3>` title) -> video rows priced 'N RUB per 1 second'. Image models there are
+    priced per 1M tokens and audio per minute / 1M characters, so they have no usable unit and are skipped."""
+    out, seen = [], set()
+    for art in _ARTICLE.findall(page or ""):
+        title = _H3.search(art)
+        text = _flat(art)
+        m = _PER_SEC.search(text)
+        name = _flat(title.group(1)) if title else ""
+        if not m or not name or name in seen:
+            continue
+        try:
+            price = Decimal(re.sub(r"[\s\u00a0]", "", m.group(1)).replace(",", "."))
+        except Exception:
+            continue
+        if price <= 0:
+            continue
+        seen.add(name)
+        out.append({"name": name, "unit": "sec", "list_rub": price, "now_rub": price, "promo_pct": 0, "from_tier": bool(_FROM_WORD.search(text))})
     return out
 
 
@@ -197,7 +256,7 @@ def sanity(parsed, previous_count):
 
 # ------------------------------------------------------------------------------------------------ scraping
 MAX_REDIRECTS = 5
-ALLOWED_HOSTS = {"gptunnel.ru", "www.gptunnel.ru"}
+ALLOWED_HOSTS = {"gptunnel.ru", "www.gptunnel.ru", "24ai.tech", "www.24ai.tech", "proxyapi.ru", "www.proxyapi.ru"}
 
 
 def _safe_url(url):
@@ -205,13 +264,23 @@ def _safe_url(url):
     return u.scheme == "https" and (u.hostname or "").lower() in ALLOWED_HOSTS
 
 
-async def fetch_page(session, url):
-    """GET with manual redirects: only https on gptunnel.ru / www.gptunnel.ru, at most MAX_REDIRECTS hops."""
+def scrape_proxy():
+    """The explicit Xray tunnel (HTTPS_PROXY, resolved like ai_provider.proxy_url) or None. Never touches trust_env."""
+    try:
+        import ai_provider
+        return ai_provider.proxy_url()
+    except Exception:
+        return None
+
+
+async def fetch_page(session, url, proxy=None):
+    """GET with manual redirects: only https on the allow-listed competitor hosts, at most MAX_REDIRECTS hops; `proxy` is passed explicitly."""
     for _ in range(MAX_REDIRECTS + 1):
         if not _safe_url(url):
             raise RuntimeError("redirect to a foreign host")
+        extra = {"proxy": proxy} if proxy else {}
         async with session.get(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "ru-RU,ru;q=0.9"}, allow_redirects=False,
-                               timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                               timeout=aiohttp.ClientTimeout(total=20), **extra) as resp:
             if resp.status in (301, 302, 303, 307, 308):
                 loc = resp.headers.get("Location")
                 if not loc:
@@ -231,10 +300,12 @@ def _hash(*parts):
     return hashlib.sha1("|".join(str(p) for p in parts).encode()).hexdigest()
 
 
-def plan_observations(parsed, keys, history, cbr=None):
-    """Pure. parsed GPTunneL rows -> (items to store, unmatched names). Each item is guarded against its baseline (promo / >5x anomaly);
-    a promotion the site labels itself is stored at the STANDARD price with the real price in the note."""
+def plan_observations(parsed, keys, history, cbr=None, source="gptunnel", keep_manual=False, skipped=None, now=None):
+    """Pure. parsed rows of one `source` -> (items to store, unmatched names). Each item is guarded against its baseline (promo / >5x anomaly);
+    a promotion the site labels itself is stored at the STANDARD price with the real price in the note. With `keep_manual` a model that has
+    a manual price younger than MANUAL_DAYS is left alone (its name goes to `skipped`): the admin's number is never overwritten by a scrape."""
     items, unmatched = [], []
+    now = time.time() if now is None else now
     for row in parsed:
         n = norm(row["name"])
         key = keys.get((n, "image" if row["unit"] == "image" else "video")) or keys.get(n)   # plain-name keys are the exact aliases
@@ -242,53 +313,97 @@ def plan_observations(parsed, keys, history, cbr=None):
             unmatched.append(row["name"])
             continue
         price = row["list_rub"]
-        base = baseline_of(history.get(("gptunnel", key), []))
+        past = history.get((source, key), [])
+        if keep_manual and any(r["kind"] == "manual" and now - _ts(r) <= MANUAL_DAYS * 86400 for r in past):
+            if skipped is not None:
+                skipped.append(row["name"])
+            continue
+        base = baseline_of(past)
         promo, anomaly = classify(price, base)
         note = f"\u0430\u043a\u0446\u0438\u044f \u2212{row['promo_pct']}%: {row['now_rub']} {RUB}" if row["promo_pct"] else ""
-        items.append({"source": "gptunnel", "model_key": key, "tier": "min" if row["from_tier"] else "std", "unit": row["unit"],
+        items.append({"source": source, "model_key": key, "tier": "min" if row["from_tier"] else "std", "unit": row["unit"],
                       "price_rub": price, "price_usd_equiv": (price / cbr) if cbr else None, "kind": "scraped", "promo_flag": promo,
-                      "anomaly_flag": anomaly, "raw_hash": _hash("gptunnel", key, price), "note": note[:200]})
+                      "anomaly_flag": anomaly, "raw_hash": _hash(source, key, price), "note": note[:200]})
     return items, unmatched
 
 
+# (source, summary key, url, parser, optional, keep manual overrides). A missing optional page (404 / no table) is skipped silently.
+SITES = (tuple(("gptunnel", n, u, parse_prices, False, False) for n, u in PAGES)
+         + tuple(("gptunnel", n, u, parse_prices, True, False) for n, u in VENDOR_PAGES)
+         + (("24ai", "24ai", AI24_URL, parse_24ai, False, True), ("proxyapi", "proxyapi", PROXYAPI_URL, parse_proxyapi, False, True)))
+
+
+async def _read_site(session, url, parser, fetch, proxy):
+    """(rows, via). Direct first (up to 3 reads: the live site sometimes serves a shell without the table), then once through the Xray tunnel
+    when one is configured. Raises the last error when nothing was parsed and a request failed."""
+    parsed, error = [], None
+    try:
+        for _ in range(3):
+            parsed = parser(await fetch(session, url))
+            if parsed:
+                return parsed, "direct"
+    except Exception as exc:
+        error = exc
+    if proxy:
+        try:
+            parsed = parser(await fetch(session, url, proxy=proxy))
+            if parsed:
+                return parsed, "proxy"
+        except Exception as exc:
+            error = exc
+    if error is not None:
+        raise error
+    return parsed, "direct"
+
+
 async def scrape(db, cbr=None, fetch=fetch_page):
-    """Fetch the GPTunneL price pages (plus optional vendor subpages) and store guarded observations. Never raises: the summary says what happened (also saved)."""
+    """Fetch every competitor page (GPTunneL, 24AI, ProxyAPI + optional vendor subpages) and store guarded observations. Never raises, and one
+    failing site never stops the others: the summary (also saved) has `by_source` {parsed, stored, errors, via, skipped_manual}."""
     prev = {}
     try:
         prev = json.loads((await db.get_settings(LAST_SCRAPE)).get(LAST_SCRAPE) or "{}")
     except Exception:
         prev = {}
-    counts, stored, unmatched, errors = dict(prev.get("counts") or {}), 0, [], []
+    counts, stored, unmatched, errors, by_source = dict(prev.get("counts") or {}), 0, [], [], {}
     history = {}
-    for r in await db.competitor_rows(days=BASELINE_DAYS + 1):
+    for r in await db.competitor_rows(days=MANUAL_DAYS + 1):
         history.setdefault((r["source"], r["model_key"]), []).append(r)
     keys = match_keys(None)
+    proxy = scrape_proxy()
     async with aiohttp.ClientSession() as session:
-        for unit_name, url in PAGES + VENDOR_PAGES:
-            optional = (unit_name, url) in VENDOR_PAGES
-            try:
-                parsed = []
-                for _ in range(3):   # the live site sometimes serves a shell without the table
-                    parsed = parse_prices(await fetch(session, url))
-                    if parsed:
-                        break
-            except Exception as exc:
+        for source, unit_name, url, parser, optional, keep_manual in SITES:
+            info = by_source.setdefault(source, {"parsed": 0, "stored": 0, "errors": [], "via": "", "skipped_manual": 0})
+            label = unit_name if source == "gptunnel" else source
+
+            def fail(msg):
                 if not optional:
-                    errors.append(f"{unit_name}: {exc}")
-                continue
-            if optional and not parsed:
-                continue
-            why = sanity(parsed, counts.get(unit_name))
-            if why:
-                errors.append(f"{unit_name}: {why}; baseline kept")
-                continue
-            counts[unit_name] = len(parsed)
-            items, miss = plan_observations(parsed, keys, history, cbr)
-            unmatched += miss
-            for item in items:
-                stored += 1 if await db.competitor_upsert(item) else 0
+                    errors.append(f"{label}: {msg}")
+                    info["errors"].append(f"{label}: {msg}")
+            try:
+                parsed, via = await _read_site(session, url, parser, fetch, proxy)
+                if optional and not parsed:
+                    continue
+                why = sanity(parsed, counts.get(unit_name))
+                if why:
+                    fail(f"{why}; baseline kept")
+                    continue
+                counts[unit_name] = len(parsed)
+                skipped = []
+                items, miss = plan_observations(parsed, keys, history, cbr, source=source, keep_manual=keep_manual, skipped=skipped)
+                unmatched += miss
+                n = 0
+                for item in items:
+                    n += 1 if await db.competitor_upsert(item) else 0
+                stored += n
+                info["parsed"] += len(parsed)
+                info["stored"] += n
+                info["skipped_manual"] += len(skipped)
+                info["via"] = info["via"] if info["via"] == "proxy" else via
+            except Exception as exc:
+                fail(str(exc)[:160] or type(exc).__name__)
     await db.competitor_prune()
-    summary = {"at": datetime.now(timezone.utc).isoformat(), "counts": counts, "stored": stored, "unmatched": unmatched[:40], "errors": errors}
+    summary = {"at": datetime.now(timezone.utc).isoformat(), "counts": counts, "stored": stored, "unmatched": unmatched[:40], "errors": errors,
+               "by_source": by_source, "proxy": bool(proxy)}
     await db.set_setting(LAST_SCRAPE, json.dumps(summary, separators=(",", ":")))
     return summary
 
