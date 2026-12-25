@@ -28,6 +28,7 @@ import models_catalog as mc
 import moderation
 import fal_client
 import kie_client
+import vmodel_client
 import provider_prices
 import reasoning_caps
 import reel
@@ -225,7 +226,7 @@ def telegram_models(kind, prices):
         return legacy[kind]
     selected = {}
     for spec in mc.CATALOG:
-        if spec.kind != kind or spec.hidden or spec.bot_only or spec.model in (mc.MOTION_MODEL, mc.V2V_MODEL):
+        if spec.kind != kind or spec.hidden or spec.bot_only or spec.provider == "vmodel" or spec.model in (mc.MOTION_MODEL, mc.V2V_MODEL):
             continue
         item = prices.get(spec.key)
         if not item or item.get("hidden"):
@@ -1286,7 +1287,7 @@ async def run_video(message: types.Message, uid: int, key: str, prompt: str, stu
                     max_credits: int | None = None):
     spec = mc.ALL[key]
     if telegram_jobs is not None:
-        if spec.kind != "video" or spec.hidden or spec.model in (mc.MOTION_MODEL, mc.V2V_MODEL):
+        if spec.kind != "video" or spec.hidden or spec.provider == "vmodel" or spec.model in (mc.MOTION_MODEL, mc.V2V_MODEL):
             await message.answer("Выбери доступную модель видео.")
             return
         return await queue_media(message, uid, spec, prompt, max_credits)
@@ -2592,6 +2593,22 @@ class WebBackend:
     async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None, to_disk=False):
         return await fal_client.generate_voice(mode, text, voice, sample, on_request=on_request, resume=resume, to_disk=to_disk)
 
+    async def vmodel(self, model, links, prompt="", on_request=None, resume=None):
+        """VModel.ai suite (face swap photo / video, talking photo): `links` = {role: signed https URL}. One provider, never a fallback: after the
+        task was created a lost status is UnknownOutcome (reconciliation). A saved id (vmodel:...) is polled again, never recreated.
+        -> vmodel_client.VModelResult."""
+        saved = str(resume) if resume else ""
+        remember = (lambda task_id: on_request(vmodel_client.TASK_PREFIX + task_id)) if on_request is not None else None
+        try:
+            data = await vmodel_client.run(model, links, "результат", prompt=prompt, on_request=remember,
+                                           resume=saved[len(vmodel_client.TASK_PREFIX):] if saved.startswith(vmodel_client.TASK_PREFIX) else None)
+        except AIError as error:
+            if vmodel_client.is_funds_error(error):   # our VModel account is empty: the job is refunded, the admins hear about it once per cooldown
+                await provider_balances.report_empty("vmodel")
+            raise
+        note_provider("vmodel")
+        return vmodel_client.VModelResult(data)
+
     async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False, ratio=None, last_frame=None, references=None):
         sound = {"audio": True} if audio else {}
 
@@ -2699,6 +2716,7 @@ def start_balance_monitor(bot):
                 await bot.send_message(admin, text)
             except Exception:
                 logging.getLogger(__name__).warning("balance alert was not delivered to one admin")
+    provider_balances.set_notifier(notify)
     return asyncio.create_task(provider_balances.monitor_loop(notify))
 
 

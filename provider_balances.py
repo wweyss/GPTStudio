@@ -23,6 +23,7 @@ MIN_REFRESH = 15                 # seconds: a manual refresh never hammers provi
 KIE_URL = "https://api.kie.ai/api/v1/chat/credit"
 DEEPSEEK_URL = "https://api.deepseek.com/user/balance"
 ALERT_KEY = "gs:balance_alert:"
+VMODEL_URL = "https://api.vmodel.ai/api/users/v1/balance"   # NOT verified: VMODEL_BALANCE_URL overrides it; when it answers nothing usable the check is skipped (`na`)
 
 _cache = {"at": 0.0, "rows": []}
 _memory = {}                     # cooldown fallback when Redis is unavailable: {provider: monotonic time}
@@ -72,6 +73,18 @@ def parse_deepseek(payload):
     return None
 
 
+def parse_vmodel(payload):
+    """USD from a VModel balance reply ({"result": {"balance": ..}} or flat); None when no known figure is present."""
+    body = payload.get("result") if isinstance(payload, dict) and isinstance(payload.get("result"), dict) else payload
+    if not isinstance(body, dict):
+        return None
+    for key in ("balance_usd", "balance", "credits", "remaining", "available"):
+        value = _num(body.get(key))
+        if value is not None:
+            return value
+    return None
+
+
 async def _fetch_one(session, name):
     key = provider_registry.api_key(name)
     proxy = openrouter_monitor._proxy() if provider_registry.use_proxy(name) else None
@@ -81,6 +94,9 @@ async def _fetch_one(session, name):
         return parse_kie(await _json(session, KIE_URL, key, proxy))
     if name == "deepseek":
         return parse_deepseek(await _json(session, DEEPSEEK_URL, key, proxy))
+    if name == "vmodel":
+        url = os.getenv("VMODEL_BALANCE_URL", "").strip()
+        return parse_vmodel(await _json(session, url if url.startswith("https://") else VMODEL_URL, key, proxy))
     return None
 
 
@@ -107,7 +123,7 @@ async def fetch_all():
                     log.warning("%s balance fetch failed: %s", name, type(error).__name__)
                     balance = None
                 if balance is None:
-                    row["status"] = "error"
+                    row["status"] = "na" if name == "vmodel" else "error"   # VModel's balance endpoint is optional: an unusable answer skips the check
                 else:
                     row["balance_usd"] = float(balance)
                     row["status"] = "low" if balance < limit else "ok"
@@ -162,6 +178,27 @@ async def reset_alert(name):
 def alert_text(row):
     return (f"🚨 Низкий баланс {row['label']}: ${row['balance_usd']:.2f} (порог ${row['threshold_usd']:.2f}).\n"
             "Пополни счёт, иначе генерации перестанут работать.")
+
+
+_notifier = None
+
+
+def set_notifier(fn):
+    """The admin-alert coroutine of main.start_balance_monitor (so a failed job can raise the same alert)."""
+    global _notifier
+    _notifier = fn
+
+
+async def report_empty(name):
+    """A provider refused a job because OUR account is empty: one admin alert per cooldown (shared with the low-balance alert)."""
+    if _notifier is None or not await claim_alert(name + ":empty"):
+        return False
+    label = provider_registry.PROVIDERS[name].label if name in provider_registry.PROVIDERS else name
+    try:
+        await _notifier(f"🚨 {label}: провайдер отказал из-за нулевого баланса. Задания возвращаются пользователям. Пополни счёт.")
+    except Exception:
+        log.warning("empty-balance alert was not delivered")
+    return True
 
 
 async def check_once(notify, *, fetch=None):

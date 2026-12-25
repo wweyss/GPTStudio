@@ -30,6 +30,7 @@ PROVIDERS = {p.name: p for p in (
     Provider("proxyapi", "ProxyAPI", "PROXYAPI_API_KEY", "PROXYAPI_BASE_URL", "https://api.proxyapi.ru/openai/v1", use_proxy=False, text_direct=True),
     Provider("kie", "Kie", "KIE_API_KEY", "", "https://api.kie.ai"),
     Provider("fal", "Fal", "FAL_KEY", "", "https://queue.fal.run"),
+    Provider("vmodel", "VModel", "VMODEL_API_TOKEN", "", "https://api.vmodel.ai"),   # media-only (face swap, talking photo): never a text link
 )}
 ORDER = tuple(PROVIDERS)
 

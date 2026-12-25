@@ -2596,7 +2596,7 @@ let _vpa=null,_vpb=null;function voicePrev(id){const s=el('span',{className:'vpr
  s.onclick=tog;s.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')tog(e)};return s}
 function videoRatioPill(d){const VR=[['','Авто','Выбирает нейросеть или берётся из кадра'],['16:9','16:9 · Широкий','YouTube'],['9:16','9:16 · Вертикально','Reels'],['1:1','1:1 · Квадрат','']];
  const p=popPill((panel,close)=>optList(panel,close,VR.map(([v,t,sub])=>[v,t,sub,false]),d.vratio||'',v=>{d.vratio=v;d.rid=null;lab()},'ratio'));
- const lab=()=>{const m=currentModel('video');p.hidden=!!(m&&(m.v2v||m.motion));p.setLabel(ico('ratio'),d.vratio||'Авто')};p.refresh=lab;lab();p.title='Формат';p.heading='Соотношение сторон';return p}
+ const lab=()=>{const m=currentModel('video');p.hidden=!!(m&&(m.v2v||m.motion||m.vmodel));p.setLabel(ico('ratio'),d.vratio||'Авто')};p.refresh=lab;lab();p.title='Формат';p.heading='Соотношение сторон';return p}
 function ratioPill(d,mode){if(mode==='video')return videoRatioPill(d);const rt=v=>v==='auto'?'Авто':v;
  const p=popPill((panel,close)=>optList(panel,close,mode==='video'?[['','Авто','Определяет нейросеть',false],...RATIOS.filter(x=>x[0]!=='auto').map(([r,t])=>[r,r+(t?' ('+t+')':''),'скоро',true])]:RATIOS.map(([r,t])=>[r,t&&r!=='auto'?r+' ('+t+')':(r==='auto'?'Авто':r),r==='auto'?'Решает нейросеть':'',false]),mode==='video'?'':(d.ratio||'auto'),v=>{d.ratio=v;lab()},'ratio'));
  const lab=()=>p.setLabel(ico('ratio'),mode==='video'?'Авто':rt(d.ratio||'auto'));lab();p.title='Формат';p.heading='Соотношение сторон';return p}
@@ -2612,7 +2612,7 @@ function hasSndRef(d,m){return !!(d&&m&&m.audio_toggle&&!(d.files&&d.files.lengt
 function keepRef(d,m){return !!(d&&d.keep&&hasSndRef(d,m))}   // «Сохранить звук»: the reference clip's own sound is muxed back onto the silent result
 function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'});
  const twin=m=>m&&m.audio_pair?groupSibs(m).find(x=>x.res===m.res&&x.seconds===m.seconds&&!!x.audio!==!!m.audio):null;
- const paint=()=>{const m=currentModel('video'),pr=twin(m),tog=!!(m&&m.audio_toggle)||!!pr,on=!!(m&&m.audio)&&!(m&&m.audio_toggle&&d.mute);b.hidden=!m||!!(m.v2v||m.motion);b.classList.toggle('astat',!tog);b.tabIndex=tog?0:-1;b.setAttribute('aria-disabled',String(!tog));
+ const paint=()=>{const m=currentModel('video'),pr=twin(m),tog=!!(m&&m.audio_toggle)||!!pr,on=!!(m&&m.audio)&&!(m&&m.audio_toggle&&d.mute);b.hidden=!m||!!(m.v2v||m.motion||m.vmodel);b.classList.toggle('astat',!tog);b.tabIndex=tog?0:-1;b.setAttribute('aria-disabled',String(!tog));
   const kp=keepRef(d,m);b.textContent=kp?'🎞 Сохранить звук':on?'🔊 Со звуком':'🔇 Без звука';b.title=kp?'Оригинальный звук из вашего видео (цена как «Без звука»)':tog?'Нажмите, чтобы '+(on?'отключить':'включить')+' звук'+(pr?' (цена изменится)':' (цена не меняется)'):on?'Звук входит в цену модели':'Эта модель создаёт видео без звука';b.setAttribute('aria-label','Звук: '+(kp?'сохранить звук из вашего видео':on?'со звуком':'без звука')+(tog?'':' (не переключается)'))};
  b.onclick=()=>{const m=currentModel('video'),pr=twin(m);if(pr){d.model=pr.key;d.rid=null;paint();onPick();return}if(!m||!m.audio_toggle)return;if(hasSndRef(d,m)){if(d.keep){d.keep=false;d.mute=false}else if(d.mute){d.keep=true}else d.mute=true}else d.mute=!d.mute;d.rid=null;paint();onPick()};b.refresh=paint;paint();return b}
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
@@ -2622,7 +2622,7 @@ function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=curren
    const rows=[5,10,15,20,25,30,60].filter(sec=>sec!==25||single).map(sec=>{const t=stitch(sec)?ten:ex(sec);return [String(sec),sec+' сек',t?t.price*(stitch(sec)?sec/10:1):(sec===5?'':'нет для этой модели'),!t||(stitch(sec)&&(!ten||refd))]});
    optList(panel,close,rows,String(cur),v=>{const sec=+v;if(stitch(sec)){d.long=sec;d.model=ten.key}else{d.long=0;d.model=ex(sec).key}d.rid=null;onPick()},'clock');return}
   optList(panel,close,sib.length?sib.map(x=>[x.key,x.seconds+' сек',x.price,false]):[['5','5 сек','',false],['10','10 сек','скоро',true]],sib.length?m.key:'5',v=>{if(sib.length){d.model=v;onPick()}},'clock')});
- p.refresh=()=>{const m=currentModel(k);p.hidden=!!(m&&(m.v2v||m.motion));p.setLabel(ico('clock'),(k==='video'&&d.long&&m&&m.seconds===10?d.long:((m&&m.seconds)||5))+' сек')};p.refresh();p.title='Длительность';p.heading='Длительность';return p}
+ p.refresh=()=>{const m=currentModel(k);p.hidden=!!(m&&(m.v2v||m.motion||m.vmodel));p.setLabel(ico('clock'),(k==='video'&&d.long&&m&&m.seconds===10?d.long:((m&&m.seconds)||5))+' сек')};p.refresh();p.title='Длительность';p.heading='Длительность';return p}
 // photos per request (1 / 2 / 4): the price line multiplies on the fly; the server re-checks 1..4 and re-prices
 function countPill(d,onPick,unit){const OPTS=[1,2,4];if(!OPTS.includes(d.count))d.count=1;
  const p=popPill((panel,close)=>optList(panel,close,OPTS.map(n=>[String(n),String(n),unit?unit()*n:(n>1?'×'+n+' к цене':''),false]),String(d.count),v=>{d.count=+v;d.rid=null;p.refresh();onPick()},'grid'));
@@ -2891,7 +2891,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
   outlineB=el('button',{type:'button',className:'ibtn'+(d.outline?' on':''),textContent:'Белый контур','aria-pressed':String(!!d.outline),hidden:!cutLocal(d,currentModel(k))});
   outlineB.onclick=()=>{d.outline=!d.outline;d.rid=null;outlineB.classList.toggle('on',d.outline);outlineB.setAttribute('aria-pressed',String(d.outline))};pills.append(outlineB);   // one «Сценарий» pill (the strip toggle, added by showcase()) and the speed/quality choice lives in the model picker: no duplicates
  }else{
-  if(k==='images'){resP=resolutionPill(d,()=>upd());pills.append(countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),ratioPill(d,'image'),resP);
+  if(k==='images'){resP=resolutionPill(d,()=>upd());const cpI=countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),rpI=ratioPill(d,'image');pills.append(cpI,rpI,resP);
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Фото-референс'});
    const up=el('div',{className:'uup uframe',hidden:true});const th=el('div',{className:'uthumbs'});
    const fb=el('button',{type:'button',className:'uplus','aria-label':'Фото-референс','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
@@ -2903,7 +2903,20 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
    fb.onclick=()=>{if(fb.classList.contains('locked')){fb.classList.add('tip');clearTimeout(fb._t);fb._t=setTimeout(()=>fb.classList.remove('tip'),2200);return}up.hidden=!up.hidden;fb.setAttribute('aria-expanded',String(!up.hidden))};
    // a model without reference photos: the same «+», dimmed (plain cursor, glass hint on hover / tap), never a padlock
    const sync=()=>{const ok=!!(currentModel(k)||{}).ref;fb.classList.toggle('locked',!ok);fb.setAttribute('aria-disabled',String(!ok));fb.dataset.tip=ok?'':'Недоступно для выбранной модели';fb.title='';fb.setAttribute('aria-label',ok?'Фото-референс':'Недоступно для выбранной модели');const pl=fb.querySelector('.pl');pl.textContent='+';if(!ok){up.hidden=true;fb.setAttribute('aria-expanded','false')}else if(d.files.length)up.hidden=false};
-   up.append(el('div',{className:'urow'},th,addB,cnt),el('div',{className:'uhint',textContent:'Необязательно: до '+REF_MAX+' фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);ctx.onModel=()=>{sync();ctx.warn()};draw();sync();if(d.openUp){d.openUp=0;if(!fb.classList.contains('locked')){up.hidden=false;fb.setAttribute('aria-expanded','true')}}}
+   up.append(el('div',{className:'urow'},th,addB,cnt),el('div',{className:'uhint',textContent:'Необязательно: до '+REF_MAX+' фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);
+   // «Замена лица (Фото)» (VModel): two tiles — the donor face and the target photo — instead of the optional reference strip; the prompt stays optional
+   const vup=el('div',{className:'uup uframe vslots',role:'group','aria-label':'Замена лица: фото',hidden:true}),VIL={faceswap_photo:{ref_image:'Лицо-донор',ref_target:'Целевое фото'},bg_remove:{ref_image:'Фото'},upscale_4k:{ref_image:'Фото'},try_on:{ref_image:'Фото модели',ref_target:'Фото товара'},clothing_change:{ref_image:'Фото человека'}},
+    FSI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/></svg>';
+   head.push(vup);d.refs=d.refs||{};
+   const vmDraw=()=>{const m=currentModel(k)||{},on=!!m.vmodel,L=VIL[m.key]||{},FS=(m.inputs||[]).map(id=>({id,label:L[id]||'Фото',full:(L[id]||'Фото')+' (JPG, PNG до 10 МБ)'}));vup.hidden=!on;cpI.hidden=on;rpI.hidden=on;fb.hidden=on;if(!on)return;up.hidden=true;vup.textContent='';
+    FS.forEach(sl=>{const f=d.refs[sl.id],t=el('button',{type:'button',className:'vtile'+(f?' on':''),title:sl.full,'aria-label':sl.full}),x=el('span',{className:'vx',textContent:'×',role:'button','aria-label':'Убрать: '+sl.label});
+     x.onclick=e=>{e.stopPropagation();delete d.refs[sl.id];vmDraw()};
+     if(f){const u=URL.createObjectURL(f),im=el('img',{src:u,alt:sl.label});im.onload=()=>URL.revokeObjectURL(u);t.append(im,x)}
+     else{t.append(el('span',{className:'vi',innerHTML:FSI}),el('small',{textContent:sl.label}));t.onclick=()=>{const pi=el('input',{type:'file',accept:'image/jpeg,image/png'});pi.onchange=()=>{const f2=pi.files[0];if(!f2)return;if(!/^image\/(jpeg|png)$/.test(f2.type)||f2.size>10485760){say('Только JPG, PNG до 10 МБ.');return}say('');d.refs[sl.id]=f2;vmDraw()};pi.click()}}
+     vup.append(t)});
+    if(ctx.syncPrice)ctx.syncPrice()};
+   comp.addEventListener('gs-accepted',vmDraw);
+   ctx.onModel=()=>{sync();vmDraw();ctx.warn()};draw();sync();vmDraw();if(d.openUp){d.openUp=0;if(!fb.classList.contains('locked')){up.hidden=false;fb.setAttribute('aria-expanded','true')}}}
   if(k==='video'){
    // compact strip of reference tiles above the prompt: only the slots the selected model really takes (`inputs` of the catalog).
    // images[] = [first frame, last frame]; d.refs = {ref_image, ref_video, ref_audio} (reference-to-video, never together with frames)
@@ -2914,7 +2927,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
     {id:'ref_image',label:'Референс-картинка',full:'Референс-картинка (JPG, PNG до 10 МБ)',type:'image',ref:1,max:10485760},
     {id:'ref_video',label:'Референс-видео',full:'Референс-видео (MP4, 2–30 с, до 50 МБ)',type:'video',ref:1,max:52428800},
     {id:'ref_audio',label:'Референс-аудио',full:'Референс-аудио (MP3 или WAV, 2–15 с, до 10 МБ)',type:'audio',ref:1,max:10485760}];
-   const VL={ref_image:{label:'Референс',full:'Референс-картинка, по желанию (JPG, PNG до 10 МБ)'},ref_video:{label:'Исходное видео',full:'Исходное видео (MP4, 3–20 с, до 50 МБ)'}},MOL={ref_image:{label:'Персонаж',full:'Персонаж · только JPG, PNG (до 10 МБ)'},ref_video:{label:'Видео движения',full:'Видео · только MP4 (3–30 сек, до 50 МБ)'}},MC_FMT='Для Motion Control загрузите фото в JPG/PNG и видео только в формате MP4',MC_KEY='kling26mc_720',cm=()=>currentModel(k)||{},mo=()=>!!(cm().v2v||cm().motion),lab=sl=>{const L=cm().motion?MOL:cm().v2v?VL:null;return L&&L[sl.id]?{...sl,...L[sl.id]}:sl};
+   const VL={ref_image:{label:'Референс',full:'Референс-картинка, по желанию (JPG, PNG до 10 МБ)'},ref_video:{label:'Исходное видео',full:'Исходное видео (MP4, 3–20 с, до 50 МБ)'}},MOL={ref_image:{label:'Персонаж',full:'Персонаж · только JPG, PNG (до 10 МБ)'},ref_video:{label:'Видео движения',full:'Видео · только MP4 (3–30 сек, до 50 МБ)'}},MC_FMT='Для Motion Control загрузите фото в JPG/PNG и видео только в формате MP4',MC_KEY='kling26mc_720',VMLB={faceswap_video:{ref_image:{label:'Лицо-донор',full:'Лицо-донор (JPG, PNG до 10 МБ)'},ref_video:{label:'Целевое видео',full:'Целевое видео (MP4, 2–30 с, до 50 МБ)'}},talking_photo:{ref_image:{label:'Фото персонажа',full:'Фото персонажа (JPG, PNG до 10 МБ)'},ref_audio:{label:'Аудио (голос/речь)',full:'Аудио с речью (MP3 или WAV, 2–30 с, до 10 МБ)'}}},cm=()=>currentModel(k)||{},mo=()=>!!(cm().v2v||cm().motion||cm().vmodel),lab=sl=>{const L=cm().motion?MOL:cm().v2v?VL:cm().vmodel?VMLB[cm().key]:null;return L&&L[sl.id]?{...sl,...L[sl.id]}:sl};
    const RTYPE={image:/^image\/(jpeg|png|webp)$/,video:/^video\/mp4$/,audio:/^audio\/(mpeg|mp3|wav|x-wav|wave)$/};
    // the extension decides (browsers often leave HEIC / MOV without a MIME type); WEBP / HEIC references are turned into JPG on the server
    const EXTS=sl=>sl.type==='image'?(sl.ref?/^(jpe?g|png|webp|heic|heif)$/:/^(jpe?g|png|webp)$/):sl.type==='video'?/^mp4$/:/^(mp3|wav)$/;
@@ -2930,11 +2943,11 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
      if(!okType(f,sl)){toast('Неподдерживаемый формат файла. Загрузите фото в формате JPG/PNG и видео в формате MP4.');return}
      if(f.size>(sl.max||10485760)){say(sl.full+'.');return}
      if(size(f)>(sl.ref?REF_TOTAL_V:REF_TOTAL)){say('Общий размер файлов — не больше '+(sl.ref?58:24)+' МБ.');return}
-     if(sl.ref&&sl.type!=='image'){const sec=await mediaSeconds(f,sl.type),lo=mo()?3:2,hi=cm().motion?30:cm().v2v?20:30;if(!(sec>0)){say('Не удалось прочитать длительность файла.');return}if(sec<lo||sec>hi){say(sl.label+': длительность от '+lo+' до '+hi+' секунд.');return}f._sec=sec}
+     if(sl.ref&&sl.type!=='image'){const sec=await mediaSeconds(f,sl.type),lo=cm().vmodel?2:mo()?3:2,hi=cm().motion?30:cm().v2v?20:30;if(!(sec>0)){say('Не удалось прочитать длительность файла.');return}if(sec<lo||sec>hi){say(sl.label+': длительность от '+lo+' до '+hi+' секунд.');return}f._sec=sec}
      say('');if(sl.ref)d.refs[sl.id]=f;else d.files[sl.i]=f;
-    if(sl.id==='ref_video'||sl.id==='ref_audio'){d.keep=true;d.mute=false}   // «Сохранить звук» is the default once a reference clip / recording is attached
+    if((sl.id==='ref_video'||sl.id==='ref_audio')&&!cm().vmodel){d.keep=true;d.mute=false}   // «Сохранить звук» is the default once a reference clip / recording is attached
     if(sl.ref&&d.long>10){const c=cm();d.long=0;d.rid=null;if(durP)durP.refresh();toast('В '+(c.group==='wan'?'HappyWan':c.name)+' референсы до 10 сек (выбрано 10 сек). Для роликов 20–30 сек с референсом выберите Kling 4.0 Flash V2V или Kling Motion Control')}
-    if(sl.id==='ref_video'&&!d.long&&!cm().v2v&&!cm().motion){const m0=cm(),sb=siblings(m0).filter(x=>(x.inputs||[]).includes('ref_video')),t=sb.find(x=>x.seconds>=f._sec)||sb[sb.length-1];if(t&&t.key!==m0.key){d.model=t.key;d.rid=null;if(durP)durP.refresh();toast('Длительность '+(t.seconds>m0.seconds?'увеличена':'изменена')+' до '+t.seconds+' с под референс-видео')}}
+    if(sl.id==='ref_video'&&!d.long&&!cm().v2v&&!cm().motion&&!cm().vmodel){const m0=cm(),sb=siblings(m0).filter(x=>(x.inputs||[]).includes('ref_video')),t=sb.find(x=>x.seconds>=f._sec)||sb[sb.length-1];if(t&&t.key!==m0.key){d.model=t.key;d.rid=null;if(durP)durP.refresh();toast('Длительность '+(t.seconds>m0.seconds?'увеличена':'изменена')+' до '+t.seconds+' с под референс-видео')}}
     draw()};
    const pick=(sl)=>{const mc=!!cm().motion,fi=el('input',{type:'file',accept:sl.type==='image'?(mc?'.jpg,.jpeg,.png,image/jpeg,image/png':'image/jpeg,image/png,image/webp'):sl.type==='video'?(mc?'.mp4,video/mp4':'video/mp4'):'audio/mpeg,audio/wav,.mp3,.wav'});fi.onchange=()=>take(sl,fi.files[0]);fi.click()};
    // Motion Control only: a file dropped on the composer goes to the matching slot (photo or clip); other formats are refused with the same toast
@@ -2958,12 +2971,12 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
      else{t.append(el('span',{className:'vi',innerHTML:IC[sl.type]}),el('small',{textContent:sl.label}));t.onclick=()=>pick(sl)}
      up.append(t)});
     // muted «Motion Control» tile: the explicit way into the model (any other video model); a click switches to it, nothing is attached or sent
-    const mcm=!cm().motion&&studioModels(k).find(x=>x.key===MC_KEY&&!x.unavailable&&!x.soon),vis=have.length>0||!!mcm;
+    const mcm=!cm().motion&&!cm().vmodel&&studioModels(k).find(x=>x.key===MC_KEY&&!x.unavailable&&!x.soon),vis=have.length>0||!!mcm;
     if(mcm){const tt='Перенос движения: только в модели Kling 2.6 Motion Control',t=el('button',{type:'button',className:'vtile vmuted',title:tt,'aria-label':tt,'aria-disabled':'true'},el('span',{className:'vi',innerHTML:IC.video}),el('small',{textContent:'Перенос движения'}));
      t.onclick=async()=>{if(!await askConfirm('Перенос движения работает только в модели Kling 2.6 Motion Control. Переключиться на неё?','Переключить'))return;d.model=mcm.key;d.rid=null;d.long=0;d.vopen=true;route()};up.append(t)}
     const open=vis&&(mo()||!!d.vopen||any());up.hidden=!open;
-    const vid=have.includes('ref_video')?'Видео: MP4 ('+(mo()?3:2)+'–'+(cm().motion?30:cm().v2v?20:30)+' сек)':'';
-    hint.textContent=cm().motion?'Персонаж · только JPG, PNG  ·  Видео · только MP4 (3–30 сек)':[have.some(x=>x==='ref_image'||x==='start_frame')?'Фото: JPG, PNG':'',vid].filter(Boolean).join(' · ');hint.hidden=!open||!hint.textContent;fb.hidden=!vis;fb.setAttribute('aria-expanded',String(open));fb.classList.toggle('on',any());ctx.warn();if(ctx.syncPrice)ctx.syncPrice();vpills.forEach(x=>x.refresh())};
+    const vid=have.includes('ref_video')?'Видео: MP4 ('+(cm().vmodel?2:mo()?3:2)+'–'+(cm().motion?30:cm().v2v?20:30)+' сек)':'';
+    hint.textContent=cm().vmodel?'Лицо · JPG, PNG  ·  '+(have.includes('ref_video')?'Видео · MP4 (2–30 сек), звук сохранится':have.includes('ref_audio')?'Аудио · MP3 или WAV (2–30 сек)':'Целевое фото · JPG, PNG'):cm().motion?'Персонаж · только JPG, PNG  ·  Видео · только MP4 (3–30 сек)':[have.some(x=>x==='ref_image'||x==='start_frame')?'Фото: JPG, PNG':'',vid].filter(Boolean).join(' · ');hint.hidden=!open||!hint.textContent;fb.hidden=!vis;fb.setAttribute('aria-expanded',String(open));fb.classList.toggle('on',any());ctx.warn();if(ctx.syncPrice)ctx.syncPrice();vpills.forEach(x=>x.refresh())};
    comp.addEventListener('gs-accepted',()=>{draw()});
    fb.onclick=()=>{d.vopen=!(d.vopen||any());draw()};
    head.push(up,hint);ctx.onModel=draw;draw();
@@ -3100,7 +3113,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  d.prompt=($('st-prompt')||{}).value??d.prompt;let text=d.prompt.trim();
  const pl=presetList(d).map(x=>(state.presets||[]).find(p=>p.key===x)).filter(Boolean),pr=pl.length?{needs_text:pl.some(p=>p.needs_text)}:null;
  if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if((presetList(d).length>1||d.preset==='upscale')&&d.files.length>1){notice('Для нескольких действий и апскейла оставьте одно фото.');return}if(cutLocal(d,m)&&d.files.length>1){notice('Для быстрого удаления фона оставьте одно фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
- else if(!text&&!(k==='music'&&d.mmode==='lyrics'&&(d.tags||[]).length)){notice('Введите запрос.');return}
+ else if(!text&&!(m&&m.vmodel&&!m.need_prompt)&&!(k==='music'&&d.mmode==='lyrics'&&(d.tags||[]).length)){notice('Введите запрос.');return}
  if((k==='images'||k==='video')&&d.enhOn&&text!==d.enhDone){const orig0=text;const g=$('st-go');if(g)g.disabled=true;let r=null;try{r=await enhancePrompt(k,d,text,notice)}finally{if(g)g.disabled=false}if(!r)return;text=r.trim()||text;d.enhDone=text;d.prompt=text;const t0=$('st-prompt');if(t0){t0.value=text;t0.dispatchEvent(new Event('input'));showEnhanced(t0,orig0,text,d.enhMode)}try{await refresh()}catch(e){}}
  if((k==='images'||k==='video')&&prefOn('gs.pref.enh',false)&&text.length<200)text=autoEnh(k,text);
  if(k==='images'&&d.style)text=styleText(text,d.style,(m&&m.maxprompt)||MEDIA_MAX);
@@ -3110,16 +3123,18 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k!=='chat'&&k!=='music'&&k!=='voice'&&m&&m.maxprompt&&text.length>m.maxprompt){notice('Для модели «'+m.name+'» запрос — до '+m.maxprompt+' знаков (сейчас '+text.length+'). Сократите текст или выберите другую модель.');return}
  if(k==='video'&&m&&m.v2v&&!(d.refs||{}).ref_video){notice('Видео в видео: добавьте исходное видео (3–20 секунд).');return}
  if(k==='video'&&m&&m.motion&&!((d.refs||{}).ref_image&&(d.refs||{}).ref_video)){notice('Motion Control: добавьте фото персонажа и видео с движением.');return}
+ if(m&&m.vmodel&&(k==='video'||k==='images')&&!(m.inputs||[]).every(id=>(d.refs||{})[id])){notice(m.key==='faceswap_photo'?'Замена лица: добавьте лицо-донора и целевое фото.':m.key==='try_on'?'Примерка: добавьте фото модели и фото товара.':m.kind==='image'||['bg_remove','upscale_4k','clothing_change'].includes(m.key)?'Добавьте фото для обработки.':m.key==='faceswap_video'?'Замена лица: добавьте лицо-донора и целевое видео (2–30 секунд).':'Говорящее фото: добавьте фото персонажа и аудио с речью (2–30 секунд).');return}
  const local=k==='editor'&&cutLocal(d,m);let cut=null;
  if(local){if(state.cutting)return;const g=$('st-go');state.cutting=true;if(g){g.disabled=true;g.setAttribute('aria-busy','true')}notice('Мгновенно удаляем фон...');
   try{cut=await GSCutout.cutout(d.files[0],{outline:!!d.outline})}catch(e){notice(e&&e.user?e.message:'Не удалось вырезать фон. Выберите «Качество».');return}finally{state.cutting=false;if(g){g.disabled=false;g.removeAttribute('aria-busy')}}}
  d.rid=d.rid||rid();const fd=new FormData();fd.append('action',ACTION[k]);fd.append('request_id',d.rid);fd.append('prompt',text);
  if(local){fd.append('edit_tier','local');fd.append('edit_preset','rmbg');fd.append('images[]',new File([cut],'cutout.png',{type:'image/png'}))}else if(k==='editor'){fd.append('edit_tier',d.preset==='upscale'?'upscale':(m&&m.edit_tier)||'speed');fd.append('edit_preset',d.preset||'custom');d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
- if(k==='images'){fd.append('ratio',d.ratio||'auto');const rs=activeRes(k,d,m);if(rs)fd.append('resolution',rs)}
+ if(k==='images'&&!m.vmodel){fd.append('ratio',d.ratio||'auto');const rs=activeRes(k,d,m);if(rs)fd.append('resolution',rs)}
+ if(k==='images'&&m.vmodel)(m.inputs||[]).forEach(id=>{if(d.refs&&d.refs[id])fd.append(id,d.refs[id])});
  if(k==='images'&&m.ref)d.files.forEach(f=>fd.append('images[]',f));
- if((k==='images'||k==='editor')&&!local)fd.append('count',String(k==='editor'&&(presetList(d).length>1||d.preset==='upscale')?1:[1,2,4].includes(d.count)?d.count:1));
+ if((k==='images'||k==='editor')&&!local&&!m.vmodel)fd.append('count',String(k==='editor'&&(presetList(d).length>1||d.preset==='upscale')?1:[1,2,4].includes(d.count)?d.count:1));
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
- if(k==='video'&&d.vratio&&!(m.v2v||m.motion))fd.append('ratio',d.vratio);
+ if(k==='video'&&d.vratio&&!(m.v2v||m.motion||m.vmodel))fd.append('ratio',d.vratio);
  if(k==='video'&&m.audio_toggle&&d.mute&&!keepRef(d,m))fd.append('audio','0');
  if(k==='video'&&keepRef(d,m))fd.append('keep_ref_audio','1');
  if(k==='video'&&d.trend)fd.append('trend',String(d.trend));
@@ -3128,7 +3143,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k==='music'&&d.mmode==='lyrics'&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim().slice(0,({minimax_music:600,ace_step:2000})[m.key]||3000));
  if(k==='music'&&m.key==='suno'&&d.cover&&d.cvFile)fd.append('sample',d.cvFile);
  if(k==='voice'){if(m.key==='voice_clone')fd.append('sample',d.sample);else fd.append('voice',d.voice||'')}
- const b=$('st-go'),origin=b?.closest('form'),sentFiles=d.files.slice(),sentRefs=k==='video'&&d.refs?Object.values(d.refs):[],sentPrompt=d.prompt,sentLyrics=d.lyrics,sentEpoch=GQ.epoch;
+ const b=$('st-go'),origin=b?.closest('form'),sentFiles=d.files.slice(),sentRefs=(k==='video'||(k==='images'&&m.vmodel))&&d.refs?Object.values(d.refs):[],sentPrompt=d.prompt,sentLyrics=d.lyrics,sentEpoch=GQ.epoch;
  const snap={k,d:{...d,files:sentFiles,refs:{...(d.refs||{})},rid:null,enhDone:null}};   // «Повторить» on a failed card restores exactly this
  if(b){b.disabled=true;b.classList.remove('retry');b.setAttribute('aria-busy','true')}
  notice('Отправляем запрос…');
@@ -4194,16 +4209,16 @@ const mediaSeconds=(f,tag)=>new Promise(res=>{const u=URL.createObjectURL(f),m=d
 let danceRun=0;
 async function danceToStudio(t){const run=++danceRun;
  if(typeof closeTrendLightbox==='function')closeTrendLightbox(true);
- const m=studioModels('video').find(x=>x.key==='kling26mc_720');
- if(!m){toast('Этот танец сейчас недоступен: модель Motion Control временно отключена.');return}
+ const swap=t.model==='faceswap_video',m=studioModels('video').find(x=>x.key===(swap?'faceswap_video':'kling26mc_720'));
+ if(!m){toast(swap?'Эта карточка сейчас недоступна: модель «Замена лица (Видео)» временно отключена.':'Этот танец сейчас недоступен: модель Motion Control временно отключена.');return}
  // a guest may be reloaded by the sign-in redirect, which loses the File: the card id brings it back (restoreDance)
  try{if(state.user)sessionStorage.removeItem('gs.dance');else sessionStorage.setItem('gs.dance',String(t.id))}catch(e){}
  toast('Загружаем видео движения…');let clip=null;
- try{const r=await fetch(t.drive_url,{credentials:'same-origin'});if(r.ok){const f=new File([await r.blob()],'dance.mp4',{type:'video/mp4'}),sec=await mediaSeconds(f,'video');if(sec>=3&&sec<=30){f._sec=sec;clip=f}}}catch(e){}
+ try{const r=await fetch(t.drive_url,{credentials:'same-origin'});if(r.ok){const f=new File([await r.blob()],'dance.mp4',{type:'video/mp4'}),sec=await mediaSeconds(f,'video');if(sec>=(swap?2:3)&&sec<=30){f._sec=sec;clip=f}}}catch(e){}
  if(run!==danceRun)return;   // another card was chosen meanwhile
  const d=draftOf('video');Object.assign(d,{trend:t.audio_url?Number(t.id)||0:0,model:m.key,prompt:t.prompt||'',files:[],refs:clip?{ref_video:clip}:{},refHold:{},fHold:null,endHold:null,long:0,rid:null,vratio:'',vopen:true});
  if(location.hash==='#video')await route();else location.hash='#video';
- toast(clip?'Видео движения подставлено — добавьте фото персонажа.':'Не удалось загрузить видео движения. Нажмите «Повторить» ещё раз или добавьте своё видео.')}
+ toast(clip?(swap?'Видео подставлено — добавьте своё фото с лицом.':'Видео движения подставлено — добавьте фото персонажа.'):'Не удалось загрузить видео движения. Нажмите «Повторить» ещё раз или добавьте своё видео.')}
 async function restoreDance(){let id='';try{id=sessionStorage.getItem('gs.dance')||''}catch(e){}
  if(!id||!state.user)return false;try{sessionStorage.removeItem('gs.dance')}catch(e){}
  const t=(await trendPool()).find(x=>String(x.id)===id&&x.drive_url);

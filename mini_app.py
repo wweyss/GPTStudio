@@ -296,7 +296,12 @@ MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (M
 COVER_SECONDS = (3.0, 120.0)
 MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
 WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
-REF_LIMITS = {"ref_image": MAX_IMAGE_FILE, "ref_video": 50 * 1024 * 1024, "ref_audio": 10 * 1024 * 1024}   # reference media of a video request (bytes per file)
+REF_LIMITS = {"ref_image": MAX_IMAGE_FILE, "ref_target": MAX_IMAGE_FILE, "ref_video": 50 * 1024 * 1024, "ref_audio": 10 * 1024 * 1024}   # reference media of a video request (bytes per file)
+VMODEL_FORM_HINT = {"faceswap_photo": "Замена лица: загрузите лицо-донора и целевое фото.",
+                    "faceswap_video": "Замена лица: загрузите лицо-донора и целевое видео (2–30 секунд).",
+                    "talking_photo": "Говорящее фото: загрузите фото персонажа и аудио с речью (2–30 секунд).",
+                    "bg_remove": "Удаление фона: загрузите одно фото.", "upscale_4k": "Улучшение качества: загрузите одно фото.",
+                    "try_on": "Примерка: загрузите фото модели и фото товара.", "clothing_change": "Смена одежды: загрузите фото человека."}
 VIDEO_RATIOS = ("16:9", "9:16", "1:1")
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/gs-presets.js": "docs/gs-presets.js", "/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/gs-support.js": "docs/gs-support.js", "/gs-cutout.js": "docs/gs-cutout.js", "/gs-trend.js": "docs/gs-trend.js", "/static/trends/index.json": "static/trends/index.json", "/gs-support.css": "docs/gs-support.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
@@ -530,7 +535,7 @@ def check_reference_media(name, data, low, high, *, mov=False):
     """(bytes, mime, seconds-or-None) of one video reference file or FormError: a photo by its signature, an MP4 / MP3 / WAV by its real container
     and a length of low..high seconds (read from the file itself, never from the browser)."""
     from ai_provider import sniff_image_mime
-    if name == "ref_image":
+    if name in ("ref_image", "ref_target"):
         mime = sniff_image_mime(data)
         if mime == "image/webp" or (data[4:8] == b"ftyp" and data[8:12] in HEIF_BRANDS):
             return photo_to_jpeg(data), "image/jpeg", None
@@ -612,6 +617,12 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     if ("continue" in fields or "length" in fields or "reasoning" in fields or "role" in fields) and action != "text_request":
         raise FormError("Неподдерживаемый параметр.")
     out = {"action": action, "request_id": rid, "prompt": prompt}
+    vmodel_specs = {s.key: s for s in (*IMAGE_WEB, *VIDEO_WEB) if s.provider == "vmodel"} if browser and action == "generate" else {}   # face swap / talking photo: files, the prompt is optional
+    if not prompt and fields.get("model") in vmodel_specs:
+        from models_catalog import VMODEL_DEFAULT_PROMPT, VMODEL_PROMPT_REQUIRED
+        if fields["model"] in VMODEL_PROMPT_REQUIRED:
+            raise FormError("Опишите, какую одежду нужно надеть.")
+        prompt = out["prompt"] = VMODEL_DEFAULT_PROMPT.get(fields["model"]) or vmodel_specs[fields["model"]].title
     voice_specs = {s.key: s for s in VOICE_WEB} if browser and action == "generate" else {}
     cover = browser and action == "generate" and fields.get("model") == "suno" and bool(samples)   # Suno Upload & Cover: one vocal demo
     if ("voice" in fields or samples) and fields.get("model") not in voice_specs and not cover:
@@ -653,7 +664,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         if video_units(vspec, int(fields["duration"]) if str(fields.get("duration", "")).isdigit() else None) != 1:
             raise FormError("Последний кадр доступен только для видео 5 или 10 секунд.")
     if refs:   # reference media of a video request: only a model whose catalog `inputs` lists the slot, one 5/10 s clip, never together with start / end frames
-        spec = video_specs.get(fields.get("model")) if browser and action == "generate" else None
+        spec = {**video_specs, **vmodel_specs}.get(fields.get("model")) if browser and action == "generate" else None
         if spec is None:
             raise FormError("Неподдерживаемый параметр.")
         for name in refs:
@@ -664,7 +675,10 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         if "ref_audio" in refs and "ref_image" not in refs and "ref_video" not in refs:
             raise FormError("Референс-аудио нужно сочетать с картинкой или видео.")
         from models_catalog import MOTION_MODEL, REF_VIDEO_SECONDS, V2V_MODEL, video_units
-        if spec.model == V2V_MODEL:   # Kling 4.0 Flash video-to-video: the source clip (3-20 s) is required, the photo optional; the clip's length is the price, not a 5/10 s slot
+        if spec.provider == "vmodel":   # exactly the model's two inputs; the clip's length / the speech is the product, never a 5/10 s slot
+            if set(refs) != set(spec.inputs) or "duration" in fields:
+                raise FormError(VMODEL_FORM_HINT[spec.key])
+        elif spec.model == V2V_MODEL:   # Kling 4.0 Flash video-to-video: the source clip (3-20 s) is required, the photo optional; the clip's length is the price, not a 5/10 s slot
             if "ref_video" not in refs or "duration" in fields:
                 raise FormError("Видео в видео: загрузите исходное видео (3–20 секунд).")
         elif spec.model == MOTION_MODEL:   # Kling 2.6 Motion Control: exactly the character photo + the driving clip (3-30 s); its length is the price
@@ -743,6 +757,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         return out
     if not 1 <= len(prompt) <= media_max:
         raise FormError(f"Описание должно содержать от 1 до {media_max} символов.")
+    if action == "generate" and not refs and fields.get("model") in vmodel_specs:
+        raise FormError(VMODEL_FORM_HINT[fields["model"]])
     if action == "generate" and not refs and fields.get("model") == "kling4_v2v":
         raise FormError("Видео в видео: загрузите исходное видео (3–20 секунд).")
     if action == "generate" and not refs and fields.get("model") in ("kling26mc_720", "kling26mc_1080"):
@@ -772,9 +788,10 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         elif "lyrics" in fields:
             raise FormError("Текст песни доступен только для музыки.")
         if refs:
-            from models_catalog import MOTION_MODEL, MOTION_SECONDS, V2V_MODEL, V2V_SECONDS
-            vs = video_specs.get(fields.get("model"))
-            span = V2V_SECONDS if vs and vs.model == V2V_MODEL else MOTION_SECONDS if vs and vs.model == MOTION_MODEL else REF_VIDEO_SECONDS
+            from models_catalog import FACESWAP_SECONDS, FACESWAP_VIDEO_MODEL, MOTION_MODEL, MOTION_SECONDS, TALKING_MODEL, TALKING_SECONDS, V2V_MODEL, V2V_SECONDS
+            vs = {**video_specs, **vmodel_specs}.get(fields.get("model"))
+            span = (V2V_SECONDS if vs and vs.model == V2V_MODEL else MOTION_SECONDS if vs and vs.model == MOTION_MODEL
+                    else FACESWAP_SECONDS if vs and vs.model == FACESWAP_VIDEO_MODEL else TALKING_SECONDS if vs and vs.model == TALKING_MODEL else REF_VIDEO_SECONDS)
             out["refs"] = {name: check_reference_media(name, data, *span, mov=bool(vs) and vs.model == MOTION_MODEL) for name, data in refs.items()}
         if video_frame:
             mimes = [sniff_image_mime(data) for data in images]
