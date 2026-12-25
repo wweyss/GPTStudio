@@ -14,6 +14,8 @@ import time
 from datetime import datetime, timezone
 from decimal import Decimal
 
+from urllib.parse import urljoin, urlsplit
+
 import aiohttp
 
 import margin_watchdog
@@ -25,7 +27,7 @@ import provider_prices
 log = logging.getLogger(__name__)
 
 SOURCES = {"gptunnel": "GPTunneL", "syntx": "Syntx AI", "24ai": "24AI"}
-PAGES = (("image", "https://gptunnel.ru/ru/prices/image"), ("video", "https://gptunnel.ru/ru/prices/video"))
+PAGES = (("image", "https://www.gptunnel.ru/ru/prices/image"), ("video", "https://www.gptunnel.ru/ru/prices/video"))
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 MAX_PAGE_BYTES = 3_000_000
 UNITS = {"\u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u0435": "image", "\u0441\u0435\u043a": "sec"}   # "izobrazhenie", "sek"
@@ -181,15 +183,35 @@ def sanity(parsed, previous_count):
 
 
 # ------------------------------------------------------------------------------------------------ scraping
+MAX_REDIRECTS = 5
+ALLOWED_HOSTS = {"gptunnel.ru", "www.gptunnel.ru"}
+
+
+def _safe_url(url):
+    u = urlsplit(url)
+    return u.scheme == "https" and (u.hostname or "").lower() in ALLOWED_HOSTS
+
+
 async def fetch_page(session, url):
-    async with session.get(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "ru-RU,ru;q=0.9"}, allow_redirects=False,
-                           timeout=aiohttp.ClientTimeout(total=20)) as resp:
-        if resp.status != 200:
-            raise RuntimeError(f"HTTP {resp.status}")
-        body = await resp.content.read(MAX_PAGE_BYTES + 1)
-        if len(body) > MAX_PAGE_BYTES:
-            raise RuntimeError("page too large")
-        return body.decode(resp.get_content_charset() or "utf-8", errors="replace")
+    """GET with manual redirects: only https on gptunnel.ru / www.gptunnel.ru, at most MAX_REDIRECTS hops."""
+    for _ in range(MAX_REDIRECTS + 1):
+        if not _safe_url(url):
+            raise RuntimeError("redirect to a foreign host")
+        async with session.get(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "ru-RU,ru;q=0.9"}, allow_redirects=False,
+                               timeout=aiohttp.ClientTimeout(total=20)) as resp:
+            if resp.status in (301, 302, 303, 307, 308):
+                loc = resp.headers.get("Location")
+                if not loc:
+                    raise RuntimeError(f"HTTP {resp.status}")
+                url = urljoin(url, loc)
+                continue
+            if resp.status != 200:
+                raise RuntimeError(f"HTTP {resp.status}")
+            body = await resp.content.read(MAX_PAGE_BYTES + 1)
+            if len(body) > MAX_PAGE_BYTES:
+                raise RuntimeError("page too large")
+            return body.decode(resp.charset or "utf-8", errors="replace")
+    raise RuntimeError("too many redirects")
 
 
 def _hash(*parts):
@@ -230,7 +252,11 @@ async def scrape(db, cbr=None, fetch=fetch_page):
     async with aiohttp.ClientSession() as session:
         for unit_name, url in PAGES:
             try:
-                parsed = parse_prices(await fetch(session, url))
+                parsed = []
+                for _ in range(3):   # the live site sometimes serves a shell without the table
+                    parsed = parse_prices(await fetch(session, url))
+                    if parsed:
+                        break
             except Exception as exc:
                 errors.append(f"{unit_name}: {exc}")
                 continue
