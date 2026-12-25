@@ -28,7 +28,7 @@ PHOTO, VIDEO, TALK = "faceswap_photo", "faceswap_video", "talking_photo"
 VERSIONS = {mc.FACESWAP_PHOTO_MODEL: "a3c8d261fd14126eececf9812b52b40811e9ed557ccc5706452888cdeeebc0b6",
             mc.FACESWAP_VIDEO_MODEL: "537e83f7ed84751dc56aa80fb2391b07696c85a49967c72c64f002a0ca2bb224",
             mc.TALKING_MODEL: "ae74513f15f2bb0e42acf4023d7cd6dbddd61242c5538b71f830a630aacf1c9d",
-            mc.BG_REMOVE_MODEL: "95fcc2a26d3899cd6c2691c900465aaeff466285a65c14638cc5f36f34befaf1",
+            mc.BG_REMOVE_MODEL: "9a61527702b52e7addd1125bc1640264c88e6d24cc25dc748ff284a9b6322f84",
             mc.UPSCALE_4K_MODEL: "42fed1c4974146d4d2414e2be2c5277c7fcf05fcc3a73abf41610695738c1d7b",
             mc.TRY_ON_MODEL: "0513734a452173b8173e907e3a59d19a36266e55b48528559432bd95c7d730d9",
             mc.CLOTHING_MODEL: "5a29c18a8f4c49c2a421e28d542d414a7b517f0f5c417b096127c85c51b93079",
@@ -700,6 +700,20 @@ class BonusEligibility(unittest.TestCase):
             self.assertFalse(cat_spec(key).paid_only, key)
         for key in (TRY, CLOTH, HAIR, VIDEO, "talking_photo"):
             self.assertTrue(cat_spec(key).paid_only, key)
+
+
+class BackgroundRemoveSlug(unittest.TestCase):
+    def test_bg_remove_uses_published_slug_and_image_field(self):
+        self.assertEqual(mc.BG_REMOVE_MODEL, "vmodel/image-background-remove")
+        self.assertNotIn("vmodel/background-remover", vmodel_client.VERSIONS)
+        self.assertEqual({x.key: x for x in mc.CATALOG}[BG].model, mc.BG_REMOVE_MODEL)
+        self.assertEqual(vmodel_client.build_input(mc.BG_REMOVE_MODEL, {"ref_image": "https://x.example/a.png"}), {"image": "https://x.example/a.png"})
+
+    def test_every_vmodel_catalog_model_has_version_and_fields(self):
+        for spec in mc.CATALOG:
+            key = spec.key
+            if spec.provider == "vmodel" and spec.model in vmodel_client.INPUT_FIELDS:
+                self.assertIn(spec.model, vmodel_client.VERSIONS, key)
 
 
 if __name__ == "__main__":
