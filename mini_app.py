@@ -1115,7 +1115,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         from web_platform import model_title
         rows = await platform.db.list_generation_queue(uid)
         items = [{"id": str(row["id"]), "model_name": model_title(row["model_slot"]),
-                      "status": "needs_review" if row["status"] == "reconciliation" and row.get("error") == "needs_review" else row["status"],
+                      "status": "needs_review" if row["status"] == "reconciliation" and (row.get("error") or "").startswith("needs_review") else row["status"],
                       "created_at": row["created_at"].isoformat(), "refunded": bool(row.get("refunded"))}
                      for row in rows]
         return reply(200, {"ok": True, "items": items})

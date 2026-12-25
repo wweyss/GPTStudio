@@ -286,7 +286,7 @@ class WebJobs:
                 if await self.db.resume_job(job["id"]):
                     self._enqueue({**job, "status": "queued", "_degrade": True, "progress": job["progress"]})  # deliver what is finished
                     touched += 1
-            elif old and job.get("error") != NEEDS_REVIEW:  # a job waiting for a manual check is never refunded by the clock
+            elif old and not (job.get("error") or "").startswith(NEEDS_REVIEW):  # a job waiting for a manual check is never refunded by the clock
                 params = job["params"] if isinstance(job["params"], dict) else {}
                 spec = mc.ALL.get(job["model_slot"]) or mc.TEXT_BY_KEY.get(job["model_slot"]) or mc.EDIT_TIERS.get(job["model_slot"])
                 await self.db.finalize_job_failure(job, SAFE_ERROR, self.label(spec, {"action": job["action"], **params}) if spec else "AI")
@@ -738,7 +738,7 @@ class WebJobs:
         except (UnknownOutcome, StitchPending, asyncio.TimeoutError) as caught:
             # the provider may have accepted (and may still finish) the request: never re-send, never refund blindly
             log.warning("web job outcome unknown (%s): needs review", type(caught).__name__)
-            await self.db.mark_reconciliation(job["id"], "stitch pending" if isinstance(caught, StitchPending) else NEEDS_REVIEW)
+            await self.db.mark_reconciliation(job["id"], "stitch pending" if isinstance(caught, StitchPending) else pack_error(NEEDS_REVIEW, classify_error(caught)[1]))
             return "keep"
         except AIError as error:
             log.warning("web job provider error: %s", error)

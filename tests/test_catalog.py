@@ -266,6 +266,19 @@ class GptImageKieTierTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreaterEqual(1 - q.api_usd * 90 / (Decimal(q.credits) * Decimal("0.1")), Decimal("0.5"))
 
 
+class HonestFallbackTests(unittest.TestCase):
+    def test_gpt_image26_hidden_and_never_suggested(self):
+        self.assertTrue(mc.ALL["gpt_image26"].hidden)
+        self.assertNotIn("gpt_image26", {mc.suggest_alternative(s, 1) for s in mc.ALL.values()})
+
+    def test_no_cross_model_kie_routes(self):
+        import kie_client
+        for key, kie_id in {**kie_client.KNOWN_IMAGE_ROUTES, **kie_client.KNOWN_KIE_ROUTES}.items():
+            self.assertIn(key, mc.ALL, key)   # a route is keyed by the slot of the very same model
+        self.assertNotIn("gpt_image26", kie_client.KNOWN_IMAGE_ROUTES)
+        self.assertNotIn("gpt_image26", kie_client.KNOWN_KIE_ROUTES)
+
+
 class MusicTests(unittest.TestCase):
     def test_bodies(self):
         _, custom, song = music_provider.music_request_body("suno", "pop", "la la")
