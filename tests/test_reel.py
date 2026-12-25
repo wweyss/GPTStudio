@@ -43,7 +43,8 @@ class ReelBackend(Backend):
         super().__init__()
         self.log, self.fail, self.crash, self.resumed, self.counts = [], set(), {}, [], {}
 
-    async def quote(self, spec, chars=None, uid=None):
+    async def quote(self, spec, chars=None, uid=None, refs=0):
+        self.quoted = getattr(self, "quoted", []) + [(spec.key, refs)]
         return SimpleNamespace(available=True, credits=COINS[spec.kind], model=spec.model, api_usd=Decimal("0.01"), live_rates=False)
 
     async def _step(self, kind, data, on_request=None, resume=None):
@@ -67,6 +68,7 @@ class ReelBackend(Backend):
         return "```json\n" + json.dumps({"scenes": SCENES}, ensure_ascii=False) + "\n```", Decimal("0.001"), False
 
     async def image(self, model, prompt, ratio, refs=None):
+        self.images = getattr(self, "images", []) + [(model, prompt, refs)]
         return await self._step("keyframe", REAL_PNG)
 
     async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, ratio=None, audio=False):
@@ -321,6 +323,92 @@ class WizardTests(ReelCase):
         self.assertEqual(response.status, 202, body)
         await self.settle()
         self.assertEqual([scene["text"] for scene in self.rendered[0]], lines)
+
+
+class StoryTests(ReelCase):
+    """Genre lock, the optional main-character photo and «Без озвучки»."""
+
+    async def draft_with(self, hero=False, **over):
+        fd = self.form(**{"action": "reel_draft", "model": None, "prompt": "кот-путешественник", "ratio": "9:16", "count": "3", **over})
+        if hero:
+            fd.add_field("images", REAL_PNG, filename="hero.png", content_type="image/png")
+        response = await self.post(fd)
+        return response, await response.json()
+
+    async def test_genre_locks_the_script_and_every_keyframe(self):
+        response, body = await self.draft_with(genre="pixar")
+        self.assertEqual(response.status, 202, body)
+        await self.settle()
+        row = self.row(body["generation_id"])
+        self.assertEqual((row["params"]["genre"], row["result"]["reel"]["genre"]), ("pixar", "pixar"))
+        self.assertEqual(len(self.backend.images), 3)
+        for _, prompt, refs in self.backend.images:
+            self.assertIn(reel.GENRES["pixar"]["style_en"], prompt)
+            self.assertIsNone(refs)
+        self.assertEqual(row["result"]["reel"]["scenes"], SCENES, "the saved script text is not changed by the style suffix")
+
+    async def test_unknown_genre_is_refused_and_nothing_is_reserved(self):
+        response, body = await self.draft_with(genre="<script>")
+        self.assertEqual(response.status, 400, body)
+        self.assertEqual(self.paid(), START)
+
+    async def test_hero_photo_goes_to_every_keyframe_on_a_reference_model(self):
+        response, body = await self.draft_with(hero=True)
+        self.assertEqual(response.status, 202, body)
+        row = self.row(body["generation_id"])
+        self.assertEqual((row["actual_model"], len(row["params"]["inputs"])), (mc.ALL[reel.HERO_SLOT].model, 1))
+        await self.settle()
+        self.assertEqual([model for model, _, _ in self.backend.images], [mc.ALL[reel.HERO_SLOT].model] * 3)
+        for _, _, refs in self.backend.images:
+            self.assertEqual([mime for _, mime in refs], ["image/png"])
+        self.assertEqual(self.row(body["generation_id"])["result"]["reel"]["hero"], True)
+
+    async def test_hero_needs_a_reference_model_and_a_real_photo(self):
+        response, body = await self.draft_with(hero=True, model="flux")
+        self.assertEqual(response.status, 400, body)
+        fd = self.form(action="reel_draft", model=None, prompt="кот", ratio="9:16", count="3")
+        fd.add_field("images", b"not an image", filename="x.png", content_type="image/png")
+        self.assertEqual((await self.post(fd)).status, 400)
+        self.assertEqual(self.paid(), START)
+
+    async def test_hero_is_priced_per_reference_where_the_provider_bills_it(self):
+        response, body = await self.draft_with(hero=True, model="seedream55")
+        self.assertEqual(response.status, 202, body)
+        self.assertIn(("seedream55", 1), self.backend.quoted)
+        status, quoted = await WizardTests.quote(self, action="reel_draft", ratio="9:16", count="3", model="seedream55", hero="1")
+        self.assertEqual(status, 200, quoted)
+        await self.settle()
+
+    async def test_no_voice_quote_has_no_tts_and_nothing_is_synthesised(self):
+        draft = await self.ready_draft()
+        response, body = await self.render(draft, voice="none")
+        self.assertEqual((response.status, body["credits"]), (202, 3 * 50 + 5), body)
+        steps = self.row(body["generation_id"])["params"]["quote"]["steps"]
+        self.assertEqual(steps["tts"], [])
+        await self.settle()
+        row = self.row(body["generation_id"])
+        self.assertEqual((row["status"], row["charged_credits"]), ("succeeded", 3 * 50 + 5))
+        self.assertNotIn("tts1", self.backend.log)
+        scenes, music, _ = self.rendered
+        self.assertEqual([x["narration"] for x in scenes], [None] * 3)
+        self.assertTrue(music)
+        self.assertEqual([x["text"] for x in scenes], [s["narration"] for s in SCENES], "subtitles stay")
+
+    def test_schema_and_fingerprints(self):
+        base = {"action": "reel_draft", "request_id": "r", "prompt": "кот", "ratio": "9:16"}
+        self.assertEqual(reel.validate_form({**base, "genre": "anime"}, mini_app.FormError)["genre"], "anime")
+        self.assertIsNone(reel.validate_form(base, mini_app.FormError)["genre"])
+        with self.assertRaises(mini_app.FormError):
+            reel.validate_form({**base, "genre": "x"}, mini_app.FormError)
+        self.assertEqual({k for k in reel.GENRES}, {"pixar", "anime", "comic", "clay", "cinema", "horror"})
+        self.assertIn(reel.GENRES["horror"]["title"], reel.script_system(3, "9:16", "horror"))
+        self.assertEqual(reel.script_system(3, "9:16", "nope"), reel.script_system(3, "9:16"))
+        self.assertEqual(reel.styled("кадр"), "кадр")
+        fp = web_jobs.fingerprint
+        self.assertNotEqual(fp({**base, "genre": "anime"}), fp({**base, "genre": "pixar"}))
+        self.assertNotEqual(fp(base), fp(base, ["hash-of-a-hero-photo"]))
+        render = {"action": "reel_render", "model": "wan", "prompt": "", "draft": "d"}
+        self.assertNotEqual(fp({**render, "voice": "none"}), fp({**render, "voice": "x"}))
 
 
 class AccessTests(ReelCase):
@@ -721,7 +809,7 @@ class TimelineSchemaTests(unittest.TestCase):
         html = open(os.path.join(os.path.dirname(__file__), "..", "landing.html"), encoding="utf-8").read()
         menu = html[html.index('id="ddm"'):html.index("</nav>", html.index('id="ddm"'))]
         self.assertIn('href="/studio#reel"', menu)
-        self.assertIn("Видеоконструктор и склейка сцен", menu)
+        self.assertIn("Мультфильмы, короткометражки по истории, видеоконструктор и склейка сцен", menu)
 
     def test_the_duplicate_composer_pill_is_gone_but_the_sidebar_entry_stays(self):
         html = open(os.path.join(os.path.dirname(__file__), "..", "app.html"), encoding="utf-8").read()

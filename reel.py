@@ -39,6 +39,8 @@ STITCH_SLOT, STITCH_MODEL, STITCH_CREDITS = "stitch", "local/stitch", 5   # ffmp
 MAX_IDEA = 2000
 MAX_VISUAL, MAX_NARRATION = 900, 300
 SCRIPT_SLOT, IMAGE_SLOT, VIDEO_SLOT = "primary", "flux", "wan"
+HERO_SLOT = "flux31_fast"   # the default keyframe model when a main-character photo is attached: it takes up to 4 references (flux_dev takes one)
+NO_VOICE = "none"           # voice="none": no narration is synthesised; music and subtitles stay
 SCRIPT_TOKENS_IN, SCRIPT_TOKENS_OUT = 1500, 2500   # the script is one flat-priced step: the worst case of a six-scene answer
 STEP_TIMEOUT = 1800                                # one provider call (web_jobs.LIVE_WAIT)
 MUSIC_PROMPT = "instrumental cinematic background music, soft, no vocals"
@@ -47,6 +49,37 @@ SYSTEM = ("Ты сценарист коротких видео. Ответь Т�
           '{"scenes":[{"visual":"...","narration":"..."}]}. Ровно %d сцен, формат кадра %s. '
           "visual — что видно в кадре (до 600 символов): повторяй в каждой сцене одинаковое описание героев, стиля и места, "
           "без надписей в кадре. narration — одна фраза диктора на русском, не длиннее 90 символов: короткие живые разговорные фразы, запятые и точки, без тире (— и –).")
+
+
+# Server-side whitelist: the browser sends only the key, the style text never comes from the client.
+GENRES = {
+    "pixar": {"title": "3D-мультфильм (Pixar)", "hint_ru": "объёмная 3D-анимация, мягкий свет, выразительные герои",
+              "style_en": "3D animated feature film style, Pixar-like, soft cinematic lighting, expressive characters, rich colours"},
+    "anime": {"title": "Аниме", "hint_ru": "японская анимация, крупные глаза, динамичные ракурсы",
+              "style_en": "anime style, cel shading, clean line art, vibrant colours, dynamic camera angles"},
+    "comic": {"title": "Комикс / 2D", "hint_ru": "плоская 2D-графика, контуры, яркая заливка",
+              "style_en": "2D comic book illustration, bold ink outlines, flat vivid colours, halftone shading"},
+    "clay": {"title": "Пластилин", "hint_ru": "пластилиновая стоп-моушен анимация",
+             "style_en": "claymation stop-motion style, plasticine characters, visible fingerprints texture, handmade miniature set"},
+    "cinema": {"title": "Кинематограф", "hint_ru": "кинокадр, реалистичный свет, глубина резкости",
+               "style_en": "cinematic live-action film still, anamorphic lens, shallow depth of field, dramatic realistic lighting"},
+    "horror": {"title": "Хоррор / Триллер", "hint_ru": "мрачная атмосфера, тени, напряжение",
+               "style_en": "dark horror thriller film style, low-key lighting, deep shadows, desaturated cold palette, tense atmosphere"},
+}
+
+
+def script_system(count, ratio, genre=None):
+    """The script instruction; a chosen genre locks the visual style and the same hero in every scene."""
+    system = SYSTEM % (count, ratio)
+    if genre in GENRES:
+        system += (f" Жанр и стиль: {GENRES[genre]['title']} ({GENRES[genre]['hint_ru']}). Выдерживай этот стиль во всех сценах; "
+                   "в каждой сцене начинай visual с одного и того же краткого описания главного героя.")
+    return system
+
+
+def styled(visual, genre=None):
+    """The keyframe / clip prompt: the scene text plus the genre's style lock (the saved script text stays as written)."""
+    return f"{visual}. Style: {GENRES[genre]['style_en']}" if genre in GENRES else visual
 
 
 def speakable(text):
@@ -127,18 +160,19 @@ def _validate_timeline(fields, form_error):
     return out
 
 
-def validate_form(fields, form_error):
+def validate_form(fields, form_error, hero=False):
     """Strict schema of the browser actions (mini_app.validate_form delegates here); `form_error` is mini_app.FormError."""
     action, prompt = fields["action"], fields.get("prompt", "").strip()
     allowed = {"initData", "token", "action", "request_id", "prompt", "model"}
-    allowed |= ({"ratio", "count"} if action == DRAFT else {"ratio", "prev", "draft", "scene"} if action == SCENE
+    allowed |= ({"ratio", "count", "genre", "hero"} if action == DRAFT else {"ratio", "prev", "draft", "scene"} if action == SCENE
                 else {"clips", "crossfade"} if action == STITCH else {"draft", "voice", "narrations"})
     if set(fields) - allowed:
         raise form_error("Неподдерживаемый параметр.")
     if action in CLIP_ACTIONS:
         return _validate_timeline(fields, form_error)
     out = {"action": action, "request_id": fields["request_id"]}
-    model = fields.get("model") or (IMAGE_SLOT if action == DRAFT else VIDEO_SLOT)
+    hero = hero or fields.get("hero") == "1"   # a main-character photo comes as a file; a price quote carries only the flag
+    model = fields.get("model") or ((HERO_SLOT if hero else IMAGE_SLOT) if action == DRAFT else VIDEO_SLOT)
     spec = mc.ALL.get(model)
     if action == DRAFT:
         if not 1 <= len(prompt) <= MAX_IDEA:
@@ -150,11 +184,16 @@ def validate_form(fields, form_error):
             raise form_error(f"Число сцен — от 1 до {MAX_SCENES}.")
         if spec not in (*mc.IMAGE, *mc.IMAGE_WEB):
             raise form_error("Модель недоступна.")
-        return {**out, "prompt": prompt, "ratio": fields["ratio"], "count": int(count), "model": model}
+        if hero and not spec.ref_image:
+            raise form_error("Эта модель не принимает фото героя.")
+        genre = fields.get("genre") or ""
+        if genre and genre not in GENRES:
+            raise form_error("Выберите жанр из списка.")
+        return {**out, "prompt": prompt, "ratio": fields["ratio"], "count": int(count), "model": model, "genre": genre or None, "hero": hero}
     if spec is None or spec.kind != "video" or "start_frame" not in spec.inputs:
         raise form_error("Эта модель не умеет оживлять кадр.")
     voice = fields.get("voice") or mc.DEFAULT_VOICE
-    if voice not in mc.VOICE_KEYS:
+    if voice != NO_VOICE and voice not in mc.VOICE_KEYS:
         raise form_error("Выберите голос из списка.")
     try:
         draft = str(uuid.UUID(fields.get("draft", "")))
@@ -188,8 +227,8 @@ def _step(q, slot, credits=None):
     return {"slot": slot, "model": q.model, "credits": int(q.credits if credits is None else credits), "usd": float(q.api_usd)}
 
 
-async def _live(jobs, spec, uid, text=""):
-    q = await jobs._quote(spec, uid, spec.kind == "voice", text, 0, {})
+async def _live(jobs, spec, uid, text="", refs=0):
+    q = await jobs._quote(spec, uid, spec.kind == "voice", text, refs if getattr(spec, "ref_input_usd", 0) else 0, {})
     if not q.available:
         raise LookupError(spec.key)
     return q
@@ -204,18 +243,18 @@ async def quote_draft(jobs, uid, form):
         usd = tokens_cost_usd(q.rates, SCRIPT_TOKENS_IN, SCRIPT_TOKENS_OUT) + q.extra_usd
         script = {**script, "usd": float(usd), "credits": max(q.credits, mc.text_price(usd, await mc.get_usd_rub(), text_spec.category))}
     image = mc.ALL[form["model"]]
-    keyframe = _step(await _live(jobs, image, uid), image.key)
+    keyframe = _step(await _live(jobs, image, uid, refs=1 if form.get("hero") else 0), image.key)   # a hero photo is billed per reference by some providers
     n = form["count"]
     return ({"script": script, "keyframe": keyframe}, script["credits"] + n * keyframe["credits"],
             script["usd"] + n * keyframe["usd"])
 
 
 async def quote_render(jobs, uid, form, scenes):
-    """({'video': step, 'tts': [step per scene], 'music': step}, total coins, total USD). Narration is priced by its exact length."""
+    """({'video': step, 'tts': [step per scene] ([] without narration), 'music': step}, total coins, total USD). Narration is priced by its exact length."""
     video_spec, voice_spec = mc.ALL[form["model"]], mc.ALL["voice_tts"]
     music_spec = mc.ALL["suno" if mc.suno_enabled() else "ace_step"]
     video = _step(await _live(jobs, video_spec, uid), video_spec.key)
-    tts = [_step(await _live(jobs, voice_spec, uid, s["narration"]), voice_spec.key) for s in scenes]
+    tts = [] if form.get("voice") == NO_VOICE else [_step(await _live(jobs, voice_spec, uid, s["narration"]), voice_spec.key) for s in scenes]
     music = _step(await _live(jobs, music_spec, uid), music_spec.key)
     steps = {"video": video, "tts": tts, "music": music}
     n = len(scenes)
@@ -397,6 +436,11 @@ async def submit(jobs, uid, form):
         prompt, ratio = form["prompt"], form["ratio"]
         if not await moderation.is_allowed(prompt, visual=True):
             return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
+        if isinstance(form.get("hero"), tuple):   # the optional main-character photo: same checks and downscale as a start frame
+            try:
+                frames = [await asyncio.to_thread(aa.shrink_image, form["hero"][0])]
+            except aa.ImageRejected as error:
+                return 400, {"ok": False, "error": str(error)}
     else:
         draft = await load_draft(jobs, uid, form["draft"])
         if draft is None:
@@ -422,7 +466,7 @@ async def submit(jobs, uid, form):
     job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint({**form, "prompt": prompt if action == DRAFT else ""}, hashes),
            "action": action, "model_slot": main["slot"], "actual_model": main["model"], "prompt": prompt,
            "params": {"inputs": keys, "ratio": ratio, "count": form.get("count") if action == DRAFT else len(frames),
-                      "voice": form.get("voice"), "draft": form.get("draft"),
+                      "voice": form.get("voice"), "genre": form.get("genre"), "draft": form.get("draft"),
                       "scenes": scenes if action == RENDER else None, "quote": {"steps": steps, "total": total}, "lane": "heavy"}}
     budget = jobs.guard.budget(total, Decimal(str(usd)), True) if jobs.guard is not None else None
     try:
@@ -592,12 +636,20 @@ async def _stitch(jobs, job, params):
 
 async def _draft(jobs, job, params, steps):
     prices, count, ratio = params["quote"]["steps"], params["count"], params["ratio"]
+    genre = params.get("genre") if params.get("genre") in GENRES else None
+    inputs = params.get("inputs") or []   # the optional main-character photo
+    hero = None
+    if inputs:
+        data = jobs.storage.read(inputs[0]["key"])
+        if data is None:
+            raise AIError("reel hero photo is gone")
+        hero = [(data, inputs[0]["mime"])]
 
     async def write_script(on_request, resume):
         price = prices["script"]
         spec = mc.TEXT_BY_KEY[price["slot"]]
         frozen = await _frozen(jobs, job, spec, price, resume)
-        text, usd, estimated = await jobs.backend.reel_script(spec, frozen.q, SYSTEM % (count, ratio), job["prompt"])
+        text, usd, estimated = await jobs.backend.reel_script(spec, frozen.q, script_system(count, ratio, genre), job["prompt"])
         scenes = parse_script(text, count)
         if not await moderation.is_allowed("\n".join(f"{s['visual']}\n{s['narration']}" for s in scenes), visual=True):
             raise AIError("reel script refused by the safety filter")
@@ -613,7 +665,8 @@ async def _draft(jobs, job, params, steps):
             spec = mc.ALL[price["slot"]]
             frozen = await _frozen(jobs, job, spec, price, resume)
             async with jobs._api_slots:
-                out = await jobs.backend.image(frozen.model, scene["visual"][:mc.prompt_cap(spec)], ratio)
+                prompt = styled(scene["visual"][:mc.prompt_cap(spec) - 200], genre)[:mc.prompt_cap(spec)]
+                out = await (jobs.backend.image(frozen.model, prompt, ratio, refs=hero) if hero else jobs.backend.image(frozen.model, prompt, ratio))
             reported = getattr(out, "api_usd", None)
             mime = jobs._sniff(out.data, "image/png")
             key = jobs._store(out.data, mime)
@@ -626,7 +679,7 @@ async def _draft(jobs, job, params, steps):
     if not frames:
         raise AIError("reel keyframes failed")
     files = [{"key": e["key"], "mime": e["mime"], "name": f"scene-{i}.{e['key'].rsplit('.', 1)[-1]}"} for i, (_, e) in enumerate(frames, 1)]
-    stored = {"files": files, "reel": {"format": ratio, "requested": count, "scenes": [scene for scene, _ in frames]}}
+    stored = {"files": files, "reel": {"format": ratio, "requested": count, "scenes": [scene for scene, _ in frames], "genre": genre, "hero": bool(hero)}}
     return _result([script, *(e for _, e in frames)], stored, job.get("actual_model"))
 
 
@@ -667,7 +720,8 @@ async def _render(jobs, job, params, steps):
             await _check_audio(jobs, key)
             return _done(key, reported, frozen, await jobs.actual_credits(spec, frozen, reported))
 
-        clips.append((scene, video, await steps.run("tts", number, prices["tts"][number - 1], speak)))
+        silent = params.get("voice") == NO_VOICE or not prices["tts"]   # "Без озвучки": no synthesis, subtitles and music stay
+        clips.append((scene, video, None if silent else await steps.run("tts", number, prices["tts"][number - 1], speak)))
     if not clips:
         raise AIError("reel video failed")
 
