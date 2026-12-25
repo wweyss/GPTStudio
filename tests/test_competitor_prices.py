@@ -274,3 +274,41 @@ class AliasTests(unittest.TestCase):
         self.assertEqual(m[cp.norm("Grok Imagine 1.5")], "grok_video15")
         for name in ("Seedream 5 Pro", "Kling v3", "FLUX 3", "Nano Banana 2 Lite"):
             self.assertNotIn(cp.norm(name), m)
+
+
+class VendorAndChadTests(unittest.TestCase):
+    def test_vendor_subpages_scraped_and_404_is_skipped(self):
+        db, seen = FakeDB(), []
+        page = "<table><tbody>" + row("Nano Banana 2", "16") + "</tbody></table>"
+
+        async def fetch(session, url):
+            seen.append(url)
+            if url.endswith("/video/minimax"):
+                raise RuntimeError("HTTP 404")
+            if url.endswith("/image/grok"):
+                return "<html>no table</html>"
+            return page
+        got = asyncio.run(cp.scrape(db, Decimal(90), fetch=fetch))
+        for _, url in cp.VENDOR_PAGES:
+            self.assertIn(url, seen)
+        self.assertEqual(len(cp.VENDOR_PAGES), 7)
+        self.assertTrue(db.saved and all(i["model_key"] == "gemini_image" for i in db.saved))
+        self.assertFalse([e for e in got["errors"] if "minimax" in e or "grok" in e])
+        self.assertEqual(got["errors"], [])
+
+    def test_exact_aliases_match_scraped_rows(self):
+        keys = cp.match_keys(None)
+        for name, key in (("Nano Banana 3", "banana3"), ("Nano Banana Pro", "banana_pro"), ("Seedream 5.0", "seedream"), ("Seedream 5.5", "seedream55"),
+                          ("Kling 4.0", "kling4_5"), ("Kling 4.5", "kling45p_480"), ("Hailuo", "hailuo"), ("MiniMax", "hailuo"), ("Veo 3.1", "veo31")):
+            self.assertEqual(keys.get(cp.norm(name)) or keys.get((cp.norm(name), "image")) or keys.get((cp.norm(name), "video")), key, name)
+        items, miss = cp.plan_observations([{"name": "Kling 4.5", "unit": "sec", "list_rub": Decimal(5), "now_rub": Decimal(5), "promo_pct": 0, "from_tier": True},
+                                            {"name": "Image 2", "unit": "image", "list_rub": Decimal(9), "now_rub": Decimal(9), "promo_pct": 0, "from_tier": True}], keys, {})
+        self.assertEqual(sorted(i["model_key"] for i in items), ["gpt_image", "kling45p_480"])
+        self.assertEqual(miss, [])
+
+    def test_four_competitor_baseline_uses_median_and_chad_is_accepted(self):
+        self.assertIn("chad", cp.SOURCES)
+        rows = [dict(obs(p, kind="manual", days=1), source=s) for s, p in (("gptunnel", 10), ("syntx", 20), ("24ai", 30), ("chad", 40))]
+        src = cp.benchmarks(rows)["k"]
+        self.assertEqual(set(src), {"gptunnel", "syntx", "24ai", "chad"})
+        self.assertEqual(cp.market_rub(src), Decimal(25))
