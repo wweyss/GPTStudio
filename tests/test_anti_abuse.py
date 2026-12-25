@@ -341,7 +341,11 @@ class TimeoutRefundTests(GuardedJobCase):
             await self.settle()
         row = self.db.by_id[gid]
         # the provider may still finish and bill: no automatic refund, the job waits for a manual check
-        self.assertEqual((row["status"], row["error"], row["refunded"]), ("reconciliation", "needs_review", False))
+        self.assertEqual((row["status"], row["refunded"]), ("reconciliation", False))
+        import web_jobs
+        user, raw = web_jobs.split_error(row["error"])   # the technical reason is kept after the user-facing code
+        self.assertEqual(user, "needs_review")
+        self.assertIn("TimeoutError", raw)
         self.assertEqual(web_jobs_timeouts()["image"], 1800)
 
 
