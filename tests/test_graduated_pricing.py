@@ -22,20 +22,20 @@ def usd_grid(start, stop, step):
 class GraduatedPriceTests(unittest.TestCase):
     def test_thresholds_and_softer_margins(self):
         self.assertEqual(pricing.TIERS["video"], (Decimal("0.45"), Decimal("0.38")))
-        self.assertEqual(pricing.TIERS["image"], (Decimal("0.10"), Decimal("0.48")))
-        self.assertEqual(pricing.TIERS["image_pro"], (Decimal("0.10"), Decimal("0.48")))
+        self.assertEqual(pricing.TIERS["image"], (Decimal("0.10"), Decimal("0.62")))
+        self.assertEqual(pricing.TIERS["image_pro"], (Decimal("0.10"), Decimal("0.62")))
 
     def test_below_threshold_unchanged(self):
         for category, usd in (("video", "0.45"), ("video", "0.2"), ("image", "0.10"), ("image_pro", "0.05")):
             self.assertEqual(fixed_price(usd, 85, category), pricing.calc_credits(usd, 85, pricing.MARGINS[category]))
 
     def test_known_prices_at_85(self):
-        # 0.45 at 0.48 plus the rest at 0.38; ceil once at the end
+        # video: 0.45 at 0.48 plus the rest at 0.38; image(_pro): first 0.10 at the base margin, the rest at 0.62; ceil once
         self.assertEqual(fixed_price("1.00", 85, "video"), 1871)
         self.assertEqual(fixed_price("2.61", 85, "video"), 4643)
         self.assertEqual(fixed_price("1.60", 85, "video"), 2904)
-        self.assertEqual(fixed_price("0.134", 85, "image_pro"), 404)
-        self.assertEqual(fixed_price("0.28", 85, "image"), 658)
+        self.assertEqual(fixed_price("0.134", 85, "image_pro"), 430)
+        self.assertEqual(fixed_price("0.28", 85, "image"), 795)
         self.assertEqual(fixed_price("0.08", 85, "image"), 231)   # below the threshold: unchanged
 
     def test_text_and_other_categories_untouched(self):

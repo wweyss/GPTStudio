@@ -63,8 +63,8 @@ START_COMPLETION_TOKENS = 400
 # reference photos or a higher tier never cost less). 0.38 keeps the gross margin above margin_watchdog.LOW_MARGIN_PCT (50 %).
 TIERS = {
     "video": (Decimal("0.45"), Decimal("0.38")),
-    "image": (Decimal("0.10"), Decimal("0.48")),
-    "image_pro": (Decimal("0.10"), Decimal("0.48")),
+    "image": (Decimal("0.10"), Decimal("0.62")),
+    "image_pro": (Decimal("0.10"), Decimal("0.62")),
 }
 
 

@@ -218,7 +218,9 @@ IMAGE = (
               "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.026"), recommended=True,
               ref_image=True, max_refs=4),
     ModelSpec("gemini_image", "image", "google/gemini-2.5-flash-image", "Nano Banana 2", "image",
-              "Nano Banana 2 — Фотореализм и текст", "G", brand="google", hint="фотореализм и текст", fallback_usd=Decimal("0.035"), legacy_media=True),
+              "Nano Banana 2 — Фотореализм и текст", "G", brand="google", hint="фотореализм и текст", fallback_usd=Decimal("0.035"), legacy_media=True,
+              # kie.ai Nano Banana 2 tier tariff: 1K $0.04 · 2K $0.06 · 4K $0.09; a chosen tier is served by the Kie twin only, no tier keeps the OpenRouter flat price
+              res_usd=tiers(**{"1K": "0.04", "2K": "0.06", "4K": "0.09"}), res_route="kie"),
     ModelSpec("gpt_image", "image", "openai/gpt-image-2", "GPT Image 2", "image_pro",
               "GPT Image 2 — Премиум-дизайн и точный текст", "P", brand="openai", hint="премиум-дизайн", fallback_usd=Decimal("0.058"),
               legacy_media=True, ref_image=True, max_refs=4),  # OpenRouter 2026-12-14: tokens $30/M output image (~$0.03-0.12 per 1024px image by quality)
