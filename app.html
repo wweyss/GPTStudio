@@ -2021,6 +2021,7 @@ html body .mppanel.famp,html body .famsub,html body .mpick:not(.fam) .mppanel{ba
 .mkt textarea,.mkt input[type=text],.mkt select{width:100%;max-width:100%;box-sizing:border-box;margin:0;min-height:44px;font-size:16px}
 .mkt .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center;color:inherit}.mkt .btn.main{color:var(--on-ac)}
 .mkt .card{border-radius:16px}.mkt-usp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mkt-msg{min-height:20px;font-size:13px}.mkt-price{font-weight:600;font-variant-numeric:tabular-nums}
+.mkt-strip{display:flex;gap:8px;overflow-x:auto;padding:2px}.mkt-strip[hidden]{display:none}.mkt-th{flex:none;width:56px;height:74px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--muted);padding:0;overflow:hidden;display:grid;place-items:center}.mkt-th img{width:100%;height:100%;object-fit:cover}.mkt-th[aria-pressed=true]{border-color:var(--copper);box-shadow:0 0 0 2px rgba(var(--ac),.35)}.mkt-th.run{opacity:.5}.mkt-th.fail{border-color:#ff8a80}
 .mkt-tog{display:flex;align-items:center;gap:8px;font-size:14px}.mkt-tog input{accent-color:var(--copper)}.mkt .chips{margin:0}.mkt .chips button[aria-pressed=true]{color:var(--on-ac);background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent}
 .mktdlg label{display:flex;flex-direction:column;gap:6px;font-size:14px;margin:10px 0}
 @media (max-width:899px){.mkt-grid{grid-template-columns:minmax(0,1fr)}.mkt-usp{grid-template-columns:minmax(0,1fr)}.mkt .btn.main{width:100%}}
@@ -3506,7 +3507,10 @@ const MKT_THEME=[['glass','Тёмное стекло',{box:'rgba(14,16,22,.72)',
 const MKT_GEN=['banana_pro','banana3','gpt_image'];
 const MKT_VISION='Ты копирайтер маркетплейсов Wildberries и Ozon. По фото товара верни ТОЛЬКО JSON без пояснений: {"headline":"заголовок до 30 символов","badge":"бейдж капсом до 14 символов","usp":["выгода до 28 символов","выгода до 28 символов","выгода до 28 символов"]}. Не выдумывай характеристики, которых не видно на фото: пиши общие понятные выгоды.';
 function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],root=el('div',{className:'mkt reel-wide'}),sleep=ms=>new Promise(r=>setTimeout(r,ms));
- const st={photo:null,blob:null,gen:false,img:null,url:'',on:true,theme:'glass',bg:'minimal',niche:'',gm:'',tm:'',busy:false,text:{head:'',badge:'',u0:'',u1:'',u2:''},pos:{head:[.5,.92],badge:[.24,.06],u0:[.25,.22],u1:[.75,.5],u2:[.25,.76]}};
+ const POS={head:[.5,.92],badge:[.24,.06],u0:[.25,.22],u1:[.75,.5],u2:[.25,.76]},newSlide=p=>({photo:null,blob:null,gen:false,img:null,url:'',theme:p?p.theme:'glass',state:'',msg:'',text:p?{...p.text}:{head:'',badge:'',u0:'',u1:'',u2:''},pos:JSON.parse(JSON.stringify(p?p.pos:POS))});
+ const slides=[newSlide()],MAXS=8;let cur=0;const S=()=>slides[cur];
+ const st={on:true,bg:'minimal',niche:'',gm:'',tm:'',busy:false,variants:1};
+ ['photo','blob','gen','img','url','theme','text','pos'].forEach(k=>Object.defineProperty(st,k,{get:()=>S()[k],set:v=>{S()[k]=v}}));
  const cv=el('canvas',{className:'mkt-cv',width:W,height:H,'aria-label':'Предпросмотр карточки 3:4. Плашки можно перетаскивать'}),ctx=cv.getContext('2d'),rects={},lock=[],inp={};
  const msg=el('div',{className:'mkt-msg err',role:'status'}),say=t=>{msg.textContent=t||''},cat=k=>state.catalog.find(m=>m.key===k&&!m.unavailable&&!m.soon);
  const priced=(label,k)=>{const m=cat(k),b=[label];if(m&&m.price>0)b.push(' · '+m.price+' ',coin());return b};
@@ -3526,23 +3530,23 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],
  cv.onpointerdown=e=>{const [x,y]=pt(e),k=[...ORDER].reverse().find(q=>rects[q]&&x>=rects[q][0]&&x<=rects[q][0]+rects[q][2]&&y>=rects[q][1]&&y<=rects[q][1]+rects[q][3]);if(!k)return;drag={k,dx:x-st.pos[k][0]*W,dy:y-st.pos[k][1]*H};cv.setPointerCapture(e.pointerId);cv.classList.add('drag');e.preventDefault()};
  cv.onpointermove=e=>{if(!drag)return;const [x,y]=pt(e);st.pos[drag.k]=[Math.min(1,Math.max(0,(x-drag.dx)/W)),Math.min(1,Math.max(0,(y-drag.dy)/H))];draw()};
  cv.onpointerup=cv.onpointercancel=()=>{drag=null;cv.classList.remove('drag')};
- function setImage(blob,gen){const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{if(st.url)URL.revokeObjectURL(st.url);st.url=u;st.img=im;st.blob=blob;st.gen=gen;draw()};im.onerror=()=>{URL.revokeObjectURL(u);say('Не удалось открыть изображение.')};im.src=u}
+ function setImage(blob,gen,sl){sl=sl||S();const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{sl.url=u;sl.img=im;sl.blob=blob;sl.gen=gen;strip();if(sl===S())draw()};im.onerror=()=>{URL.revokeObjectURL(u);say('Не удалось открыть изображение.')};im.src=u}
  const setBusy=b=>{st.busy=b;lock.forEach(x=>{x.disabled=b})};
  const curFile=()=>st.blob instanceof File?st.blob:new File([st.blob],'product.png',{type:st.blob.type||'image/png'});
- async function job(fields,files){if(!state.user){openAuth();return null}if(st.busy)return null;setBusy(true);say('Отправляем…');
+ async function job(fields,files,note,bulk){note=note||say;if(!state.user){openAuth();return null}if(!bulk){if(st.busy)return null;setBusy(true)}note('Отправляем…');
   try{const fd=new FormData();Object.entries(fields).forEach(([k,x])=>fd.append(k,x));files.forEach(([n,f])=>fd.append(n,f,f.name||'image.png'));fd.append('request_id',rid());
    let r=null,j={};try{r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});j=await r.json()}catch(e){}
-   if(!r){say('Нет связи с сервисом. Проверьте «Библиотеку», прежде чем повторять, чтобы не списать монетки дважды.');return null}
-   if(r.status===401){openAuth();say('');return null}
-   if(r.status!==202||!j.generation_id){say(j.error||'Не удалось отправить запрос.');return null}
-   refresh();say('Создаём… обычно до минуты.');
+   if(!r){note('Нет связи с сервисом. Проверьте «Библиотеку», прежде чем повторять, чтобы не списать монетки дважды.');return null}
+   if(r.status===401){openAuth();note('');return null}
+   if(r.status!==202||!j.generation_id){note(j.error||'Не удалось отправить запрос.');return null}
+   refresh();note('Создаём… обычно до минуты.');
    for(let i=0;i<240&&root.isConnected;i++){await sleep(3000);const h=await api('/api/miniapp/history/'+encodeURIComponent(j.generation_id)),it=h.item||h;
-    if(h.status===404||h.status===401){say('Работа не найдена или срок хранения истёк.');return null}
-    if(it.status==='succeeded'){refresh();say('');return it}
-    if(it.status==='failed'){refresh();say((it.error||'Не получилось создать.')+' Монетки возвращены.');return null}}
-   say('Дольше обычного. Результат появится в Библиотеке.');return null}
-  finally{setBusy(false)}}
- async function takeImage(it,gen){const r=await fetch(dlUrl(it,0,0),{credentials:'same-origin'}).catch(()=>null);if(!r||!r.ok){say('Не удалось загрузить результат. Он есть в Библиотеке.');return}setImage(await r.blob(),gen)}
+    if(h.status===404||h.status===401){note('Работа не найдена или срок хранения истёк.');return null}
+    if(it.status==='succeeded'){refresh();note('');return it}
+    if(it.status==='failed'){refresh();note((it.error||'Не получилось создать.')+' Монетки возвращены.');return null}}
+   note('Дольше обычного. Результат появится в Библиотеке.');return null}
+  finally{if(!bulk)setBusy(false)}}
+ async function takeImage(it,gen,sl){const r=await fetch(dlUrl(it,0,0),{credentials:'same-origin'}).catch(()=>null);if(!r||!r.ok){say('Не удалось загрузить результат. Он есть в Библиотеке.');return}setImage(await r.blob(),gen,sl)}
  async function tool(key){if(!st.blob){say('Сначала загрузите фото товара.');return}const m=cat(key);if(!m){say('Инструмент сейчас недоступен.');return}const it=await job({action:'generate',model:key,prompt:m.name},[['ref_image',curFile()]]);if(it)await takeImage(it,st.gen)}
  function tryOn(){if(!st.blob){say('Сначала загрузите фото товара.');return}const m=cat('try_on');if(!m){say('Примерка сейчас недоступна.');return}
   const dlg=el('dialog',{className:'mdlg glassdlg mktdlg','aria-label':'Примерка на модель'}),acc='image/png,image/jpeg,image/webp',mi=el('input',{type:'file',accept:acc,'aria-label':'Фото модели'}),gi=el('input',{type:'file',accept:acc,'aria-label':'Фото одежды'}),err=el('div',{className:'err',role:'status'});
@@ -3552,9 +3556,17 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],
   dlg.append(el('button',{type:'button',className:'cbtn','aria-label':'Закрыть',textContent:'×',onclick:()=>dlg.close()}),el('h2',{textContent:'Примерка на модель'}),
    el('label',{},'Фото модели (человек в полный рост или по пояс)',mi),el('label',{},'Одежда (по умолчанию — текущее фото товара)',gi),err,go);
   dlg.onclose=()=>dlg.remove();dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});document.body.append(dlg);dlg.showModal()}
- async function gen(){if(!st.photo){say('Загрузите фото товара.');return}const m=cat(st.gm);if(!m){say('Выберите нейросеть.');return}
-  const bg=MKT_BG.find(b=>b[0]===st.bg)[2],prompt='Professional e-commerce product photo for a marketplace card, vertical 3:4. Use the attached photo as the product reference and keep the product exactly as is: same shape, colors, materials, logos and details, do not redesign it. Place the product centered, filling about 55% of the frame, on '+bg+'. Keep clean empty margin zones at the top, bottom and both sides for text badges. No text, no letters, no watermarks.';
-  const it=await job({action:'generate',model:m.key,prompt,ratio:'3:4',count:'1'},[['images[]',st.photo]]);if(it)await takeImage(it,true)}
+ const PROMPT=bg=>'Professional e-commerce product photo for a marketplace card, vertical 3:4. Use the attached photo as the product reference and keep the product exactly as is: same shape, colors, materials, logos and details, do not redesign it. Place the product centered, filling about 55% of the frame, on '+bg+'. Keep clean empty margin zones at the top, bottom and both sides for text badges. No text, no letters, no watermarks.';
+ const base=()=>slides.filter(x=>x.photo&&!x.clone),count=()=>Math.max(1,base().length)*st.variants;
+ async function gen(){const bs=base();if(!bs.length){say('Загрузите фото товара.');return}const m=cat(st.gm);if(!m){say('Выберите нейросеть.');return}if(!state.user){openAuth();return}if(st.busy)return;
+  for(let i=slides.length;i--;)if(slides[i].clone)slides.splice(i,1);cur=Math.min(cur,slides.length-1);
+  const b0=Math.max(0,MKT_BG.findIndex(b=>b[0]===st.bg)),jobs=[];
+  bs.forEach(p=>{for(let v=0;v<st.variants;v++){let sl=p;if(v){sl=Object.assign(newSlide(p),{photo:p.photo,blob:p.photo,img:p.img,url:p.url,clone:true});slides.push(sl)}jobs.push([sl,MKT_BG[(b0+v)%MKT_BG.length][2]])}});
+  setBusy(true);jobs.forEach(([sl])=>{sl.state='run';sl.msg=''});strip();say(jobs.length>1?'Создаём '+jobs.length+' карточек…':'Создаём…');
+  try{await Promise.all(jobs.map(async([sl,bg])=>{const it=await job({action:'generate',model:m.key,prompt:PROMPT(bg),ratio:'3:4',count:'1'},[['images[]',sl.photo]],t=>{sl.msg=t},true);
+    if(it){await takeImage(it,true,sl);sl.state='done'}else sl.state='fail';strip()}))}
+  finally{setBusy(false)}
+  const bad=jobs.filter(x=>x[0].state==='fail');say(bad.length?'Не получилось: '+bad.length+' из '+jobs.length+'. '+(bad[0][0].msg||''):'');price()}
  function setText(o){Object.assign(st.text,o);ORDER.forEach(k=>{inp[k].value=st.text[k]});draw()}
  async function fill(){if(!st.photo){say('Загрузите фото товара.');return}const m=cat(st.tm);if(!m){say('Нет доступной модели со зрением.');return}
   const it=await job({action:'text_request',model:m.key,prompt:MKT_VISION},[['images[]',st.photo]]);if(!it)return;
@@ -3563,9 +3575,16 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],
   const c=(s,n)=>String(s||'').trim().slice(0,n),u=Array.isArray(d.usp)?d.usp:[];setText({head:c(d.headline,40),badge:c(d.badge,18).toUpperCase(),u0:c(u[0],36),u1:c(u[1],36),u2:c(u[2],36)})}
  // UI
  const chips=(items,get,set,label,mk)=>{const box=el('div',{className:'chips',role:'group','aria-label':label}),bs=items.map(it=>el('button',{type:'button',onclick:()=>{set(it[0]);sync()}},...mk(it)));const sync=()=>bs.forEach((b,i)=>b.setAttribute('aria-pressed',String(get()===items[i][0])));box.append(...bs);sync();return{box,sync}};
- const upl=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',hidden:true,'aria-label':'Фото товара'}),fname=el('span',{className:'muted',textContent:'PNG, JPG или WEBP до 10 МБ'});
- const pick=el('button',{type:'button',className:'btn',textContent:'Загрузить фото товара',onclick:()=>upl.click()});lock.push(pick);
- upl.onchange=()=>{const f=upl.files[0];say('');if(!okImg(f)){upl.value='';return}st.photo=f;fname.textContent=f.name;setImage(f,false)};
+ const upl=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',multiple:true,hidden:true,'aria-label':'Фото товара (до 8)'}),fname=el('span',{className:'muted',textContent:'До 8 фото: PNG, JPG или WEBP до 10 МБ'});
+ const pick=el('button',{type:'button',className:'btn',textContent:'Загрузить фото товара (до 8)',onclick:()=>upl.click()});lock.push(pick);
+ upl.onchange=()=>{const fs=[...upl.files];upl.value='';say('');let first=-1;
+  for(const f of fs){if(!okImg(f))continue;let sl=slides.find(x=>!x.photo);if(!sl){if(slides.length>=MAXS){say('Не больше '+MAXS+' слайдов.');break}sl=newSlide(S());slides.push(sl)}
+   sl.photo=f;sl.state='';sl.gen=false;if(first<0)first=slides.indexOf(sl);setImage(f,false,sl)}
+  if(first>=0){show(first);const n=base().length;fname.textContent=n+(n===1?' фото · ':' фото · карточек: '+count()+' · ')+'PNG, JPG или WEBP до 10 МБ';price()}};
+ const stripBox=el('div',{className:'mkt-strip',role:'group','aria-label':'Слайды'}),thEl=(x,i)=>el('button',{type:'button',className:'mkt-th'+(x.state?' '+x.state:''),'aria-pressed':String(i===cur),'aria-label':'Слайд '+(i+1),title:x.msg||'',onclick:()=>show(i)},x.url?el('img',{src:x.url,alt:''}):el('span',{textContent:String(i+1)}));
+ function strip(){stripBox.hidden=slides.length<2;stripBox.replaceChildren(...slides.map(thEl))}
+ function show(i){cur=Math.max(0,Math.min(i,slides.length-1));ORDER.forEach(k=>{inp[k].value=st.text[k]});themeC.sync();strip();draw()}
+ const varC=chips([1,2,3,4].map(n=>[n,String(n)]),()=>st.variants,k=>{st.variants=k;price()},'Вариантов фона',it=>[it[1]]);
  const nicheC=chips(MKT_NICHE.map(n=>[n[0],n[0]]),()=>st.niche,k=>{st.niche=k;const n=MKT_NICHE.find(x=>x[0]===k);st.bg=n[4];bgC.sync();setText({head:n[1],badge:n[2],u0:n[3][0],u1:n[3][1],u2:n[3][2]})},'Категория товара',it=>[it[1]]);
  const bgC=chips(MKT_BG.map(b=>[b[0],b[1]]),()=>st.bg,k=>{st.bg=k},'Стиль фона и подиума',it=>[it[1]]);
  const gens=MKT_GEN.map(cat).filter(m=>m&&m.ref);st.gm=gens.length?gens[0].key:'';
@@ -3577,16 +3596,20 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],
  const head=field('head','Главный заголовок',40,'Главный заголовок'),badge=field('badge','Бейдж, например ТОП ПРОДАЖ',18,'Бейдж'),u=[0,1,2].map(n=>field('u'+n,'Преимущество '+(n+1),36,'Преимущество '+(n+1)));
  const tog=el('input',{type:'checkbox',checked:true,'aria-label':'Инфографика на карточке'});tog.onchange=()=>{st.on=tog.checked;draw()};
  const themeC=chips(MKT_THEME.map(t=>[t[0],t[1]]),()=>st.theme,k=>{st.theme=k;draw()},'Тема плашек',it=>[it[1]]);
- const dl=el('button',{type:'button',className:'btn',textContent:'Скачать карточку (PNG)',onclick:()=>cv.toBlob(b=>{if(!b)return;const a=el('a',{href:URL.createObjectURL(b),download:'card-900x1200.png'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},'image/png')});
+ const save=(b,n)=>{const a=el('a',{href:URL.createObjectURL(b),download:n});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+ const png=()=>new Promise(r=>cv.toBlob(r,'image/png'));
+ const dl=el('button',{type:'button',className:'btn',textContent:'Скачать карточку (PNG)',onclick:async()=>{const b=await png();if(b)save(b,'card-'+(cur+1)+'-900x1200.png')}});
+ const dlAll=el('button',{type:'button',className:'btn',textContent:'Скачать все (PNG)',onclick:async()=>{const k=cur,sleep2=ms=>new Promise(r=>setTimeout(r,ms));for(let i=0;i<slides.length;i++){if(!slides[i].img)continue;show(i);const b=await png();if(b)save(b,'card-'+(i+1)+'-900x1200.png');await sleep2(300)}show(k)}});
+ const rm=el('button',{type:'button',className:'btn',textContent:'Убрать слайд',onclick:()=>{if(slides.length<2)return;slides.splice(cur,1);show(cur);price()}});lock.push(rm);
  const tb=(t,k,fn)=>{const b=el('button',{type:'button',className:'btn',onclick:fn},...priced(t,k));lock.push(b);return b};
- const price=()=>{const guest=!state.user,m=cat(st.gm);go.replaceChildren(...(guest?['Войти, чтобы продолжить']:priced('Сгенерировать карточку (3:4)',st.gm)));pl.replaceChildren(...(m&&m.price>0?['Стоимость: ',el('b',{className:'mkt-price',textContent:String(m.price)}),' ',coin()]:[]))};
+ const price=()=>{const guest=!state.user,m=cat(st.gm),n=count(),tot=m&&m.price>0?m.price*n:0;go.replaceChildren(...(guest?['Войти, чтобы продолжить']:n>1?['Сгенерировать все ('+n+')',...(tot?[' · '+tot+' ',coin()]:[])]:priced('Сгенерировать карточку (3:4)',st.gm)));pl.replaceChildren(...(tot?['Стоимость: ',el('b',{className:'mkt-price',textContent:String(tot)}),' ',coin()]:[]));rm.hidden=slides.length<2;dlAll.hidden=slides.length<2};
  const go=el('button',{type:'button',className:'btn main',onclick:()=>{if(!state.user){openAuth();return}gen()}}),pl=el('p',{className:'muted','aria-live':'polite'});lock.push(go);
- const left=el('div',{className:'mkt-col'},cv,el('label',{className:'mkt-tog'},tog,'Инфографика на карточке'),themeC.box,el('div',{className:'mkt-acts'},dl,tb('Убрать фон PNG','bg_remove',()=>tool('bg_remove')),tb('4K Апскейл','upscale_4k',()=>tool('upscale_4k')),tb('Примерка на модель (Try-On)','try_on',tryOn)));
+ const left=el('div',{className:'mkt-col'},cv,stripBox,el('label',{className:'mkt-tog'},tog,'Инфографика на карточке'),themeC.box,el('div',{className:'mkt-acts'},dl,dlAll,rm,tb('Убрать фон PNG','bg_remove',()=>tool('bg_remove')),tb('4K Апскейл','upscale_4k',()=>tool('upscale_4k')),tb('Примерка на модель (Try-On)','try_on',tryOn)));
  const right=el('div',{className:'mkt-col'},el('div',{className:'card mkt-col'},el('h2',{textContent:'1. Фото товара и ниша'}),el('div',{className:'mkt-acts'},pick,fname),upl,nicheC.box,
-  el('h2',{textContent:'2. Стиль фона и подиума'}),bgC.box,gens.length?genC.box:el('p',{className:'note',textContent:'Генераторы с фото-референсом сейчас недоступны.'}),
+  el('h2',{textContent:'2. Стиль фона и подиума'}),bgC.box,el('h2',{textContent:'Вариантов фона (A/B для обложки)'}),varC.box,gens.length?genC.box:el('p',{className:'note',textContent:'Генераторы с фото-референсом сейчас недоступны.'}),
   el('h2',{textContent:'3. Инфографика и УТП'}),tsel,fb,head,badge,el('div',{className:'mkt-usp'},...u),pl,go,msg,
   el('p',{className:'muted',textContent:'Фото и тексты обрабатываются сторонними нейросетевыми сервисами. Загружайте только изображения, на которые у вас есть права.'})));
- root.append(el('h1',{textContent:'Карточки WB / Ozon'}),el('p',{className:'muted',textContent:'Продающая карточка 3:4 (900×1200 px): фон и подиум, инфографика и УТП.'}),el('div',{className:'mkt-grid'},left,right));v.append(root);price();draw()}
+ root.append(el('h1',{textContent:'Карточки WB / Ozon'}),el('p',{className:'muted',textContent:'Продающая карточка 3:4 (900×1200 px): фон и подиум, инфографика и УТП.'}),el('div',{className:'mkt-grid'},left,right));v.append(root);strip();price();draw()}
 function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wide'}),nav=el('ol',{className:'reel-steps','aria-label':'Шаги'}),body=el('div',{className:'reel-body'});let run=0;
  const title=el('h1'),badge=el('p',{className:'reel-badge',textContent:'Интерактивный монтаж · Склейка сцен · Смена моделей на ходу'}),lead=el('p',{className:'muted reel-lead',textContent:'Готовый ролик с озвучкой, музыкой и субтитрами из одной идеи: нейросеть напишет сценарий, нарисует кадры, оживит сцены и смонтирует видео.'});
  root.append(title,badge,lead,nav,body);v.append(root);
