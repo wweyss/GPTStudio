@@ -182,6 +182,8 @@ class VideoPresets(ReelCase):
         self.assertEqual([m for m, _ in calls], [vm.DETECT, vm.MULTIPLE])
         self.assertEqual([x["face_id"] for x in json.loads(calls[1][1]["face_map"])], [3, 0])
         self.assertFalse(calls[1][1]["disable_safety_checker"])
+        self.assertNotIn("ref_video", self.row(result["generation_id"])["result"])
+        self.assertEqual(set(calls[1][1]), {"detect_id", "face_map", "disable_safety_checker"})
         row["drive_key"] = "new.mp4"
         self.assertEqual((await send("quote", "swap"))[0], 409)
 
