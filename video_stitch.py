@@ -337,3 +337,40 @@ async def render_reel(scenes: list[dict], music: str | None, out_path: str, rati
         return total
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+async def restore_swap_audio(video, storage, refs):
+    """Fill a missing soundtrack only. A local failure must never resubmit a paid swap."""
+    import logging
+    from pathlib import Path
+    key = next((r.get("key") for r in refs if r.get("role") == "ref_video"), None)
+    if not key or not isinstance(video, bytes) or not video:
+        return video
+    try:
+        with tempfile.TemporaryDirectory(prefix="swap-") as root:
+            result, source, out = (Path(root) / name for name in ("swap.mp4", "source.mp4", "out.mp4"))
+            await asyncio.to_thread(result.write_bytes, video)
+            info = await probe(str(result))
+            if info["audio"] or not info["video"] or not 0 < info["duration"] <= 600:
+                return video
+            raw = await asyncio.to_thread(storage.read, key)
+            if not raw:
+                return video
+            await asyncio.to_thread(source.write_bytes, raw)
+            del raw
+            original = await probe(str(source))
+            if not original["audio"] or abs(original["duration"] - info["duration"]) > 0.5:
+                return video
+            limit = 200 * 1024 * 1024
+            await _ffmpeg("-protocol_whitelist", "file", "-f", "mov", "-i", str(result),
+                          "-protocol_whitelist", "file", "-f", "mov", "-i", str(source),
+                          "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+                          "-af", "apad", "-t", str(info["duration"]), "-fs", str(limit),
+                          "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart", str(out))
+            check = await probe(str(out))
+            if (check["video"] and check["audio"] and abs(check["duration"] - info["duration"]) < 0.15
+                    and 0 < out.stat().st_size < limit):
+                return await asyncio.to_thread(out.read_bytes)
+    except (OSError, StitchError, ValueError):
+        logging.getLogger(__name__).warning("Could not restore swap audio, keeping provider video")
+    return video

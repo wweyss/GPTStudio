@@ -72,7 +72,7 @@ INPUT_FIELDS = {
 PROMPT_FIELDS = {"vmodel/try-on": ("garment_des", "studio outfit"), "vmodel/ai-clothing-changer": ("prompt", None),
                  "vmodel/hairstyle-changer": ("hairstyle", "natural trendy hairstyle")}
 FIXED_INPUT = {
-    "vmodel/video-face-swap-pro": {"disable_safety_checker": True},
+    "vmodel/video-face-swap-pro": {"disable_safety_checker": False},
     "vmodel/talking-photo": {"resolution": "720"},
     "vmodel/image-upscaler": {"scale": 4, "face_enhance": True},
 }
@@ -146,12 +146,12 @@ def _result_dict(payload):
 
 
 async def _create(session, model, body):
-    """POST the paid task. Only an explicit refusal (429/503) or a failure to connect is retried; once the request may have reached VModel the
+    """POST the paid task. Only an explicit refusal (429) or a failure to connect is retried; once the request may have reached VModel the
     outcome is UNKNOWN and the POST is never repeated."""
     payload = {"version": TEMPLATE_VERSIONS.get(model) or VERSIONS[model], "input": body}
     try:
         async with session.post(CREATE_URL, proxy=proxy_url(), headers=_auth(), json=payload, allow_redirects=False) as response:
-            if response.status in (429, 503):
+            if response.status == 429:
                 raise TransientError("Сервис генерации перегружен. Попробуйте позже.")
             if response.status in RETRY_STATUSES:
                 raise UnknownOutcome("Сервис генерации не подтвердил запуск.")
@@ -163,6 +163,8 @@ async def _create(session, model, body):
                 log.warning("vmodel create HTTP %s model=%s", response.status, model)
                 raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"vmodel create HTTP {response.status}: {detail}")
             reply = await response.json()
+    except ValueError:
+        raise UnknownOutcome(FAILED) from None
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось запустить генерацию. Попробуйте позже.") from None
     except (aiohttp.ClientError, TimeoutError):
@@ -170,6 +172,10 @@ async def _create(session, model, body):
     code = reply.get("code") if isinstance(reply, dict) else None
     task = _result_dict(reply)
     task_id = task.get("task_id") or task.get("id")
+    if code in (None, 200) and (not isinstance(task_id, str) or not TASK_ID.fullmatch(task_id)):
+        error = UnknownOutcome(FAILED)
+        error.raw = "vmodel create failed: missing or invalid task id"
+        raise error
     if (code is not None and code != 200) or not isinstance(task_id, str) or not TASK_ID.fullmatch(task_id):
         message = reply.get("message") if isinstance(reply, dict) else ""
         raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"vmodel create failed (code {code}): {message or str(reply)[:200]}")
@@ -198,11 +204,13 @@ async def _wait(session, task_id, deadline, interval):
                     raise TransientError("status")
                 if response.status != 200:
                     log.warning("vmodel status HTTP %s", response.status)
-                    raise AIError("Не удалось получить статус генерации.")
+                    raise UnknownOutcome("Не удалось получить статус генерации.")
                 reply = await response.json()
                 if isinstance(reply, dict) and reply.get("code") not in (None, 200):
                     raise _raw_error(FAILED, f"vmodel status code {reply.get('code')}: {reply.get('message') or ''}")
                 task = _result_dict(reply)
+                if task.get("task_id", task_id) != task_id:
+                    raise UnknownOutcome(FAILED)
             errors, failing_since = 0, None
         except (TransientError, aiohttp.ClientError, TimeoutError, ValueError):
             errors += 1
