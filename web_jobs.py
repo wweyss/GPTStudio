@@ -400,8 +400,10 @@ class WebJobs:
         paid_refs = len(form.get("images") or []) if getattr(spec, "ref_input_usd", 0) else 0  # per-photo provider fee (Seedream 5.5)
         tier = {"resolution": resolution} if resolution else {}
         ref = (form.get("refs") or {}).get("ref_video")
+        if getattr(spec, "model", None) == mc.TALKING_MODEL:
+            ref = (form.get("refs") or {}).get("ref_audio")   # Talking Photo is billed by the speech's length (read from the file on the server)
         ref_seconds = self._ref_seconds(ref)
-        if ref_seconds and not form.get("duration"):   # no explicit length: the output follows the reference clip (nearest slot that fits), so price, reserve and provider call agree
+        if ref_seconds and not form.get("duration") and getattr(spec, "model", None) != mc.TALKING_MODEL:   # no explicit length: the output follows the reference clip (nearest slot that fits), so price, reserve and provider call agree
             spec = mc.snap_slot(spec, ref[2])
         q = await self._quote(spec, uid, voice, prompt, paid_refs, tier, ref_seconds)
         if not q.available:
@@ -716,7 +718,8 @@ class WebJobs:
             else:
                 paid_refs = len(params.get("inputs") or []) if getattr(spec, "ref_input_usd", 0) else 0
                 tier = {"resolution": params["resolution"]} if params.get("resolution") else {}
-                ref_seconds = math.ceil(sum(r.get("seconds") or 0 for r in params.get("refs") or [] if r.get("role") == "ref_video"))
+                billed_role = "ref_audio" if getattr(spec, "model", None) == mc.TALKING_MODEL else "ref_video"
+                ref_seconds = math.ceil(sum(r.get("seconds") or 0 for r in params.get("refs") or [] if r.get("role") == billed_role))
                 q = await self._quote(spec, job["user_id"], getattr(spec, "kind", None) == "voice", job.get("prompt") or "", paid_refs, tier, ref_seconds)
                 pinned = params.get("quote") or {}
                 keep = self._resumable(job) or await self._has_subjobs(job)

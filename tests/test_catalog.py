@@ -249,6 +249,23 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mc.price_label(on["beat"]), f"🪙 {on['beat']['price']}")
 
 
+class GptImageKieTierTests(unittest.IsolatedAsyncioTestCase):
+    async def test_gpt_image_tiers_match_the_verified_kie_tariff(self):
+        import kie_client
+        spec = mc.ALL["gpt_image"]
+        self.assertEqual(spec.res_route, "kie")
+        self.assertEqual(spec.resolutions, ("1K", "2K", "4K"))
+        self.assertEqual({t: mc.res_tier_usd(spec, t) for t in spec.resolutions},
+                         {t: Decimal(v) for t, v in kie_client.KNOWN_KIE_COSTS["gpt_image"].items()})
+        with patch.dict(os.environ, {"KIE_API_KEY": "k"}):
+            prices = [(await mc.quote(spec, catalog={}, cbr=Decimal(90), media={}, resolution=t)) for t in spec.resolutions]
+        self.assertTrue(all(q.available for q in prices))
+        self.assertLess(prices[0].credits, prices[1].credits)
+        self.assertLess(prices[1].credits, prices[2].credits)
+        for q in prices:   # every tier keeps the 50 % watchdog gross
+            self.assertGreaterEqual(1 - q.api_usd * 90 / (Decimal(q.credits) * Decimal("0.1")), Decimal("0.5"))
+
+
 class MusicTests(unittest.TestCase):
     def test_bodies(self):
         _, custom, song = music_provider.music_request_body("suno", "pop", "la la")

@@ -51,7 +51,7 @@ FINANCE_USER = """
 FINANCE_KEYS = ("paid_credits", "unknown_paid", "api_actual_usd", "api_estimated_usd",
                 "unknown_cost", "bonus_free_api_usd", "received_stars",
                 "received_rub_kopecks", "refunded_rub_kopecks", "refunded_stars")
-NOMINAL_KEYS = ("nominal_paid_rub", "api_cost_rub", "nominal_margin_rub",
+NOMINAL_KEYS = ("cash_roas_pct", "nominal_paid_rub", "api_cost_rub", "nominal_margin_rub",
                 "nominal_result_rub", "nominal_roas_pct", "nominal_romi_pct",
                 "valuation_usd_rub")
 def nominal(row, usd_rub):

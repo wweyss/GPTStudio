@@ -304,7 +304,7 @@ class Pricing(unittest.IsolatedAsyncioTestCase):
         return await mc.quote(cat_spec(key), catalog={}, cbr=Decimal(90), media={}, ref_seconds=seconds)
 
     async def test_coins_come_from_the_standard_margin_formula(self):
-        photo, talk = await self.quote(PHOTO), await self.quote(TALK)
+        photo, talk = await self.quote(PHOTO), await self.quote(TALK, 5)
         self.assertEqual((photo.api_usd, photo.credits), (Decimal("0.004"), pricing.fixed_price(Decimal("0.004"), Decimal(90), "vmodel_micro")))
         self.assertEqual((talk.api_usd, talk.credits), (Decimal("0.025"), pricing.fixed_price(Decimal("0.025"), Decimal(90), "vmodel_heavy")))
         self.assertTrue(photo.available and talk.available)
@@ -319,8 +319,19 @@ class Pricing(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(q.credits, pricing.fixed_price(Decimal("0.008") * billed, Decimal(90), "vmodel_heavy"))
         self.assertLess((await self.quote(VIDEO, 5)).credits, (await self.quote(VIDEO, 20)).credits)
 
+    async def test_talking_photo_is_billed_per_whole_second_of_the_speech(self):
+        for seconds, billed in ((5, 5), (4.2, 5), (0, 2), (1, 2), (30, 30), (99, 30)):
+            q = await self.quote(TALK, seconds)
+            self.assertEqual(q.api_usd, Decimal("0.005") * billed, seconds)
+            self.assertEqual(q.credits, pricing.fixed_price(Decimal("0.005") * billed, Decimal(90), "vmodel_heavy"))
+        self.assertLess((await self.quote(TALK, 5)).credits, (await self.quote(TALK, 30)).credits)
+        item = next(i for i in await mc.storefront() if i["key"] == TALK)
+        self.assertTrue(item["talking"])
+        self.assertEqual(item["refsec"], [2, 30])
+        self.assertEqual(len(item["refsecprices"]), 31)
+
     async def test_every_price_keeps_the_margin_watchdog_green(self):
-        for key, seconds in ((PHOTO, 0), (TALK, 0), (VIDEO, 2), (VIDEO, 30), (BG, 0), (UP, 0), (TRY, 0), (CLOTH, 0), (HAIR, 0), (WM, 0)):
+        for key, seconds in ((PHOTO, 0), (TALK, 2), (TALK, 30), (VIDEO, 2), (VIDEO, 30), (BG, 0), (UP, 0), (TRY, 0), (CLOTH, 0), (HAIR, 0), (WM, 0)):
             q = await self.quote(key, seconds)
             row = margin_watchdog.evaluate({"credits_charged": q.credits, "api_usd": q.api_usd}, Decimal(90))
             self.assertEqual(row["anomalies"], [], (key, seconds, row["gross_margin_pct"]))
@@ -332,7 +343,7 @@ class Pricing(unittest.IsolatedAsyncioTestCase):
             return (revenue - q.api_usd * 90) / revenue * 100
         for key in (BG, WM, UP, PHOTO):
             self.assertTrue(90 <= net(await self.quote(key)) <= 95, key)
-        for key, seconds in ((VIDEO, 2), (VIDEO, 30), (TALK, 0), (TRY, 0), (CLOTH, 0), (HAIR, 0)):
+        for key, seconds in ((VIDEO, 2), (VIDEO, 30), (TALK, 2), (TALK, 30), (TRY, 0), (CLOTH, 0), (HAIR, 0)):
             self.assertTrue(70 <= net(await self.quote(key, seconds)) <= 85, (key, seconds))
 
     async def test_unavailable_without_a_token(self):

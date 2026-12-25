@@ -103,6 +103,31 @@ class MarketingWebTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(VISITOR_COOKIE, res.cookies)
         self.store.record_click.assert_awaited_once_with("write", self.pid, "miniapp", None, True)
 
+    async def test_direct_utm_visit_is_matched_to_a_placement_then_redirected(self):
+        app = web.Application()
+        routes = MarketingRoutes(Engine(), None, "https://gptstudioai.ru", "GPTStudioBot", store=self.store)
+
+        async def landing(request):
+            return await routes.direct_web(request) or web.Response(text="landing")
+        app.router.add_get("/", landing)
+        self.store.ensure_direct_placement = AsyncMock(return_value=self.placement)
+        async with TestClient(TestServer(app)) as client:
+            res = await client.get("/?utm_source=yandex&utm_medium=cpc&utm_campaign=Zima&ref=WEB-5&yclid=9",
+                                   headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
+            self.assertEqual(res.status, 302)
+            self.assertEqual(res.headers["Location"], f"/r/{self.pid.hex}/web?ref=WEB-5")
+            params = self.store.ensure_direct_placement.await_args.args[1]
+            self.assertEqual((params["utm_source"], params["utm_medium"], params["campaign"]), ("yandex", "cpc", "Zima"))
+            for url, headers in (("/", {"User-Agent": "Mozilla/5.0"}), ("/?utm_source=yandex", {"User-Agent": "Googlebot"}),
+                                 (f"/?utm_source=yandex&click_id={self.click.hex}", {"User-Agent": "Mozilla/5.0"})):
+                self.store.ensure_direct_placement.reset_mock()
+                res = await client.get(url, headers=headers, allow_redirects=False)
+                self.assertEqual(res.status, 200, url)
+                self.store.ensure_direct_placement.assert_not_awaited()
+            self.store.ensure_direct_placement.return_value = None   # auto-placement limit reached: the page still opens
+            res = await client.get("/?utm_source=yandex", headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
+            self.assertEqual(res.status, 200)
+
     async def test_invalid_placement_or_platform_does_not_record_click(self):
         res = await self.client.get(f"/r/{self.pid.hex}/evil", allow_redirects=False)
         self.assertEqual(res.status, 404)

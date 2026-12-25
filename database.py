@@ -1372,14 +1372,14 @@ class Database:
 
     async def account_profile(self, user_id):
         async with self.engine.connect() as conn:
-            user = (await query(conn, "SELECT display_name, username, telegram_id, history_retention FROM users WHERE user_id=:uid", uid=user_id)).mappings().one_or_none()
+            user = (await query(conn, "SELECT display_name, username, telegram_id, history_retention, (created_at > now() - interval '15 minutes') AS fresh_signup FROM users WHERE user_id=:uid", uid=user_id)).mappings().one_or_none()
             if user is None:
                 return None
             ids = (await query(conn, "SELECT provider FROM auth_identities WHERE user_id=:uid ORDER BY provider", uid=user_id)).scalars().all()
             email = (await query(conn, "SELECT provider_subject FROM auth_identities WHERE user_id=:uid AND provider='email' LIMIT 1", uid=user_id)).scalar_one_or_none()
         balances = await self.balances(user_id) or {"paid_credits": 0, "bonus_credits": 0, "balance": 0}
         extra = await self.wallet_overview(user_id)
-        return {**extra, "name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None,
+        return {**extra, "name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None, "fresh_signup": bool(user["fresh_signup"]),
                 "providers": list(ids), "email": email, "receipt_email": await self.last_receipt_email(user_id), "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"],
                 "paid_credits": balances["paid_credits"], "bonus_credits": balances["bonus_credits"], "balance": balances["balance"]}
 

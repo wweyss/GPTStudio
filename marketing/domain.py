@@ -151,6 +151,31 @@ def redirect_target(base_url, bot_username, platform, placement, click_id):
     return f"https://t.me/{bot_username}?{parameter}=ad_c_{click}"
 
 
+DIRECT_PLATFORM_NAME = "Прямая ссылка (авто)"
+_DIRECT_TEXT = re.compile(r"[\w .:+\-/|]+")
+_CLICK_ID_SOURCE = (("yclid", "yandex"), ("gclid", "google"))
+
+
+def direct_ad_params(query):
+    """UTM identity of a direct ad visit (landing opened with ?utm_* / yclid / gclid, no /r/ link): dict or None.
+    Only plain short text survives; an invalid optional field is dropped, an invalid source ends the capture.
+    A bare yclid / gclid is attributed to its platform as medium `cpc`; the click id itself is never stored."""
+    def clean(key, limit):
+        value = " ".join(str(query.get(key) or "").split())[:limit]
+        return value if value and _DIRECT_TEXT.fullmatch(value) else None
+    source, medium = clean("utm_source", 100), clean("utm_medium", 100)
+    if source is None and "utm_source" in query:
+        return None
+    if source is None:
+        source = next((name for key, name in _CLICK_ID_SOURCE if str(query.get(key) or "").strip()), None)
+        medium = medium or ("cpc" if source else None)
+    if source is None:
+        return None
+    campaign = clean("utm_campaign", 200) or f"Прямая реклама: {source}"
+    return {"utm_source": source, "utm_medium": medium or "unknown", "campaign": campaign,
+            "utm_content": clean("utm_content", 200), "utm_term": clean("utm_term", 200)}
+
+
 def parse_click_payload(value):
     """Only our new namespace. Existing ref_/web_/topup_ flows stay independent."""
     if isinstance(value, str) and re.fullmatch(r"ad_c_[a-f0-9]{32}", value):

@@ -50,6 +50,16 @@ class ReportTests(unittest.TestCase):
         self.assertIsNone(old["ctr_pct"])
         self.assertIn("'=1+1", performance_csv([current]))
 
+    def test_cash_roas_uses_real_rub_received_from_acquired_accounts(self):
+        cutoff = datetime(2026, 12, 18, tzinfo=timezone.utc)
+        data = dict.fromkeys(COUNT_FIELDS, 0)
+        data.update(created_at=cutoff-timedelta(days=1), complete_coverage=True, spend_kopecks=100000, actual_views=1000,
+                    received_rub_kopecks=250000, refunded_rub_kopecks=0, refunded_stars=0, received_stars=0)
+        self.assertEqual(performance_row(data, cutoff)["cash_roas_pct"], 250)
+        self.assertIsNone(performance_row(dict(data, spend_kopecks=None), cutoff)["cash_roas_pct"])
+        self.assertIsNone(performance_row(dict(data, complete_coverage=False), cutoff)["cash_roas_pct"])
+        self.assertIsNone(performance_row(dict(data, received_rub_kopecks=None), cutoff)["cash_roas_pct"])
+
     def test_performance_denominators_and_browser_expiry(self):
         cutoff = datetime(2026, 12, 18, tzinfo=timezone.utc)
         data = dict.fromkeys(COUNT_FIELDS, 0)

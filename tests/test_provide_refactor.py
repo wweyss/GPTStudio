@@ -77,6 +77,38 @@ class ImageProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(out.data, PNG)
         self.assertEqual(session.urls, ["https://cdn.example/x.png"])
 
+    def test_image_only_models_send_only_the_image_modality(self):
+        for model in ("bytedance-seed/seedream-5-0-flash", "bytedance/seedream-5.5", "black-forest-labs/flux.2-pro"):
+            self.assertEqual(ai_provider.image_modalities(model), ["image"], model)
+            self.assertEqual(image_request_body(model, "cat")["modalities"], ["image"], model)
+        for model in ("google/gemini-3-pro-image-preview", "openai/gpt-image-2", "google/gemini-nano-banana-3"):
+            self.assertEqual(ai_provider.image_modalities(model), ["image", "text"], model)
+
+    async def test_unknown_image_only_model_retries_once_with_image_modality(self):
+        seen, always = [], False
+        failure = AIError("x")
+        failure.status, failure.raw = 404, "HTTP 404: No endpoints found that support the requested output modalities: image, text"
+
+        async def post(config, body, url=ai_provider.URL):
+            seen.append(body["modalities"])
+            if "text" in body["modalities"] or always:
+                raise failure
+            return "ok"
+        with mock.patch.object(ai_provider, "_image_post", post):
+            self.assertEqual(await ai_provider._image_once(SimpleNamespace(api_key="k"), {"modalities": ["image", "text"]}), "ok")
+            self.assertEqual(seen, [["image", "text"], ["image"]])
+            seen.clear()   # an unrelated 404 / another status / already image-only: no retry
+            for status, raw in ((404, "HTTP 404: model not found"), (500, "output modalities")):
+                failure.status, failure.raw = status, raw
+                with self.assertRaises(AIError):
+                    await ai_provider._image_once(SimpleNamespace(api_key="k"), {"modalities": ["image", "text"]})
+            self.assertEqual(len(seen), 2)
+            failure.status, failure.raw, always = 404, "output modalities", True
+            seen.clear()
+            with self.assertRaises(AIError):
+                await ai_provider._image_once(SimpleNamespace(api_key="k"), {"modalities": ["image"]})
+            self.assertEqual(seen, [["image"]])
+
     async def test_https_non_image_rejected(self):
         reply = {"choices": [{"message": {"images": [{"image_url": {"url": "https://cdn.example/x"}}]}}]}
         with mock.patch.object(ai_provider, "client_session", lambda total: FakeSession(reply, b"<html>")):
