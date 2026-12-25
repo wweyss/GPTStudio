@@ -207,6 +207,46 @@ async def concat_files(paths: list[str], out_path: str) -> None:
 # ------------------------------------------------------------------ reel assembly (several scenes + narration + music)
 REEL_FFMPEG_TIMEOUT = 300   # one full re-encode / mix: far longer than a stream-copy join
 REEL_SIZES = {"9:16": (1080, 1920), "16:9": (1920, 1080)}
+CROSSFADE_SECONDS = 0.5
+
+
+async def join_clips(paths: list[str], out_path: str, ratio: str, crossfade: bool = False) -> None:
+    """Scene clips of different models (other sizes / codecs) -> one MP4 of the reel size. Every clip is scaled and padded to the
+    frame, optionally with a short crossfade between scenes. Sound is kept only when EVERY clip has it. Inputs are never modified."""
+    if len(paths) < 2 or ratio not in REEL_SIZES:
+        raise StitchError("nothing to join")
+    infos = [await probe(p) for p in paths]
+    if not all(i["video"] and i["duration"] > 0 for i in infos):
+        raise StitchError("unreadable clip")
+    fade = CROSSFADE_SECONDS if crossfade and min(i["duration"] for i in infos) > 2 * CROSSFADE_SECONDS else 0
+    sound = all(i["audio"] for i in infos)
+    width, height = REEL_SIZES[ratio]
+    parts, args = [], []
+    for n, path in enumerate(paths):
+        args += ["-i", path]
+        parts.append(f"[{n}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
+                     f"setsar=1,fps={REEL_FPS},format=yuv420p[v{n}]")
+        if sound:
+            parts.append(f"[{n}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a{n}]")
+    if fade:
+        video, audio, passed = "v0", "a0", 0.0
+        for n in range(1, len(paths)):
+            passed += infos[n - 1]["duration"] - fade   # start of the n-th transition on the joined timeline
+            parts.append(f"[{video}][v{n}]xfade=transition=fade:duration={fade}:offset={passed:.3f}[x{n}]")
+            video = f"x{n}"
+            if sound:
+                parts.append(f"[{audio}][a{n}]acrossfade=d={fade}[y{n}]")
+                audio = f"y{n}"
+    else:
+        video, audio = "vv", "aa"
+        inputs = "".join(f"[v{n}]" + (f"[a{n}]" if sound else "") for n in range(len(paths)))
+        parts.append(f"{inputs}concat=n={len(paths)}:v=1:a={1 if sound else 0}[vv]" + ("[aa]" if sound else ""))
+    maps = ["-map", f"[{video}]"] + (["-map", f"[{audio}]"] if sound else ["-an"])
+    await _ffmpeg("-y", *args, "-filter_complex", ";".join(parts), *maps, "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                  *(["-c:a", "aac"] if sound else []), "-movflags", "+faststart", "-f", "mp4", out_path,
+                  timeout=REEL_FFMPEG_TIMEOUT * len(paths))
+    if not os.path.isfile(out_path) or os.path.getsize(out_path) <= 0:
+        raise StitchError("empty output")
 REEL_FPS = 30
 REEL_TAIL = 0.4             # silence after the narration before the next scene
 REEL_FONT = "DejaVu Sans"   # fonts-dejavu-core (Dockerfile): Cyrillic

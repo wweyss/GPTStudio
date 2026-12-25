@@ -430,3 +430,301 @@ class RenderCommandTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- interactive timeline: reel_scene / reel_stitch
+def scene_models():
+    return [k for k, spec in mc.ALL.items() if reel.scene_model_ok(spec)]
+
+
+class TimelineCase(ReelCase):
+    async def asyncSetUp(self):
+        async def join(paths, out_path, ratio, crossfade=False):
+            self.joined = (list(paths), ratio, crossfade)
+            if self.join_error:
+                raise self.join_error
+            with open(out_path, "wb") as handle:
+                handle.write(MP4 + b"joined")
+
+        self.join_error, self.joined = None, None
+        self.extra = [mock.patch.object(video_stitch, "last_frame_file", mock.AsyncMock(return_value=(REAL_PNG, "image/png"))),
+                      mock.patch.object(video_stitch, "join_clips", mock.AsyncMock(side_effect=join))]
+        for patch in self.extra:
+            patch.start()
+        await super().asyncSetUp()
+
+    async def asyncTearDown(self):
+        await super().asyncTearDown()
+        for patch in self.extra:
+            patch.stop()
+
+    async def scene(self, model=None, **over):
+        data = {"action": "reel_scene", "model": model or scene_models()[0], "prompt": "кот идёт по улице", "ratio": "9:16", **over}
+        response = await self.post(self.form(**data))
+        return response, await response.json()
+
+    async def stitch(self, ids, **over):
+        data = {"action": "reel_stitch", "model": None, "prompt": None, "clips": json.dumps(ids), **over}
+        response = await self.post(self.form(**data))
+        return response, await response.json()
+
+    async def made(self, **over):
+        response, body = await self.scene(**over)
+        self.assertEqual(response.status, 202, body)
+        await self.settle()
+        return body["generation_id"]
+
+
+class SceneTests(TimelineCase):
+    async def test_first_scene_is_one_priced_clip_without_a_start_frame(self):
+        model = scene_models()[0]
+        response, body = await self.scene(model)
+        self.assertEqual((response.status, body["credits"]), (202, COINS["video"]))
+        await self.settle()
+        row = self.row(body["generation_id"])
+        self.assertEqual((row["status"], row["charged_credits"], row["model_slot"]), ("succeeded", COINS["video"], model))
+        self.assertEqual((row["result"]["reel"]["scene"], row["result"]["reel"]["format"], len(row["result"]["files"])), (True, "9:16", 1))
+        self.assertIsNone(self.backend.first_frame)
+        self.assertEqual(self.paid(), START - COINS["video"])
+        video_stitch.last_frame_file.assert_not_awaited()
+
+    async def test_next_scene_starts_from_the_last_frame_on_another_model(self):
+        models = scene_models()
+        other = next(k for k in models if k != models[0])
+        first = await self.made(model=models[0])
+        second_resp, body = await self.scene(other, prev=first)
+        self.assertEqual(second_resp.status, 202, body)
+        await self.settle()
+        video_stitch.last_frame_file.assert_awaited_once_with(self.storage.path(self.row(first)["result"]["files"][0]["key"]))
+        self.assertEqual(self.backend.first_frame, (REAL_PNG, "image/png"))
+        row = self.row(body["generation_id"])
+        self.assertEqual((row["status"], row["model_slot"]), ("succeeded", other))
+        self.assertEqual(self.paid(), START - 2 * COINS["video"])
+        self.assertFalse(any(self.storage.read(i["key"]) for i in row["params"].get("inputs", [])), "the frame copy is removed after delivery")
+
+    async def test_regenerating_needs_a_new_request_and_charges_again_a_retry_does_not(self):
+        rid = "req-scene-once"
+        a = (await self.scene(request_id=rid))[1]["generation_id"]
+        b = (await self.scene(request_id=rid))[1]["generation_id"]
+        self.assertEqual(a, b)
+        await self.settle()
+        self.assertEqual(self.paid(), START - COINS["video"])
+        await self.made()
+        self.assertEqual(self.paid(), START - 2 * COINS["video"])
+
+    async def test_models_without_a_start_frame_are_refused(self):
+        fake = next(k for k, s in mc.ALL.items() if s.model == mc.FACESWAP_VIDEO_MODEL)
+        for bad in (fake, "flux", "suno", "no-such-model"):
+            self.assertEqual((await self.scene(bad))[0].status, 400, bad)
+        self.assertEqual(self.paid(), START)
+
+    async def test_bad_schema(self):
+        for bad in ({"ratio": "1:1"}, {"prompt": ""}, {"prev": "x", }, {"prev": str(uuid.uuid4()), "draft": str(uuid.uuid4()), "scene": "1"},
+                    {"draft": str(uuid.uuid4()), "scene": "9"}, {"count": "3"}):
+            self.assertEqual((await self.scene(**bad))[0].status, 400, bad)
+
+    async def test_foreign_or_unfinished_previous_scene_is_refused_and_nothing_is_reserved(self):
+        first = await self.made()
+        before, jobs = self.paid(), len(self.db.by_id)
+        self.row(first)["user_id"] += 1
+        self.assertEqual((await self.scene(prev=first))[0].status, 404)
+        self.row(first).update(user_id=self.row(first)["user_id"] - 1, status="running")
+        self.assertEqual((await self.scene(prev=first))[0].status, 404)
+        self.row(first).update(status="succeeded")
+        self.assertEqual((await self.scene(prev=str(uuid.uuid4())))[0].status, 404)
+        self.assertEqual((self.paid(), len(self.db.by_id)), (before, jobs))
+        video_stitch.last_frame_file.assert_not_awaited()
+
+    async def test_previous_scene_must_have_the_same_format(self):
+        first = await self.made()
+        self.assertEqual((await self.scene(prev=first, ratio="16:9"))[0].status, 400)
+
+    async def test_a_drafted_keyframe_can_start_a_scene_on_a_chosen_model(self):
+        draft_id = await self.ready_draft()
+        before = self.paid()
+        response, body = await self.scene(draft=draft_id, scene="2")
+        self.assertEqual(response.status, 202, body)
+        await self.settle()
+        self.assertEqual(self.backend.first_frame[0], REAL_PNG)
+        self.assertEqual(self.paid(), before - COINS["video"])
+        self.row(draft_id)["user_id"] += 1
+        self.assertEqual((await self.scene(draft=draft_id, scene="2"))[0].status, 404)
+
+    async def test_failed_scene_refunds_everything(self):
+        self.backend.fail = {"video1"}
+        response, body = await self.scene()
+        self.assertEqual(response.status, 202, body)
+        await self.settle()
+        self.assertEqual((self.row(body["generation_id"])["status"], self.paid()), ("failed", START))
+
+    async def test_not_enough_coins(self):
+        self.db.wallet["paid"] = COINS["video"] - 1
+        self.assertEqual((await self.scene())[0].status, 402)
+        self.assertEqual(self.paid(), COINS["video"] - 1)
+
+    async def test_scene_quote_endpoint(self):
+        response = await self.client.post("/api/web/reel/quote", json={"action": "reel_scene", "prompt": "quote", "model": scene_models()[0], "ratio": "9:16"},
+                                          headers={**ORIGIN, "X-CSRF-Token": self.csrf_value})
+        self.assertEqual((response.status, (await response.json())["credits"]), (200, COINS["video"]))
+
+
+class StitchTests(TimelineCase):
+    async def two(self):
+        return [await self.made(), await self.made()]
+
+    async def test_stitch_joins_own_clips_in_order_and_charges_the_flat_fee(self):
+        a, b = await self.two()
+        paid = self.paid()
+        response, body = await self.stitch([b, a], crossfade="1")
+        self.assertEqual((response.status, body["credits"]), (202, reel.STITCH_CREDITS))
+        self.assertEqual(self.row(body["generation_id"])["reserved_paid"], reel.STITCH_CREDITS)
+        await self.settle()
+        row = self.row(body["generation_id"])
+        self.assertEqual((row["status"], row["charged_credits"], row["action"]), ("succeeded", reel.STITCH_CREDITS, "reel_stitch"))
+        paths, ratio, crossfade = self.joined
+        self.assertEqual(paths, [self.storage.path(self.row(i)["result"]["files"][0]["key"]) for i in (b, a)])
+        self.assertEqual((ratio, crossfade), ("9:16", True))
+        self.assertEqual(self.paid(), paid - reel.STITCH_CREDITS)
+        self.assertEqual([f["name"] for f in row["result"]["files"]], ["reel.mp4"])
+        self.assertTrue(all(self.storage.read(self.row(i)["result"]["files"][0]["key"]) for i in (a, b)), "scene clips stay in the library")
+        self.assertTrue(self.storage.read(row["result"]["files"][0]["key"]))
+        self.assertEqual(row["actual_model"], reel.STITCH_MODEL)
+
+    async def test_stitched_reel_can_be_a_clip_again(self):
+        a, b = await self.two()
+        joined = (await self.stitch([a, b]))[1]["generation_id"]
+        await self.settle()
+        c = await self.made(prev=joined)
+        self.assertEqual(self.backend.first_frame[0], REAL_PNG)
+        self.assertEqual((await self.stitch([joined, c]))[0].status, 202)
+        await self.settle()
+
+    async def test_foreign_clip_is_refused_and_nothing_is_reserved(self):
+        a, b = await self.two()
+        before, jobs = self.paid(), len(self.db.by_id)
+        self.row(b)["user_id"] += 1
+        response, _ = await self.stitch([a, b])
+        self.assertEqual((response.status, self.paid(), len(self.db.by_id)), (404, before, jobs))
+        self.assertIsNone(self.joined)
+
+    async def test_wrong_kind_unfinished_missing_or_deleted_clips_are_refused(self):
+        a, b = await self.two()
+        draft = await self.ready_draft()
+        for bad in (draft, str(uuid.uuid4())):
+            self.assertEqual((await self.stitch([a, bad]))[0].status, 404)
+        self.row(b)["status"] = "running"
+        self.assertEqual((await self.stitch([a, b]))[0].status, 404)
+        self.row(b)["status"] = "succeeded"
+        os.remove(self.storage.path(self.row(b)["result"]["files"][0]["key"]))
+        self.assertEqual((await self.stitch([a, b]))[0].status, 404)
+
+    async def test_bad_schema_and_mixed_formats(self):
+        a, b = await self.two()
+        c = await self.made(ratio="16:9")
+        for bad in ([a], [a, a], [a, "x"], [a] * 13, "not-json"):
+            payload = bad if isinstance(bad, str) else json.dumps(bad)
+            response = await self.post(self.form(**{"action": "reel_stitch", "model": None, "prompt": None, "clips": payload}))
+            self.assertEqual(response.status, 400, bad)
+        self.assertEqual((await self.stitch([a, b], crossfade="2"))[0].status, 400)
+        self.assertEqual((await self.stitch([a, c]))[0].status, 400)
+
+    async def test_retry_reserves_once_and_not_enough_coins_is_402(self):
+        a, b = await self.two()
+        paid = self.paid()
+        first = (await self.stitch([a, b], request_id="req-stitch-1"))[1]["generation_id"]
+        again = (await self.stitch([a, b], request_id="req-stitch-1"))[1]["generation_id"]
+        self.assertEqual(first, again)
+        await self.settle()
+        self.assertEqual(self.paid(), paid - reel.STITCH_CREDITS)
+        self.db.wallet["paid"] = reel.STITCH_CREDITS - 1
+        self.assertEqual((await self.stitch([a, b]))[0].status, 402)
+
+    async def test_a_failed_join_is_kept_for_a_retry_and_never_calls_the_ai(self):
+        a, b = await self.two()
+        calls = dict(self.backend.counts)
+        self.join_error = video_stitch.StitchError("ffmpeg failed")
+        response, body = await self.stitch([a, b])
+        self.assertEqual(response.status, 202, body)
+        await self.settle()
+        row = self.row(body["generation_id"])
+        self.assertEqual(row["status"], "reconciliation")
+        self.assertEqual(self.backend.counts, calls)
+        self.assertTrue(all(self.storage.read(self.row(i)["result"]["files"][0]["key"]) for i in (a, b)))
+
+    async def test_gone_clip_at_run_time_refunds_the_fee(self):
+        a, b = await self.two()
+        paid = self.paid()
+        await self.stop_workers()
+        response, body = await self.stitch([a, b])
+        self.assertEqual(response.status, 202, body)
+        os.remove(self.storage.path(self.row(b)["result"]["files"][0]["key"]))
+        await self.run_job(body["generation_id"])
+        self.assertEqual((self.row(body["generation_id"])["status"], self.paid()), ("failed", paid))
+        self.assertIsNone(self.joined)
+
+    async def test_stitch_quote_endpoint(self):
+        a, b = await self.two()
+        response = await self.client.post("/api/web/reel/quote", json={"action": "reel_stitch", "clips": json.dumps([a, b]), "crossfade": "0"},
+                                          headers={**ORIGIN, "X-CSRF-Token": self.csrf_value})
+        self.assertEqual((response.status, (await response.json())["credits"]), (200, reel.STITCH_CREDITS))
+
+
+class JoinCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def run_join(self, infos, crossfade):
+        calls = []
+
+        async def fake(*args, **kw):
+            calls.append(args)
+            with open(args[-1], "wb") as handle:
+                handle.write(b"x")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(video_stitch, "_ffmpeg", fake), \
+                mock.patch.object(video_stitch, "probe", mock.AsyncMock(side_effect=infos)):
+            await video_stitch.join_clips(["a.mp4", "b.mp4", "c.mp4"][:len(infos)], os.path.join(tmp, "out.mp4"), "9:16", crossfade)
+        return calls[0]
+
+    async def test_crossfade_chain_offsets_and_audio(self):
+        info = {"duration": 5.0, "video": True, "audio": True}
+        args = await self.run_join([info, info, info], True)
+        graph = args[args.index("-filter_complex") + 1]
+        self.assertIn("xfade=transition=fade:duration=0.5:offset=4.500", graph)
+        self.assertIn("offset=9.000", graph)
+        self.assertEqual(graph.count("acrossfade"), 2)
+        self.assertIn("scale=1080:1920", graph)
+
+    async def test_plain_join_is_normalized_and_drops_sound_unless_every_clip_has_it(self):
+        mute = {"duration": 5.0, "video": True, "audio": False}
+        args = await self.run_join([mute, {**mute, "audio": True}], False)
+        graph = args[args.index("-filter_complex") + 1]
+        self.assertIn("concat=n=2:v=1:a=0", graph)
+        self.assertIn("-an", args)
+        self.assertNotIn("xfade", graph)
+
+    async def test_short_or_unreadable_clips_fall_back_or_fail(self):
+        short = {"duration": 0.8, "video": True, "audio": True}
+        graph = (await self.run_join([short, short], True))
+        self.assertNotIn("xfade", graph[graph.index("-filter_complex") + 1])
+        with self.assertRaises(video_stitch.StitchError):
+            await self.run_join([short, {"duration": 0, "video": False, "audio": False}], False)
+        with self.assertRaises(video_stitch.StitchError):
+            await video_stitch.join_clips(["a.mp4"], "out.mp4", "9:16")
+
+
+class TimelineSchemaTests(unittest.TestCase):
+    def test_scene_model_eligibility_excludes_faceswap_and_non_video(self):
+        ok = scene_models()
+        self.assertTrue(ok)
+        self.assertFalse([k for k in ok if mc.ALL[k].model == mc.FACESWAP_VIDEO_MODEL or mc.ALL[k].provider == "vmodel"])
+        self.assertFalse(reel.scene_model_ok(mc.ALL["flux"]))
+
+    def test_landing_menu_links_to_the_reel_studio(self):
+        html = open(os.path.join(os.path.dirname(__file__), "..", "landing.html"), encoding="utf-8").read()
+        menu = html[html.index('id="ddm"'):html.index("</nav>", html.index('id="ddm"'))]
+        self.assertIn('href="/studio#reel"', menu)
+        self.assertIn("Видеоконструктор и склейка сцен", menu)
+
+    def test_the_duplicate_composer_pill_is_gone_but_the_sidebar_entry_stays(self):
+        html = open(os.path.join(os.path.dirname(__file__), "..", "app.html"), encoding="utf-8").read()
+        self.assertNotIn("textContent:'Рилсы и фильмы','aria-selected'", html)
+        self.assertIn("['reel','clap','Рилсы и фильмы']", html)
+        self.assertNotIn(">10 сек", html)

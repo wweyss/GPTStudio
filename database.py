@@ -1424,7 +1424,7 @@ class Database:
                 raise ValueError("unknown history kind")
             if kind == "visual":  # the library «Все»: only pictures, photo edits and videos (music and voice live in «Музыка и голос»)
                 import models_catalog as mc
-                where += " AND (action IN ('photo_edit','reel_draft','reel_render') OR (action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))"
+                where += " AND (action IN ('photo_edit','reel_draft','reel_render','reel_scene','reel_stitch') OR (action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))"
                 params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind in ("image", "video")]
             elif kind == "audio":  # «Музыка и голос»: tracks and voiceovers
                 import models_catalog as mc
@@ -1440,7 +1440,7 @@ class Database:
                 where += " AND action = 'photo_edit'"
             else:
                 import models_catalog as mc
-                reels = "action IN ('reel_draft','reel_render') OR " if kind == "video" else ""   # reels are videos in the library
+                reels = "action IN ('reel_draft','reel_render','reel_scene','reel_stitch') OR " if kind == "video" else ""   # reels are videos in the library
                 where += f" AND ({reels}(action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))"
                 params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind == kind]
         where += self._search_clause(q, params)
@@ -1514,7 +1514,7 @@ class Database:
     MEDIA_ACTIONS_SQL = ("status = 'succeeded' AND action IN ('generate','photo_edit') "
                          "AND jsonb_array_length(COALESCE(result->'files', CAST('[]' AS JSONB))) > 0")
     # Private share links also cover the finished reel video; trends/publication keep MEDIA_ACTIONS_SQL (no reels there).
-    SHARE_ACTIONS_SQL = MEDIA_ACTIONS_SQL.replace("('generate','photo_edit')", "('generate','photo_edit','reel_render')")
+    SHARE_ACTIONS_SQL = MEDIA_ACTIONS_SQL.replace("('generate','photo_edit')", "('generate','photo_edit','reel_render','reel_stitch')")
     SHARE_COLUMNS = "id, action, model_slot, prompt, result, created_at, shared_by_ref_code, style_ref_key, style_ref_mime"
 
     async def account_email(self, user_id):
