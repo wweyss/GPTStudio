@@ -17,7 +17,8 @@ from ai_provider import AIError
 
 ROOT = Path(__file__).parent / "static"
 CARDS = {str(p["id"]): p for p in json.loads((ROOT / "video_presets.json").read_text("utf8"))}
-ACTIONS = ("preset_list", "preset_quote", "preset_run", "preset_status")
+RETIRED = {"15"}  # Румпель uses a scanned clip, never the text-to-video approximation.
+ACTIONS = ("preset_list", "preset_quote", "preset_run", "preset_status", "preset_bind")
 
 
 def error(message, status=400):
@@ -35,7 +36,7 @@ def clip_path(v):
 def listing(admin):
     items = []
     for p in CARDS.values():
-        if not (admin or p["enabled"]):
+        if str(p["id"]) in RETIRED or not (admin or p["enabled"]):
             continue
         item = {k: p[k] for k in ("id", "title", "photos", "caption")}
         item["preview"] = p.get("site_trend_id")
@@ -88,6 +89,7 @@ async def quote(jobs, uid, p, v, reuse):
 
 async def handle(platform, uid, fields, images, tid=None):
     from mini_app import REQUEST_ID, check_reference_media
+    import face_templates as ft
     jobs = platform.jobs
     action = fields["action"]
     allowed = {"action", "initData", "token"}
@@ -97,6 +99,8 @@ async def handle(platform, uid, fields, images, tid=None):
         allowed.update(("trend", "model", "draft"))
     if action == "preset_run":
         allowed.update(("request_id", "confirmation"))
+    if action in ("preset_run", "preset_bind") and fields.get("trend", "").startswith("f"):
+        allowed.add("clips")
     if set(fields) - allowed or (images and action != "preset_run"):
         return error("Лишние параметры.")
     prior = None
@@ -105,12 +109,16 @@ async def handle(platform, uid, fields, images, tid=None):
         if not prior:
             return error("Работа недоступна.", 404)
         if action == "preset_status":
-            return 200, dict(ok=True, status=prior["status"], id=str(prior["id"]))
+            return await ft.status(platform, prior, uid)
     admin = await platform.is_admin(uid)
     if action == "preset_list":
-        return 200, dict(ok=True, items=listing(admin))
+        return 200, dict(ok=True, items=await ft.listing(platform, admin) + listing(admin))
+    if fields.get("trend", "").startswith("f"):
+        return await ft.handle(platform, uid, fields, images, tid, prior, admin)
+    if action == "preset_bind":
+        return error("Неверная карточка.")
     p = CARDS.get(fields.get("trend"))
-    if not p or not (admin or p["enabled"]):
+    if not p or str(p["id"]) in RETIRED or not (admin or p["enabled"]):
         return error("Тренд недоступен.", 404)
     v = next((v for v in p["variants"] if v["id"] == fields.get("model")), None)
     if not v:
@@ -181,7 +189,7 @@ async def enqueue(jobs, uid, rid, tid, photos, refs, steps, total, confirmation,
     budget = jobs.guard.budget(total, usd, True) if jobs.guard else None
     keys, clips = [], []
     main = steps["video"]
-    params = dict(preset=recipe, inputs=keys, refs=clips, ratio="9:16", lane="heavy",
+    params = dict(preset=recipe, inputs=keys, refs=clips, ratio=None if recipe.get("operation") else "9:16", lane="heavy",
                   quote=dict(steps=steps, total=total))
     if tid:
         params["telegram_id"] = tid
@@ -209,6 +217,9 @@ async def enqueue(jobs, uid, rid, tid, photos, refs, steps, total, confirmation,
 
 async def run(jobs, job, params):
     recipe = params["preset"]
+    if recipe.get("operation"):
+        import face_templates
+        return await face_templates.run(jobs, job, params)
     steps = reel.Steps(jobs, job)
     prices = params["quote"]["steps"]
     sources = {"photo" + str(i): item for i, item in enumerate(params["inputs"], 1)}

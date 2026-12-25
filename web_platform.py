@@ -2371,6 +2371,10 @@ class WebPlatform(AdminMixin):
                 "sort_order": row["sort_order"], "in_trends": self.in_place(row, "trend"), "in_hero": self.in_place(row, "hero"),
                 "refs": int(row.get("reference_count") or 0), "ref_id": row.get("ref_id") or "", "stars": int(row.get("uses") or 0),
                 "likes_count": int(row.get("likes_count") or 0)}
+        if row["model"] == "faceswap_multi":
+            item["label"] = "Замена двух лиц"
+        if admin and not row["enabled"]:
+            item["media_url"] = f"/api/web/admin/site-trends/{row['id']}/preview?v={stamp}"
         if row.get("before_key"):
             item["before_url"] = f"/api/public/site-trends/{row['id']}/media?part=before&v={stamp}"
         if row.get("drive_key") and spec and spec.model in mc.DRIVE_MODELS:
@@ -2393,12 +2397,27 @@ class WebPlatform(AdminMixin):
             rows = []  # the pages fall back to their built-in cards
         return reply(200, {"ok": True, "items": [self.site_item(r) for r in rows]}, headers={"Cache-Control": "public, max-age=60"})
 
+    async def admin_site_preview(self, request):
+        _, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        tid = request.match_info["tid"]
+        row = await self.db.get_site_trend(int(tid)) if tid.isascii() and tid.isdigit() and len(tid) <= 9 else None
+        storage = self.site_storage()
+        path = storage.path(row["media_key"]) if row and storage else None
+        if not path or not os.path.isfile(path):
+            return web.Response(status=404)
+        return web.FileResponse(path, headers={"Cache-Control": "private, no-store", "Content-Type": row["media_mime"],
+                                               "X-Content-Type-Options": "nosniff"})
+
     async def public_site_trend_media(self, request):
         try:
             row = await self.db.get_site_trend(int(request.match_info["tid"]))
         except (ValueError, OverflowError):
             row = None
         part = request.query.get("part")
+        if part == "drive" and row and row["model"] == "faceswap_multi":
+            return web.Response(status=404)
         key, mime = (row.get(part + "_key"), row.get(part + "_mime")) if row and part in ("before", "drive", "audio") else (row["media_key"], row["media_mime"]) if row else (None, None)
         storage = self.site_storage()
         path = storage.path(key) if storage and row and row["enabled"] and key else None
@@ -2421,7 +2440,15 @@ class WebPlatform(AdminMixin):
             rows = [r for r in rows if self.in_place(r, placement)]
         if scope == "mine":
             rows = [r for r in rows if r.get("created_by") == uid]
-        return reply(200, {"ok": True, "items": [self.site_item(r, True, uid) for r in rows],
+        items = [self.site_item(r, True, uid) for r in rows]
+        import face_templates as ft
+        keys = [ft.setting(r) for r in rows if r["model"] == ft.MULTI]
+        if keys:
+            settings = await self.db.get_settings(*keys)
+            for item, row in zip(items, rows):
+                if row["model"] == ft.MULTI:
+                    item["roles_ready"] = bool(ft.binding(row, settings))
+        return reply(200, {"ok": True, "items": items,
                            "models": [{"key": m.key, "name": m.title, "kind": m.kind, "max_prompt": mc.prompt_cap(m)} for m in mc.CATALOG if not m.hidden and m.kind in ("image", "video", "music")]})
 
     async def read_site_form(self, request):
@@ -2444,7 +2471,7 @@ class WebPlatform(AdminMixin):
             if part.name in ("media", "before", "drive", "audio"):
                 if buf:
                     files[part.name] = bytes(buf)
-            elif part.name in (*self.SITE_LIMITS, "placement", "kind", "sort_order", "enabled", "official", "in_trends", "in_hero"):
+            elif part.name in (*self.SITE_LIMITS, "preview_from_drive", "placement", "kind", "sort_order", "enabled", "official", "in_trends", "in_hero"):
                 fields[part.name] = bytes(buf).decode("utf-8", "replace").strip()
         return fields, files
 
@@ -2466,7 +2493,7 @@ class WebPlatform(AdminMixin):
         place = row["placement"] if row else data["placement"]
         if "title" in data and not 2 <= len(data["title"]) or row is None and not data.get("title"):
             return None, "Укажите название (2–80 символов)."
-        if data.get("model") and data["model"] not in mc.ALL:
+        if data.get("model") and data["model"] != "faceswap_multi" and data["model"] not in mc.ALL:
             return None, "Неизвестная модель каталога."
         for name in ("enabled", "official", "in_trends", "in_hero"):
             if name in fields:
@@ -2528,9 +2555,21 @@ class WebPlatform(AdminMixin):
         """The motion clip of a Motion Control card (MP4, 3-30 s, read from the file itself). Sets drive_* in `data`; -> an error or None.
         A card switched to another model drops its clip, as a card that stops being a pair drops its «До» photo."""
         had = bool(row and row.get("drive_key"))
+        model = data.get("model", row["model"] if row else "")
+        if model == "faceswap_multi":
+            if "drive" not in files and not had:
+                return "Добавьте исходное видео для замены двух лиц."
+            if "audio" in files or row and row.get("audio_key"):
+                return "Для замены двух лиц используйте видео со встроенным звуком."
+            if not data.get("prompt", row["prompt"] if row else ""):
+                data["prompt"] = "Загрузите по одному фото для каждой роли."
+            if "drive" in files or row["model"] != model:
+                data["enabled"] = False
+        elif row and row["model"] == "faceswap_multi" and had and "drive" not in files:
+            return "Для смены модели загрузите новый исходник."
         if "drive" not in files and not had:
             return None
-        spec = mc.ALL.get(data.get("model", row["model"] if row else ""))
+        spec = mc.ALL.get("faceswap_video" if model == "faceswap_multi" else model)
         if spec is None or spec.model not in mc.DRIVE_MODELS:
             if "drive" in files:
                 return "Видео движения доступно только для моделей Motion Control и «Замена лица (Видео)»."
@@ -2571,9 +2610,18 @@ class WebPlatform(AdminMixin):
             fields, files = await self.read_site_form(request)
         except ValueError:
             return reply(413, {"ok": False, "error": "Файл слишком большой."})
+        if fields.get("preview_from_drive") == "1":
+            if row or fields.get("model") != "faceswap_multi" or "media" in files or "drive" not in files:
+                return reply(400, {"ok": False, "error": "Загрузите исходный MP4 для новой карточки с двумя лицами."})
+            # Independent storage keys so replacing either file never deletes the other.
+            files["media"] = files["drive"]
         data, error = self.clean_site(fields, files, row)
         if error:
             return reply(400, {"ok": False, "error": error})
+        if row and data.get("model", row["model"]) == "faceswap_multi" and data.get("enabled"):
+            from face_templates import configured
+            if not await configured(self.db, row):
+                return reply(409, {"ok": False, "error": "Сначала распознайте лица и назначьте роли."})
         new_keys = []
         if row is not None and row.get("ref_id"):
             data["manual_edit"] = True  # a later re-import asks before overwriting this hand-made change
@@ -3290,6 +3338,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/public/trends/{gid}/media", self.public_trend_media)
         add("GET", "/api/public/site-trends", self.public_site_trends)
         add("GET", "/api/public/site-trends/{tid}/media", self.public_site_trend_media)
+        add("GET", "/api/web/admin/site-trends/{tid}/preview", self.admin_site_preview)
         add("GET", "/api/web/admin/site-trends", self.admin_site_trends)
         add("POST", "/api/web/admin/site-trends", self.admin_site_save)
         add("PUT", "/api/web/admin/site-trends/{tid}", self.admin_site_save)

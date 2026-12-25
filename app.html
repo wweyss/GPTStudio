@@ -1396,7 +1396,7 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 <script src="/gs-support.js?v=2"></script>
 <script defer src="/gs-metrika.js?v=1"></script>
 <script src="/gs-cutout.js?v=1"></script>
-<script src="/gs-presets.js?v=1"></script>
+<script src="/gs-presets.js?v=2"></script>
 <script src="/gs-trend.js?v=1"></script>
 <style>
 .prof .gs-catalog-link{display:none}
@@ -4443,7 +4443,13 @@ async function restoreDance(){let id='';try{id=sessionStorage.getItem('gs.dance'
  const t=(await trendPool()).find(x=>String(x.id)===id&&x.drive_url);
  if(!t){toast('Не удалось восстановить тренд — откройте его снова в Идеях.');return false}
  await danceToStudio(trendNorm(t));return true}
-async function trendToStudio(t,apply){if(t.drive_url)return danceToStudio(t);
+async function trendToStudio(t,apply){
+ if(t.model==='faceswap_multi'){
+  window.closeTrendLightbox?.(true);
+  if(!state.user)return openAuth();
+  return window.GSVideoPresets.mount(document.body,()=>state.user?{headers:{'X-CSRF-Token':state.csrf}}:null,'f'+t.id);
+ }
+ if(t.drive_url)return danceToStudio(t);
  const k=t.mode==='video'?'video':t.mode==='music'?'music':'images';const d=draftOf(k);d.prompt=t.prompt||'';d.files=[];d.rid=null;d.trend=k==='video'&&t.audio_url?Number(t.id)||0:0;   // a card's audio track is muxed onto the finished video (server side)
 
  let m=t.model&&studioModels(k).find(x=>x.key===t.model&&!x.unavailable&&!x.soon);if(apply&&k==='images'&&!(m&&m.ref))m=studioModels(k).find(x=>x.ref)||m;if(m)d.model=m.key;   // «со своим фото» needs a model that takes reference photos
@@ -4533,7 +4539,7 @@ function trendCard(t,i,onOpen,plain,fixAr){const c=el('article',{className:'tmc'
  
  if(fixAr)w.style.aspectRatio=fixAr;
  c.append(w,el('div',{className:'tov'},el('b',{textContent:t.title})));if(!plain){c.append(likeBtn(t));const mn=trendModelName(t);if(mn)c.append(el('span',{className:'tmodel',textContent:mn,title:'Нейросеть: '+mn}))}{const ch=trendChrome(t,c);if(plain)cardChrome(c,ch);else if((t.source==='user'&&t.mine)||(PNL.cardMenu&&state.user&&state.user.panel))cardChrome(c,{...ch,menuOnly:true})}
- if(t.repeat||t.drive_url){const b=el('button',{type:'button',className:'btn sm trepeat',textContent:'Повторить'});b.onclick=e=>{e.stopPropagation();trendToStudio(trendNorm(t),false)};b.onkeydown=e=>e.stopPropagation();c.classList.add('trep');c.append(b)}
+ if(t.repeat||t.drive_url||t.model==="faceswap_multi"){const b=el('button',{type:'button',className:'btn sm trepeat',textContent:'Повторить'});b.onclick=e=>{e.stopPropagation();trendToStudio(trendNorm(t),false)};b.onkeydown=e=>e.stopPropagation();c.classList.add('trep');c.append(b)}
  const touch=matchMedia('(hover:none)');
  c.onclick=e=>{if(e.target.closest('.cc-col,.cc-menu'))return;if(touch.matches&&!c.classList.contains('tap')){document.querySelectorAll('.tmc.tap').forEach(x=>x.classList.remove('tap'));c.classList.add('tap');return}onOpen(t,c)};
  c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen(t,c)}};return c}

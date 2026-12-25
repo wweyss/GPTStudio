@@ -10,6 +10,7 @@ class VideoPresets(ReelCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.platform.is_admin = AsyncMock(return_value=True)
+        self.db.list_site_trends = AsyncMock(return_value=[])
         self.enterContext(patch.object(vp.mc, "get_usd_rub", AsyncMock(return_value=80)))
         self.enterContext(patch.object(vp.moderation, "is_allowed", AsyncMock(return_value=True)))
 
@@ -27,6 +28,11 @@ class VideoPresets(ReelCase):
         self.platform.is_admin.return_value = False
         self.assertEqual((await self.send("quote"))[0], 404)
         self.assertEqual((await self.send("list", trend=None, model=None))[1]["items"], [])
+        self.assertEqual(self.paid(), START)
+
+    async def test_old_ballroom_recipe_cannot_be_charged(self):
+        self.assertNotIn("15", [str(c["id"]) for c in vp.listing(True)])
+        self.assertEqual((await self.send("quote", trend="15"))[0], 404)
         self.assertEqual(self.paid(), START)
 
     async def test_catalog(self):
@@ -110,3 +116,84 @@ class VideoPresets(ReelCase):
         self.assertEqual(code, 402)
         self.assertEqual(self.paid(), 56)
         self.assertFalse(self.backend.log)
+
+    async def test_hidden_scan_bind_swap(self):
+        import json
+        import face_templates as ft
+        from test_trend_drive import clip
+        from types import SimpleNamespace
+        vm = ft.vm
+        row = dict(id=19, title="Пара", description="Танец", model=ft.MULTI, enabled=False, placement="trend",
+                   drive_key=self.platform.site_storage().save(clip(4.5), "video/mp4"))
+        self.db.get_site_trend = AsyncMock(return_value=row)
+        self.db.list_site_trends.return_value = [row]
+        settings = {}
+        self.db.set_setting = AsyncMock(side_effect=settings.__setitem__)
+        self.db.get_settings = AsyncMock(return_value=settings)
+        self.jobs._quote = AsyncMock(return_value=SimpleNamespace(available=True, model=ft.mc.FACESWAP_VIDEO_MODEL))
+        self.enterContext(patch.object(vm, "enabled", return_value=True))
+        self.enterContext(patch.object(ft.signed_input, "sign", return_value="token"))
+        calls = []
+
+        async def provider(model, links, label, on_request, resume):
+            calls.append((model, links))
+            await on_request("task123")
+            if model == vm.DETECT:
+                return {"id": "secret123", "ids": [0, 3]}, REAL_PNG
+            return MP4
+        self.enterContext(patch.object(vm, "run", side_effect=provider))
+
+        async def send(action, model="scan", **kw):
+            return await self.send(action, trend="f19", model=model, **kw)
+
+        self.platform.is_admin.return_value = False
+        self.assertEqual((await send("quote"))[0], 404)
+        self.platform.is_admin.return_value = True
+        self.assertEqual((await send("quote", "swap"))[0], 409)
+        _, q = await send("quote")
+        self.assertEqual(q["seconds"], 5)
+        code, result = await send("run", request_id="scantest01", confirmation=q["confirmation"], clips="yes")
+        self.assertEqual(code, 202, result)
+        await self.settle()
+        jid = result["generation_id"]
+        _, status = await self.send("status", trend=None, model=None, draft=jid)
+        self.assertEqual(status["status"], "succeeded", status)
+        self.assertEqual(status["ids"], [0, 3])
+        self.assertNotIn("secret123", str(status))
+        roles = [{"id": 3, "name": "Танцор"}, {"id": 0, "name": "Зритель"}]
+        for invalid in [roles[:1], roles[:1]*2, [roles[0], dict(id=2, name="Нет")]]:
+            self.assertEqual((await send("bind", draft=jid, clips=json.dumps(invalid)))[0], 400)
+        self.assertEqual((await send("bind", draft=jid, clips=json.dumps(roles)))[0], 200)
+        row["enabled"] = True
+        self.platform.is_admin.return_value = False
+        self.assertEqual((await send("quote"))[0], 403)
+        items = (await self.send("list", trend=None, model=None))[1]["items"]
+        self.assertNotIn("secret123", str(items))
+        self.assertEqual([x["role"] for x in items[0]["photos"]], ["Танцор", "Зритель"])
+        _, swap = await send("quote", "swap")
+        fields = dict(request_id="swaptest01", confirmation=swap["confirmation"])
+        self.assertEqual((await send("run", "swap", photos=1, clips="yes", **fields))[0], 400)
+        self.assertEqual((await send("run", "swap", photos=2, **fields))[0], 400)
+        code, result = await send("run", "swap", photos=2, clips="yes", **fields)
+        self.assertEqual(code, 202, result)
+        await self.settle()
+        self.assertEqual(self.row(result["generation_id"])["status"], "succeeded")
+        self.assertEqual(self.paid(), START-q["credits"]-swap["credits"])
+        self.assertEqual([m for m, _ in calls], [vm.DETECT, vm.MULTIPLE])
+        self.assertEqual([x["face_id"] for x in json.loads(calls[1][1]["face_map"])], [3, 0])
+        self.assertFalse(calls[1][1]["disable_safety_checker"])
+        row["drive_key"] = "new.mp4"
+        self.assertEqual((await send("quote", "swap"))[0], 409)
+
+    async def test_detection_sheet_only_from_provider(self):
+        import face_templates as ft
+        faces = [{"id": i, "link": f"https://cdn.vmimgs.com/{i}.jpg"} for i in [3, 0]]
+        task = {"output": [{"id": "test1234", "faces": faces}]}
+        with patch.object(ft.vm, "_download", AsyncMock(return_value=REAL_PNG)) as fetch:
+            result, jpeg = await ft.detection(None, task)
+            self.assertEqual(result["ids"], [3, 0])
+            self.assertTrue(jpeg.startswith(b"\xff\xd8"))
+            faces[0]["link"] = "https://other.invalid/private"
+            with self.assertRaises(ft.AIError):
+                await ft.detection(None, task)
+            self.assertEqual(fetch.await_count, 2)

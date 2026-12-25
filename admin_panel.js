@@ -65,10 +65,13 @@ async function adminCatalog(box){let models=[],items=[],edit=null,scope='mine';
  const seg=el('div',{className:'vseg',role:'tablist','aria-label':'Чьи карточки'});
  [['mine','Мои карточки'],['all','Все карточки проекта']].forEach(([k,t])=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b'+(k===scope?' on':''),textContent:t});b.onclick=()=>{scope=k;seg.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));load()};seg.append(b)});
  const impBtn=el('button',{type:'button',className:'btn sm',textContent:'⬆ Импорт из ZIP / JSON'}),imp=el('section',{className:'admimp card',hidden:true});impBtn.onclick=()=>{imp.hidden=!imp.hidden};
- tools.append(seg,impBtn);
+ const rumpelTitle='Танец Румпеля';
+ const isRumpel=t=>t.model==='faceswap_multi'&&[rumpelTitle,'Танец Румпель'].includes(t.title);
+ const rumpelButton=el('button',{type:'button',className:'btn sm',textContent:'Танец Румпеля',disabled:true});
+ tools.append(seg,rumpelButton,impBtn);
  box.append(el('p',{className:'muted',textContent:'Единый каталог: карточка с фото, видео или парой «До / После». Переключатели решают, где она показывается — в разделе «Идеи» и в живой ротации на главной странице (Hero) и стартовом экране Студии.'}),tools,imp,list,form,msg);
  adminImport(imp,()=>load());
- const load=async()=>{const d=await adminCall('/api/admin/site-trends?scope='+scope,'GET');if(!d.ok){list.textContent='';msg.textContent=d.error||'Не удалось загрузить.';return}items=d.items;models=d.models||[];drawList()};
+ const load=async()=>{const d=await adminCall('/api/admin/site-trends?scope='+scope,'GET');if(!d.ok){list.textContent='';msg.textContent=d.error||'Не удалось загрузить.';return}items=d.items;models=[{key:'faceswap_multi',name:'Замена двух лиц (Видео)',kind:'video',max_prompt:4000},...(d.models||[])];drawList();rumpelButton.disabled=false;return true};
  const F=(label,node,cls)=>el('label',{className:'admf'+(cls?' '+cls:'')},el('span',{textContent:label}),node);
  const zone=(name,accept)=>{const inp=el('input',{type:'file',name,accept,className:'fzin'}),lab=el('span',{className:'fzt',textContent:'Выберите файл или перетащите сюда'}),z=el('label',{className:'fzone'},inp,el('span',{className:'fzi','aria-hidden':'true',textContent:'⬆'}),lab);
   const sync=()=>{lab.textContent=inp.files[0]?inp.files[0].name:'Выберите файл или перетащите сюда';z.classList.toggle('has',!!inp.files[0])};inp.onchange=sync;
@@ -82,35 +85,154 @@ async function adminCatalog(box){let models=[],items=[],edit=null,scope='mine';
   prompt=el('textarea',{name:'prompt',maxLength:4000,rows:7,placeholder:'Промпт для повтора (до 4000 символов)'}),plen=el('div',{className:'muted plen',role:'status'}),order=el('input',{type:'number',name:'sort_order',value:'0',min:-9999,max:9999}),
   model=el('select',{name:'model'},el('option',{value:'',textContent:'— без привязки —'})),
   inTr=el('input',{type:'checkbox',name:'in_trends',checked:true}),inHero=el('input',{type:'checkbox',name:'in_hero',checked:true}),enabled=el('input',{type:'checkbox',name:'enabled',checked:true}),official=el('input',{type:'checkbox',name:'official'});
- const beforeRow=F('Фото «До»',before),mediaRow=F('Файл',media),driveRow=F('Видео движения (MP4, 3–30 с, до 20 МБ; только для Motion Control)',drive),audioRow=F('Аудиодорожка (MP3, M4A или WAV, до 10 МБ; необязательно — подмешивается к готовому видео)',audio),submit=el('button',{type:'submit',className:'btn main',textContent:'Добавить'}),cancel=el('button',{type:'button',className:'btn',textContent:'Отмена',hidden:true});
+ const beforeRow=F('Фото «До»',before),mediaRow=F('Файл',media),driveRow=F('Исходник MP4 до 20 МБ · замена лиц 2–30 с, Motion Control 3–30 с',drive),audioRow=F('Аудиодорожка (MP3, M4A или WAV, до 10 МБ; необязательно — подмешивается к готовому видео)',audio),submit=el('button',{type:'submit',className:'btn main',textContent:'Добавить'}),cancel=el('button',{type:'button',className:'btn',textContent:'Отмена',hidden:true});
  const lenSync=()=>{const m=models.find(x=>x.key===model.value),cap=m?m.max_prompt:4000,n=prompt.value.length;plen.textContent=n+' / 4000'+(m&&cap<4000?' · модель «'+m.name+'» принимает до '+cap:'');plen.classList.toggle('over',n>cap)};
- const sync=()=>{driveRow.hidden=audioRow.hidden=kind.value!=='video';beforeRow.hidden=kind.value!=='before_after';mediaRow.firstChild.textContent=kind.value==='before_after'?'Фото «После»':kind.value==='video'?'Видео (MP4, до 20 МБ)':'Фото (JPG, PNG, WEBP до 8 МБ)'};kind.onchange=sync;prompt.oninput=lenSync;model.onchange=lenSync;
+ const sameClip=el('input',{type:'checkbox'});
+ const copyRow=sw('Использовать исходник и как публичное превью после публикации',sameClip);
+ const sync=()=>{const multi=model.value==='faceswap_multi';
+  copyRow.hidden=!multi||!!edit;
+  if(copyRow.hidden)sameClip.checked=false;
+  mediaRow.hidden=sameClip.checked;
+  driveRow.hidden=audioRow.hidden=kind.value!=='video';if(model.value==='faceswap_multi')audioRow.hidden=true;beforeRow.hidden=kind.value!=='before_after';mediaRow.firstChild.textContent=kind.value==='before_after'?'Фото «После»':kind.value==='video'?'Видео для витрины (MP4, до 20 МБ)':'Фото (JPG, PNG, WEBP до 8 МБ)'};sameClip.onchange=kind.onchange=sync;prompt.oninput=lenSync;model.onchange=()=>{
+  if(model.value==='faceswap_multi'){
+   kind.value='video';enabled.checked=false;audio.reset();
+   msg.textContent='Загрузите превью и исходник. Сохраните скрытую карточку, затем нажмите «Распознать лица». Промпт не нужен.';
+  }else msg.textContent='';
+  sync();lenSync();
+ };
  const wide=n=>{n.classList.add('wide');return n};
- form.append(el('h3',{textContent:'Новая карточка'}),F('Тип',kind),mediaRow,beforeRow,driveRow,audioRow,F('Заголовок',title),F('Бейдж (название нейросети)',badge),F('Категория',category),F('Модель каталога',model),F('Порядок показа',order),wide(F('Описание',descr)),wide(F('Промпт',prompt)),wide(plen),
+ form.append(el('h3',{textContent:'Новая карточка'}),F('Тип',kind),mediaRow,beforeRow,driveRow,audioRow,wide(copyRow),F('Заголовок',title),F('Бейдж (название нейросети)',badge),F('Категория',category),F('Модель каталога',model),F('Порядок показа',order),wide(F('Описание',descr)),wide(F('Промпт',prompt)),wide(plen),
   wide(el('div',{className:'admsw'},sw('В витрине Идеи',inTr),sw('В ротации на главной (Hero)',inHero),sw('Показывать',enabled),sw('Официальная идея',official))),el('div',{className:'pact'},submit,cancel));
  const fillModels=()=>{const cur=model.value;model.textContent='';model.append(el('option',{value:'',textContent:'— без привязки —'}),...models.filter(m=>m.kind!=='music').map(m=>el('option',{value:m.key,textContent:m.name})));model.value=cur};
  const reset=()=>{edit=null;form.reset();media.reset();before.reset();drive.reset();audio.reset();form.querySelector('h3').textContent='Новая карточка';submit.textContent='Добавить';cancel.hidden=true;sync();lenSync()};
  cancel.onclick=reset;
+ const focusCard=id=>{
+  const row=list.querySelector('[data-trend-id="'+id+'"]');
+  if(row){row.scrollIntoView({block:'center'});row.querySelector('[data-next]')?.focus({preventScroll:true})}
+ };
+ const openRumpel=async()=>{
+  if((edit||title.value||media.input.files.length||drive.input.files.length||prompt.value||descr.value)&&!confirm('Закрыть текущую форму без сохранения?'))return;
+  if(scope!=='all'){
+   scope='all';
+   seg.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',i===1));
+   if(!await load())return;
+  }
+  reset();
+  const existing=items.find(isRumpel);
+  if(existing){focusCard(existing.id);return}
+  model.value='faceswap_multi';model.onchange();
+  title.value=rumpelTitle;category.value='Танцы';
+  descr.value='Кто танцует, а кто смотрит? Выберите по одному фото для танцора и зрителя.';
+  form.querySelector('h3').textContent=rumpelTitle+' · скрытая карточка';
+  submit.textContent='Сохранить скрытой';cancel.hidden=false;
+  form.scrollIntoView({block:'center'});
+ };
+ rumpelButton.onclick=openRumpel;
  const startEdit=t=>{edit=t;form.querySelector('h3').textContent='Редактирование: '+t.title;submit.textContent='Сохранить';cancel.hidden=false;kind.value=t.kind;title.value=t.title;badge.value=t.badge||'';category.value=t.category||'';descr.value=t.description||'';prompt.value=t.prompt||'';order.value=t.sort_order;fillModels();model.value=t.model||'';
   inTr.checked=!!t.in_trends;inHero.checked=!!t.in_hero;enabled.checked=!!t.enabled;official.checked=!!t.official;media.reset();before.reset();drive.reset();audio.reset();sync();lenSync();form.scrollIntoView({block:'nearest',behavior:'smooth'})};
  form.onsubmit=async e=>{e.preventDefault();msg.textContent='';const fd=new FormData();fd.append('placement','trend');fd.append('kind',kind.value);['title','badge','category','description','prompt','model','sort_order'].forEach(n=>{const f=form.elements[n];if(f)fd.append(n,f.value)});
   fd.append('enabled',enabled.checked?'1':'0');fd.append('official',official.checked?'1':'0');fd.append('in_trends',inTr.checked?'1':'0');fd.append('in_hero',inHero.checked?'1':'0');
-  if(media.input.files[0])fd.append('media',media.input.files[0]);if(kind.value==='before_after'&&before.input.files[0])fd.append('before',before.input.files[0]);if(kind.value==='video'&&drive.input.files[0])fd.append('drive',drive.input.files[0]);if(kind.value==='video'&&audio.input.files[0])fd.append('audio',audio.input.files[0]);
+  if(sameClip.checked)fd.append('preview_from_drive','1');
+  else if(media.input.files[0])fd.append('media',media.input.files[0]);
+  if(kind.value==='before_after'&&before.input.files[0])fd.append('before',before.input.files[0]);if(kind.value==='video'&&drive.input.files[0])fd.append('drive',drive.input.files[0]);if(kind.value==='video'&&audio.input.files[0])fd.append('audio',audio.input.files[0]);
   submit.disabled=true;const d=await adminCall(edit?'/api/admin/site-trends/'+edit.id:'/api/admin/site-trends',edit?'PUT':'POST',fd);submit.disabled=false;
-  if(d.ok){msg.textContent=edit?'Сохранено.':'Карточка добавлена.';reset();await load()}else msg.textContent=d.error||'Не удалось сохранить.'};
+  if(d.ok){msg.textContent=edit?'Сохранено.':'Карточка добавлена.';reset();await load();if(d.item?.model==='faceswap_multi')focusCard(d.item.id)}else msg.textContent=d.error||'Не удалось сохранить.'};
  const patch=async(t,fields)=>{const fd=new FormData();Object.entries(fields).forEach(([k,x])=>fd.append(k,String(x)));const d=await adminCall('/api/admin/site-trends/'+t.id,'PUT',fd);if(!d.ok)msg.textContent=d.error||'Не удалось сохранить.';return d.ok};
  const move=async(i,dir)=>{const j=i+dir;if(j<0||j>=items.length)return;const arr=items.slice();[arr[i],arr[j]]=[arr[j],arr[i]];for(let n=0;n<arr.length;n++)if(arr[n].sort_order!==n*10)await patch(arr[n],{sort_order:n*10});await load()};
  const thumb=t=>{const w=el('div',{className:'admth'});if(t.kind==='video')w.append(el('video',{src:t.media_url+'#t=0.1',muted:true,preload:'metadata','aria-hidden':'true'}));else w.append(el('img',{src:t.media_url,alt:'',loading:'lazy',decoding:'async'}));
   if(t.kind==='before_after')w.append(el('span',{className:'admchip',textContent:'До/После'}));return w};
  const toggle=(t,field,label)=>{const c=el('input',{type:'checkbox',checked:!!t[field]});c.onchange=async()=>{c.disabled=true;const ok=await patch(t,{[field]:c.checked?1:0});c.disabled=false;if(ok)t[field]=c.checked;else c.checked=!c.checked};return sw(label,c)};
+ // A scan is a separate, explicitly confirmed job. Keep only its local job ID across reloads.
+ const preset=async(action,fields)=>{
+  const fd=new FormData();
+  for(const [key,value] of Object.entries({action:'preset_'+action,...fields}))fd.append(key,value);
+  const r=await adminCall('/api/miniapp/generate','POST',fd);
+  if(!r.ok)throw Error(r.error||'Не удалось выполнить запрос.');
+  return r;
+ };
+ const scanKey=t=>'face-scan:'+t.id;
+ const chooseRoles=(t,draft,result)=>{
+  const dlg=el('dialog',{className:'glassdlg','aria-label':'Роли в видео'});
+  dlg.style.cssText='margin:auto;width:min(92vw,480px);max-height:88dvh;overflow:auto;padding:20px;border-radius:20px;background:#171820;color:white';
+  const picture=el('img',{src:'data:image/jpeg;base64,'+result.sheet,alt:'Найденные лица и их номера'});
+  picture.style.width='100%';
+  dlg.append(el('h3',{textContent:t.title}),picture);
+  const inputs=[0,1].map(i=>{
+   const name=el('input',{maxLength:40,placeholder:i?'Например, зритель':'Например, танцор'});
+   const id=el('select',{},...result.ids.map(x=>el('option',{value:String(x),textContent:'ID '+x})));
+   if(isRumpel(t)){
+    name.value=i?'Зритель':'Танцор';
+    id.add(new Option('Выберите лицо',''),0);id.selectedIndex=0;
+   }else id.selectedIndex=i;
+   dlg.append(F('Фото '+(i+1),id),F('Название роли',name));
+   return {id,name};
+  });
+  const save=el('button',{className:'btn',textContent:'Сохранить роли'}),note=el('p',{role:'status'});
+  save.onclick=async()=>{
+   save.disabled=true;
+   try{
+    if(inputs.some(x=>x.id.value===''))throw Error('Выберите номер лица для каждой роли.');
+    const roles=inputs.map(x=>({id:Number(x.id.value),name:x.name.value.trim()}));
+    await preset('bind',{trend:'f'+t.id,draft,clips:JSON.stringify(roles)});
+    dlg.close();msg.textContent='Роли сохранены. Проверьте шаблон перед публикацией.';await load();
+   }catch(e){note.textContent=e.message}finally{save.disabled=false}
+  };
+  dlg.append(note,save,el('button',{className:'btn sm',textContent:'Закрыть',onclick:()=>dlg.close()}));
+  dlg.onclose=()=>dlg.remove();document.body.append(dlg);dlg.showModal();
+ };
+ const scan=async(t,button,reuse)=>{
+  const label=button.textContent;
+  button.disabled=true;
+  try{
+   let draft=sessionStorage.getItem(scanKey(t));
+   if(!reuse||!draft){
+    const params={trend:'f'+t.id,model:'scan'};
+    const q=await preset('quote',params);
+    if(!confirm('Передать исходник «'+t.title+'» в VModel и распознать лица за '+q.credits+' 🪙? Подтвердите, что у вас есть согласие участников.'))return;
+    const run=await preset('run',{...params,confirmation:q.confirmation,clips:'yes',request_id:crypto.randomUUID()});
+    draft=run.generation_id;sessionStorage.setItem(scanKey(t),draft);
+   }
+   button.textContent='Распознаём…';
+   for(let i=0;i<180;i++){
+    const r=await preset('status',{draft});
+    if(r.status==='succeeded'){
+     if(!r.sheet||r.ids.length<2)throw Error('Для шаблона нужны два различимых лица. Проверьте исходник.');
+     chooseRoles(t,draft,r);return;
+    }
+    if(['failed','reconciliation','cancelled'].includes(r.status))throw Error('Проверьте статус распознавания в библиотеке.');
+    await new Promise(resolve=>setTimeout(resolve,4000));
+    if(!button.isConnected)return;
+   }
+   throw Error('Обработка продолжается. Откройте роли позже.');
+  }catch(e){alert(e.message)}finally{button.disabled=false;button.textContent=label;if(button.isConnected)drawList()}
+ };
+ const templateActions=(row,t)=>{
+  row.dataset.trendId=t.id;
+  const actions=row.querySelector('.admact');
+  if(t.model==='faceswap_multi'&&!t.enabled){
+   actions.append(el('button',{type:'button',className:'btn sm scan-faces',textContent:'Распознать лица',onclick:e=>scan(t,e.currentTarget,false)}));
+   if(sessionStorage.getItem(scanKey(t)))actions.append(el('button',{type:'button',className:'btn sm',textContent:'Открыть роли',onclick:e=>scan(t,e.currentTarget,true)}));
+  }
+  if(t.model==='faceswap_multi'||(t.model==='faceswap_video'&&t.drive_url)){
+   actions.append(el('button',{type:'button',className:'btn sm',textContent:'Проверить шаблон',
+    onclick:()=>window.GSVideoPresets.mount(document.body,()=>({headers:{'X-CSRF-Token':state.csrf}}),'f'+t.id)}));
+  }
+  if(t.model==='faceswap_multi'){
+   const next=t.enabled||t.roles_ready?actions.lastElementChild:actions.querySelector('.scan-faces');
+   if(next)next.dataset.next='1';
+   row.querySelector('.admtx').append(el('div',{className:'muted',textContent:t.roles_ready?'Роли назначены · проверьте шаблон':'Сначала распознайте лица и назначьте роли'}));
+  }
+ };
  const drawList=()=>{fillModels();lenSync();list.textContent='';if(!items.length){list.append(el('div',{className:'note',textContent:scope==='mine'?'У вас пока нет карточек — добавьте первую ниже или импортируйте ZIP. «Все карточки проекта» показывает каталог целиком.':'Карточек пока нет — на сайте показываются встроенные.'}));return}
   items.forEach((t,i)=>{const info=[t.kind==='before_after'?'До / После':t.kind==='video'?'Видео':'Фото',t.drive_url?'есть видео движения':'',t.audio_url?'есть аудиодорожка':'',t.badge,t.category,t.official?'Официальный':'',t.enabled?'':'скрыта',t.mine?'':'чужая',t.manual?'правилась вручную':''].filter(Boolean).join(' · ');
    const row=el('div',{className:'admrow'+(t.enabled?'':' off')},thumb(t),el('div',{className:'admtx'},el('b',{textContent:t.title}),el('div',{className:'muted',textContent:info}),...(t.disabled_reason?[el('div',{className:'admwarn',textContent:'⚠ '+t.disabled_reason})]:[]),
      el('div',{className:'admsw'},toggle(t,'in_trends','В витрине Идеи'),toggle(t,'in_hero','В ротации на главной (Hero)'))),
     el('div',{className:'admact'},el('button',{type:'button',className:'btn sm',textContent:'↑','aria-label':'Выше',disabled:!i,onclick:()=>move(i,-1)}),el('button',{type:'button',className:'btn sm',textContent:'↓','aria-label':'Ниже',disabled:i===items.length-1,onclick:()=>move(i,1)}),
      el('button',{type:'button',className:'btn sm',textContent:t.enabled?'Скрыть':'Показать',onclick:async()=>{if(await patch(t,{enabled:t.enabled?0:1}))load()}}),el('button',{type:'button',className:'btn sm',textContent:'Изменить',onclick:()=>startEdit(t)}),
-     el('button',{type:'button',className:'btn sm',textContent:'Удалить',onclick:async()=>{if(!confirm('Удалить карточку «'+t.title+'»?'))return;const d=await adminCall('/api/admin/site-trends/'+t.id,'DELETE');if(d.ok){if(edit&&edit.id===t.id)reset();load()}else msg.textContent=d.error||'Не удалось удалить.'}})));list.append(row)})};
- sync();await load()}
+     el('button',{type:'button',className:'btn sm',textContent:'Удалить',onclick:async()=>{if(!confirm('Удалить карточку «'+t.title+'»?'))return;const d=await adminCall('/api/admin/site-trends/'+t.id,'DELETE');if(d.ok){if(edit&&edit.id===t.id)reset();load()}else msg.textContent=d.error||'Не удалось удалить.'}})));templateActions(row,t);list.append(row)})};
+ sync();
+ if(await load()&&new URLSearchParams(location.hash.split('?')[1]).get('template')==='rumpel')await openRumpel();
+}
 // bulk import: the same file is checked first (dry-run, nothing is written) and only then applied by a second, confirmed request
 function adminImport(box,onDone){const file=el('input',{type:'file',accept:'.zip,.json,application/zip,application/json',className:'fzin'}),lab=el('span',{className:'fzt',textContent:'Выберите ZIP с launch_catalog.json или JSON-каталог'}),z=el('label',{className:'fzone'},file,el('span',{className:'fzi','aria-hidden':'true',textContent:'⬆'}),lab);
  const ow=el('input',{type:'checkbox'}),chk=el('label',{className:'chk2'},ow,el('span',{textContent:'Перезаписать карточки, которые правили вручную'})),check=el('button',{type:'button',className:'btn sm',textContent:'Проверить (ничего не записывается)'}),apply=el('button',{type:'button',className:'btn sm main',textContent:'Применить импорт',hidden:true}),out=el('div',{className:'admrep',role:'status'});

@@ -6,7 +6,7 @@ window.GSVideoPresets = (() => {
     return node;
   };
   const labels = {fast:'Быстрый', standard:'Стандарт', premium:'Премиум', hd:'HD'};
-  async function mount(host, auth) {
+  async function mount(host, auth, selected) {
     const request = async (action, fields={}, files=[]) => {
       const session = auth();
       if (!session) throw Error('Откройте студию заново.');
@@ -21,13 +21,17 @@ window.GSVideoPresets = (() => {
     };
     if (!auth()) return;
     let items;
-    try { ({items} = await request('preset_list')); } catch { return; }
-    if (!items.length || !host.isConnected || host.querySelector('[data-video-presets]')) return;
+    try { ({items} = await request('preset_list')); } catch { if(selected)alert('Не удалось загрузить шаблон.');return; }
+    if(selected){
+      items=items.filter(p=>p.id===selected);
+      if(!items.length){alert('Шаблон недоступен. Для двух лиц сначала назначьте роли.');return;}
+    }
+    if (!items.length || !host.isConnected || !selected && host.querySelector('[data-video-presets]')) return;
     const open = make('button','Видеотренды');
     open.type='button';
     open.dataset.videoPresets='1';
     open.className='btn sm';
-    host.append(open);
+    if(!selected)host.append(open);
     const dialog = make('dialog');
     dialog.setAttribute('aria-label','Видеотренды');
     dialog.style.cssText='margin:auto;padding:20px;border:1px solid #ffffff26;border-radius:22px;background:#171820;color:#fafafa;width:min(92vw,460px);max-height:85dvh;overflow:auto;box-sizing:border-box;color-scheme:dark';
@@ -56,6 +60,10 @@ window.GSVideoPresets = (() => {
       else if(!matchMedia('(prefers-reduced-motion: reduce)').matches)preview.play().catch(()=>{});
     }
     form.append(card,caption,preview,mode,photos,price,make('small','Фото обрабатываются сторонними ИИ-сервисами. Используйте свои снимки или получите согласие участников.'),message,send,again);
+    const consent=make('input'), permission=make('label');
+    consent.type='checkbox';
+    permission.append(consent,' Есть согласие всех участников на замену лиц и обработку фото.');
+    form.insertBefore(permission,send);
     dialog.append(close,title,form);
     for(const node of [close,card,mode,send,again]){
       node.style.cssText+=';padding:11px 12px;border-radius:12px;background:#30313f;color:white;font:inherit;border:0;margin:4px 0;cursor:pointer';
@@ -65,6 +73,7 @@ window.GSVideoPresets = (() => {
     dialog.onclose=()=>{
       document.removeEventListener('visibilitychange',play);
       preview.pause();
+      if(selected)version++;
       dialog.remove();
     };
     let version=0, quote, rid, draft='', source='', busy=false;
@@ -89,9 +98,11 @@ window.GSVideoPresets = (() => {
       try {
         const q=await request('preset_quote',selection());
         if(n!==version) return;
+        if(q.roles?.length && JSON.stringify(q.roles)!==JSON.stringify(items[card.value].photos.map(f=>f.role)))
+          throw Error('Роли изменились. Обновите страницу.');
         quote=q;
         rid=crypto.randomUUID();
-        price.textContent='Кадры '+(q.credits-q.video)+' + видео '+q.video+' = '+q.credits+' 🪙';
+        price.textContent=items[card.value].swap?q.seconds+' с · '+q.credits+' 🪙':'Кадры '+(q.credits-q.video)+' + видео '+q.video+' = '+q.credits+' 🪙';
         send.textContent+=' за '+q.credits+' 🪙';
         message.textContent=draft?'Используем сохранённые кадры.':'';
         send.disabled=false;
@@ -99,22 +110,26 @@ window.GSVideoPresets = (() => {
     }
     card.onchange=()=>{
       const p=items[card.value];
+      consent.checked=false;
+      consent.required=!!p.swap;
+      permission.hidden=!p.swap;
+      mode.hidden=!!p.swap;
       caption.textContent=p.caption;
       preview.pause();
       preview.hidden=!p.preview;
       if(p.preview){
-        const src='/api/public/site-trends/'+Number(p.preview)+'/media';
-        preview.poster=src+'?part=poster';
+        const src=p.private_url||'/api/public/site-trends/'+Number(p.preview)+'/media';
+        preview.poster=p.private_url?'':src+'?part=poster';
         preview.src=src;
         play();
       }
       mode.replaceChildren();
-      p.variants.forEach(v=>mode.add(new Option(labels[v.id]+' · '+v.seconds+' с · '+v.resolution+' · '+v.model,v.id)));
+      p.variants.forEach(v=>mode.add(new Option(p.swap?v.model:labels[v.id]+' · '+v.seconds+' с · '+v.resolution+' · '+v.model,v.id)));
       photos.replaceChildren();
       for(const f of p.photos){
         const label=make('label',f.role), input=make('input');
         input.type='file';input.accept='image/jpeg,image/png,image/webp';input.required=f.required;
-        input.style.cssText='display:block;width:100%;margin:7px 0 14px';
+        input.style.cssText='display:block;width:100%;max-width:100%;margin:7px 0 14px';
         label.append(input);photos.append(label);
       }
       draft=source='';refresh();
@@ -130,7 +145,7 @@ window.GSVideoPresets = (() => {
       message.textContent='Загружаем…';
       let result;
       try {
-        result=await request('preset_run',{...selection(),request_id:rid,confirmation:quote.confirmation},files);
+        result=await request('preset_run',{...selection(),...(consent.checked?{clips:'yes'}:{}),request_id:rid,confirmation:quote.confirmation},files);
       } catch(e){
         message.textContent=e.message+' Для обновления цены выберите режим заново.';
         lock(false);
@@ -150,7 +165,7 @@ window.GSVideoPresets = (() => {
         if(s.status==='succeeded'){
           source=source||id;
           message.textContent='Готово! Видео в библиотеке.';
-          again.hidden=false;return;
+          again.hidden=!!items[card.value].swap;return;
         }
         if(['failed','reconciliation'].includes(s.status)){
           message.textContent='Проверьте статус в библиотеке.';return;
@@ -164,6 +179,7 @@ window.GSVideoPresets = (() => {
       play();
       if(!initialized){initialized=true;card.onchange();}
     };
+    if(selected)open.onclick();
   }
   return {mount};
 })();
