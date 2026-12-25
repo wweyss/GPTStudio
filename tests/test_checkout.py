@@ -277,6 +277,37 @@ class CheckoutTests(PlatformCase):
         self.assertEqual(resp.status, 200)
         self.assertEqual(self.db.credited, {})
 
+    async def test_bot_checkout_tags_intent_and_webhook_confirms_in_telegram(self):
+        from payments import PACKAGES
+        sent = []
+
+        async def notify(uid, text):
+            sent.append((uid, text))
+        self.platform.user_notify = notify
+        await self.login()
+        uid = next(iter(self.db.users)) if getattr(self.db, "users", None) else 1
+        url = await self.platform.bot_checkout(uid, PACKAGES["p5000"], "GPTStudio_bot")
+        self.assertTrue(url.startswith("https://"))
+        intent = next(iter(self.db.intents.values()))
+        self.assertEqual((intent["note"], intent["provider"], intent["amount_minor"], intent["credits"]), ("bot", "yookassa", 50000, 5000))
+        Gateway.payment = {"id": "2f0c1e5b-000f-5000-8000-1a2b3c4d5e6f", "status": "succeeded", "paid": True,
+                           "amount": {"value": "500.00", "currency": "RUB"}, "metadata": {"intent_id": intent["id"]}}
+        hook = lambda: self.client.post("/api/webhooks/yookassa", json={"event": "payment.succeeded", "object": {"id": Gateway.payment["id"]}})
+        self.assertEqual((await (await hook()).json())["result"], "credited")
+        await hook()   # duplicate delivery: no second message
+        self.assertEqual(len(sent), 1)
+        self.assertIn("500 ₽", sent[0][1])
+        self.assertIn("+5000", sent[0][1])
+
+    async def test_site_payment_sends_no_telegram_message(self):
+        sent = []
+
+        async def notify(uid, text):
+            sent.append(text)
+        self.platform.user_notify = notify
+        await self.webhook()
+        self.assertEqual(sent, [])
+
     async def test_crypto_webhook_needs_a_valid_signature(self):
         body = json.dumps({"update_type": "invoice_paid", "payload": {"invoice_id": 7}}).encode()
         bad = await self.client.post("/api/webhooks/cryptobot", data=body, headers={"crypto-pay-api-signature": "00"})

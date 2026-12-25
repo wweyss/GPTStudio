@@ -609,6 +609,30 @@ class WebPlatform(AdminMixin):
         out.update({"confirmation_token": token} if token else {"url": url})
         return reply(200, out)
 
+    async def bot_checkout(self, uid, package, bot_username):
+        """RUB payment started in the Telegram bot: same frozen intent as the site, tagged note='bot'. Returns the confirmation url or None."""
+        from payments import rub_minor
+        gateway = pg.YooKassa.from_env()
+        if not gateway.configured or not legal_docs.ready():
+            return None
+        email = ""
+        profile = await self.db.account_profile(uid)
+        account = ((profile or {}).get("email") or "").strip() if isinstance(profile, dict) else ""
+        if EMAIL_RE.fullmatch(account):
+            email = account
+        intent = await self.db.create_payment_intent(uid, "yookassa", package.key, package.credits, rub_minor(package), "RUB",
+                                                     idempotency_key=f"yookassa:bot:{pg.new_key()}", legal=legal_docs.version(), receipt_email=email or None)
+        try:
+            created = await gateway.create_payment(intent, f"GPT Studio: {package.credits} монеток ({package.name})", f"https://t.me/{bot_username}", email)
+            if not await self.db.set_intent_external(intent["id"], created["id"]):
+                raise pg.GatewayError("payment id could not be bound to its intent")
+            await self.db.set_intent_note(intent["id"], "bot")
+        except pg.GatewayError as exc:
+            log.warning("bot yookassa checkout failed for intent %s: %s", intent["id"], exc)
+            await self.db.intent_status(intent["id"], "failed", "gateway error")
+            return None
+        return created.get("url")
+
     async def topup_yookassa(self, request):
         return await self._checkout(request, "yookassa")
 
@@ -668,12 +692,23 @@ class WebPlatform(AdminMixin):
             return reply(200, {"ok": True})
         outcome = await self._credit_intent("yookassa", intent_id, f"yk:{payment['id']}", pg.minor_from(amount.get("value")),
                                             str(amount.get("currency") or ""), f"Пополнение ЮKassa (платёж {payment['id']})")
+        if outcome == "credited" and self.user_notify:   # payments started in the Telegram bot get a chat confirmation (once: only the first delivery credits)
+            await self._notify_bot_payment(intent_id)
         if outcome in ("credited", "duplicate"):   # a repeated webhook re-enters here: enqueue is once-only and never delays the answer
             try:
                 await self.receipts.enqueue(intent_id)
             except Exception:
                 log.warning("yookassa receipt enqueue failed", exc_info=True)   # the reconciliation loop cannot see it yet; logged for manual review
         return reply(200, {"ok": True, "result": outcome})
+
+    async def _notify_bot_payment(self, intent_id):
+        try:
+            intent = await self.db.payment_intent(intent_id)
+            if intent and intent.get("note") == "bot":
+                await self.user_notify(intent["user_id"], f"✅ Оплата {int(intent['amount_minor']) // 100} ₽ прошла! Начислено +{int(intent['credits'])} монет. "
+                                       "Чек самозанятого пришлём сюда и в историю операций.")
+        except Exception:
+            log.warning("bot payment confirmation was not delivered", exc_info=True)
 
     async def _yookassa_refund(self, gateway, refund_id):
         """The refund and its payment are re-read from the API; the debit is idempotent per refund id. Non-200 = YooKassa retries."""

@@ -138,8 +138,9 @@ class NalogClient:
 class Receipts:
     """Issue, mail and cancel receipts for YooKassa intents; every step is idempotent and safe to run from the webhook and the loop at once."""
 
-    def __init__(self, db, client=None, mail=None, alert=None):
+    def __init__(self, db, client=None, mail=None, alert=None, notify=None):
         self.db, self.client, self.mail, self.alert = db, client or NalogClient.from_env(), mail, alert
+        self.notify = notify   # async (telegram_id, text) -> None: the receipt link for payments made in the bot (set in main.py)
 
     @property
     def enabled(self):
@@ -176,6 +177,11 @@ class Receipts:
             return await self._fail(row, str(exc))
         await self.db.receipt_issued(row["id"], rid, url)   # saved before anything else: the next step cannot lose it
         row = dict(row, receipt_uuid=rid, receipt_url=url)
+        if row.get("note") == "bot" and self.notify and receipt_url_ok(url):   # once: right after the link was saved
+            try:
+                await self.notify(row["user_id"], f"🧾 Чек самозанятого: {url}")
+            except Exception:
+                log.warning("receipt link was not delivered to Telegram", exc_info=True)
         return await self._email(row)
 
     async def _email(self, row):

@@ -2248,7 +2248,7 @@ class Database:
             return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
     # ------------------------------------------------------------------ self-employed (NPD) receipts for YooKassa top-ups
-    _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts, receipt_email"
+    _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts, receipt_email, note"
     _MAIL_TODO = ("(receipt_status='pending' OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND (receipt_next_at IS NOT NULL "
                   "OR (receipt_email IS NOT NULL AND receipt_attempts < 8))))")   # 8 = nalog_receipts.MAX_ATTEMPTS
 
