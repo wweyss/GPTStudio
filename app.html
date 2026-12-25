@@ -365,7 +365,7 @@ a.btn:not(.main){display:inline-flex;align-items:center;color:var(--text);text-d
 .uprow{max-width:940px;margin:6px auto 0;text-align:center;font-size:12.5px;color:var(--muted)}.uprow .uprice{font-size:12.5px;color:var(--text)}.ulen{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.ulen.near{color:var(--copper2)}.ulen.over{color:#ff8d8d}
 .uup{border:1px dashed rgba(255,255,255,.14);border-radius:18px;padding:10px;margin-bottom:8px;background:rgba(255,255,255,.02)}
 .urow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.uadd{width:84px;height:72px;border:1px dashed rgba(255,255,255,.2);border-radius:14px;background:transparent;color:var(--muted);display:grid;place-items:center;align-content:center;cursor:pointer}.uadd span{font-size:22px;line-height:1}.uadd small{font-size:11px}
-.uhint{font-size:12px;color:var(--muted);margin-top:6px;text-align:center}.uthumbs{margin:0}
+.uthumbs .rl{display:block;max-width:56px;margin-top:2px;font-size:11px;line-height:1.1;color:var(--muted);text-align:center}.uhint{font-size:12px;color:var(--muted);margin-top:6px;text-align:center}.uthumbs{margin:0}
 @media (max-width:640px){.ucomp-bar{flex-wrap:nowrap;overflow:visible}.upills{flex-wrap:wrap}.uright{width:auto}}
 /* === composer bottom bar fix + sliding tabs === */
 .ucomposer{flex:none;max-height:100%;display:flex;flex-direction:column;overflow:hidden}
@@ -2526,11 +2526,9 @@ const MUSIC_TAGS=['Поп','Рок','Хип-хоп','Электроника','Lo
 const KIND={chat:'text',images:'image',video:'video',music:'music',voice:'voice',editor:'edit'};const FEED_KIND={images:'image',video:'video',music:'music',voice:'voice',editor:'edit'};const ACTION={chat:'text_request',images:'generate',video:'generate',music:'generate',voice:'generate',editor:'photo_edit'};
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>b.toString(36).padStart(2,'0')).join('')}
 // «Удалить фон» + the speed tier = «Быстро»: cut out in the browser (gs-cutout.js), the server only stores the PNG and takes the flat fee
-const cutLocal=(d,m)=>!!d&&d.preset==='rmbg'&&state.cutPrice>0&&!!window.GSCutout&&!!m&&m.edit_tier==='speed';
-function studioModels(k){const ms=state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen&&!i.hidden);if(k!=='editor'||!(state.drafts.editor&&state.drafts.editor.preset==='rmbg'&&state.cutPrice>0&&window.GSCutout))return ms;
- // the local mode does not depend on the cloud speed tier: it is listed even when that tier is switched off
- const sp=ms.find(m=>m.edit_tier==='speed'),local={...(sp||{key:'edit_speed',kind:'edit',brand:'editor'}),edit_tier:'speed',local:true,price:state.cutPrice,name:'⚡ Быстро',hint:'прозрачный PNG, мгновенно'};
- return sp?ms.map(m=>m===sp?local:m):[local,...ms]}
+const VM_SLOT={rmbg:'bg_remove',erase:'watermark_remove',clothes:'clothing_change',hd:'upscale_4k',upscale:'upscale_4k',faceswap:'faceswap_photo',tryon:'try_on',hairstyle:'hairstyle'},VM_FILES={faceswap:2,tryon:2},VM_ROLES={faceswap:['Лицо-донор','Целевое фото'],tryon:['Фото модели','Фото товара']};
+const vmItem=d=>{const L=String(d.preset||'').split(',').filter(Boolean);return L.length===1&&VM_SLOT[L[0]]?state.catalog.find(i=>i.key===VM_SLOT[L[0]]&&!i.unavailable&&!i.soon)||null:null};   // single VModel scenario: its own slot sets the price
+function studioModels(k){const ms=state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen&&!i.hidden);return ms}
 // models that differ only by duration (Kling 5/10 s, ACE-Step 30/60 s) share a group: one entry in the picker, a duration pill switches the slot
 function groupSibs(m){return m&&m.group?state.catalog.filter(i=>i.group===m.group&&i.kind===m.kind&&!i.unavailable&&!i.soon&&!i.hidden):[]}
 // slots of one group differ by duration AND (video) by quality tier: the duration pill walks the slots of the current tier, the quality pill the tiers of the current duration
@@ -2549,6 +2547,7 @@ const PRESET_ICONS={rmbg:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3
  bg:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/>',
  erase:'<path d="M20 20H9L4 15a2 2 0 0 1 0-2.800l8-8a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.800L13 19"/><path d="M7 11l6 6"/>',
  custom:'<path d="M4 20l1-4L16.5 4.500a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.800L8 19z"/><path d="M14 7l3 3"/>'};
+PRESET_ICONS.faceswap='<circle cx="9" cy="9" r="3"/><circle cx="16" cy="15" r="3"/><path d="M4 19c.6-2.4 2.4-4 5-4M20 9c-.6-2.4-2.4-4-5-4"/>';PRESET_ICONS.tryon='<path d="M9 4l-5 3 2 4 2-1v10h8V10l2 1 2-4-5-3a3 3 0 0 1-6 0z"/>';PRESET_ICONS.hairstyle='<path d="M6 14a6 6 0 0 1 12 0v6H6z"/><path d="M6 14c0-3 2-6 6-6s6 3 6 6M9 20v-4M15 20v-4"/>';
 PRESET_ICONS.upscale='<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2M11 8v6M8 11h6"/>';
 function presetPills(d){const g=el('div',{className:'ppills',role:'radiogroup','aria-label':'Сценарий'});const keys=state.presets.map(p=>p.key);if(!keys.includes(d.preset))d.preset=keys[0]||'';
  const sync=()=>g.querySelectorAll('button').forEach(b=>{const on=b.dataset.k===d.preset;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1;b.classList.toggle('on',on)});
@@ -2702,9 +2701,9 @@ function smoothCapsule(ucomp){const h0=state.compH;state.compH=null;if(!h0||matc
   ucomp.addEventListener('transitionend',e=>{if(e.target===ucomp&&e.propertyName==='height')end()});setTimeout(end,420)})}
 // resolution tier (1K / 2K / 4K) of the image models that sell it; '' = no tier is sent and the base price applies (a Kie-only tier cannot take reference photos)
 function activeRes(k,d,m){if(k!=='images'||!m||!m.resolutions||!m.resolutions.length||!m.resprices)return '';if(m.resnorefs&&(d.files||[]).length)return '';if(!m.resolutions.includes(d.res)){const n=(d.files||[]).length,pr=x=>{const a=m.resprices[x]||[0];return a[Math.min(n,a.length-1)]||1e9};d.res=m.resolutions.reduce((c,x)=>pr(x)<pr(c)?x:c,m.resolutions[0])}return d.res}   // default = cheapest tier, so «от N» in the picker equals the composer price
-function unitPrice(k,d,m){if(!m)return 0;if(k==='editor'&&cutLocal(d,m))return state.cutPrice;if(k==='editor'&&d.preset==='upscale'){const u=upscaleModel();if(u)return u.price}const rs=activeRes(k,d,m);if(rs&&m.resprices[rs]){const a=m.resprices[rs];return a[Math.min((d.files||[]).length,a.length-1)]}const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}const rv=k==='video'&&m.refsecprices&&(m.inputs||[]).includes('ref_video')&&d.refs&&d.refs.ref_video;if(rv){const a=m.refsecprices;return a[Math.min(Math.ceil(rv._sec||0),a.length-1)]}return m.price}
-function unitsOf(k,d,m){if(k==='editor'&&cutLocal(d,m))return 1;if(k==='editor'&&presetList(d).length>1)return presetList(d).length;if(k==='editor'&&d.preset==='upscale')return 1;if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
-const SCEN_ORDER=['erase','rmbg','hd','anime','upscale','clothes','face','bg'];
+function unitPrice(k,d,m){if(!m)return 0;if(k==='editor'){const v=vmItem(d);if(v)return v.price}const rs=activeRes(k,d,m);if(rs&&m.resprices[rs]){const a=m.resprices[rs];return a[Math.min((d.files||[]).length,a.length-1)]}const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}const rv=k==='video'&&m.refsecprices&&(m.inputs||[]).includes('ref_video')&&d.refs&&d.refs.ref_video;if(rv){const a=m.refsecprices;return a[Math.min(Math.ceil(rv._sec||0),a.length-1)]}return m.price}
+function unitsOf(k,d,m){if(k==='editor'&&presetList(d).length>1)return presetList(d).length;if(k==='editor'&&vmItem(d))return 1;if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
+const SCEN_ORDER=['erase','rmbg','upscale','anime','clothes','faceswap','tryon','hairstyle','face','bg'];
 // photo editor: one scenario, or 2-3 practical ones (chain:true) in ONE job — d.preset holds the keys joined by a comma, applied one after another
 const presetList=d=>String(d.preset||'').split(',').filter(Boolean);
 const upscaleModel=()=>state.catalog.find(i=>i.scen==='upscale'&&!i.unavailable&&!i.soon);
@@ -2806,11 +2805,11 @@ function carryPrompt(from,mode,key){if(mode==='music'||mode==='voice')return;con
 function uiFlag(k){try{return localStorage.getItem(k)==='1'}catch(e){return false}}
 function setUiFlag(k,v){try{localStorage.setItem(k,v?'1':'0')}catch(e){}}
 // «Что делает стиль / сценарий»: one horizontal glass strip above the composer (images = styles, photo editor = scenarios)
-const SCEN_DESC={erase:'Убрать лишний объект с фото',rmbg:'Вырезать фон, оставить объект',hd:'Чётче, чище, лучше свет',upscale:'Увеличить фото до 4K',anime:'Перерисовать в аниме / 3D',clothes:'Сменить одежду по описанию',face:'Изменить выражение лица',bg:'Заменить фон на другой'};
+const SCEN_DESC={erase:'Убрать водяной знак или надпись',rmbg:'Вырезать фон, оставить объект',hd:'Чётче, чище, лучше свет',upscale:'Увеличить в 4 раза, чёткие лица',faceswap:'Лицо с одного фото на другое',tryon:'Надеть вещь с фото товара',hairstyle:'Примерить причёску по описанию',anime:'Перерисовать в аниме / 3D',clothes:'Сменить одежду по описанию',face:'Изменить выражение лица',bg:'Заменить фон на другой'};
 function showcase(k,d,comp){
  if(k!=='images'&&k!=='editor')return null;
  const items=k==='images'?STYLES.filter(s=>s[0]).map(([id,t,mod])=>({id,title:t,desc:mod.split(',').slice(0,2).join(',').trim(),sel:(d.styleId||'')===id,pick:()=>{d.style=mod;d.styleId=id;d.styleName=t},clear:()=>{d.style='';d.styleId='';d.styleName=''}}))
-  :state.presets.filter(p=>p.key!=='custom'&&PRESET_ICONS[p.key]&&(p.key!=='upscale'||upscaleModel())).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:presetList(d).includes(p.key),pick:()=>{d.preset=togglePreset(d,p)},clear:()=>{d.preset=togglePreset(d,p)}}));
+  :state.presets.filter(p=>p.key!=='custom'&&p.key!=='hd'&&PRESET_ICONS[p.key]).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:presetList(d).includes(p.key),pick:()=>{d.preset=togglePreset(d,p);comp.dispatchEvent(new Event('gs-accepted'))},clear:()=>{d.preset=togglePreset(d,p);comp.dispatchEvent(new Event('gs-accepted'))}}));
  if(!items.length)return null;
  const open=d.showOpen!==false;   // open by default; the «Стили»/«Сценарии» pill toggles it (d.showOpen=false when the user closes it)
  const track=el('div',{className:'ushow-track',role:'list'}),strip=el('section',{className:'ushow'+(open?'':' off'),'aria-label':k==='images'?'Стили':'Сценарии'},track);
@@ -2858,8 +2857,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
   const alt=altFor(k,m,n);if(alt){const b=el('button',{type:'button',className:'rw-b',textContent:'Переключить на подходящую модель →',title:alt.name});b.onclick=()=>{d.model=alt.key;d.rid=null;d.long=0;route()};warn.append(b)}
   warn.hidden=false};
  let resP=null;
- let outlineB=null;
- const upd=()=>{const m=currentModel(k);pv.textContent='';if(outlineB)outlineB.hidden=!cutLocal(d,m);lenSync();if(resP)resP.refresh();
+ const upd=()=>{const m=currentModel(k);pv.textContent='';lenSync();if(resP)resP.refresh();
   vpills.forEach(x=>x.refresh());
   if(k==='chat'){const b=textBudget(m,lenOf(d),tokensIn(d,ta,m),thinkOn(m,d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('~'+(b.low<b.est?b.low+'–'+b.est:b.est)+' ',coin(),el('small',{className:'uenh'},' · спишем по факту, заморожено до '+b.std+' ',coin()),el('button',{type:'button',className:'cbtn pinfo',textContent:'ⓘ','aria-label':'Как считается цена',title:'Как считается цена',onclick:()=>openPriceInfo(m,b,d,ta)}),m.old&&m.disc?el('span',{className:'fb disc',textContent:'-'+m.disc+'%',title:'Скидка провайдера, цена «от» '+m.price+' вместо '+m.old}):null)}return}
   if(k==='voice'){const n=ta.value.trim().length;pl.textContent='Стоимость: ';
@@ -2878,18 +2876,16 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
  if(k==='editor'){
   const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Выбор фото'});const th=el('div',{className:'uthumbs'});
   const up=el('div',{className:'uup uwide'});const hint=el('div',{className:'uhint',textContent:'Выберите 1–2 фото (JPG, PNG, WEBP до 10 МБ)'});
-  const draw=()=>{th.textContent='';d.files.forEach((f,i)=>{const u=URL.createObjectURL(f);const b=el('button',{type:'button',textContent:'✕','aria-label':'Убрать фото'});b.onclick=()=>{d.files.splice(i,1);draw()};const im=el('img',{src:u,alt:'Фото '+(i+1)});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,b))});addB.hidden=d.files.length>=2};
-  const add=list=>{for(const f of list){if(d.files.length>=2){say('Можно не больше 2 фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');continue}d.files.push(f)}draw()};
+  const draw=()=>{th.textContent='';const roles=VM_ROLES[d.preset]||[];d.files.forEach((f,i)=>{const u=URL.createObjectURL(f);const b=el('button',{type:'button',textContent:'✕','aria-label':'Убрать фото'});b.onclick=()=>{d.files.splice(i,1);draw()};const im=el('img',{src:u,alt:'Фото '+(i+1)});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,b,roles[i]?el('small',{className:'rl',textContent:roles[i]}):null))});addB.hidden=d.files.length>=(VM_FILES[d.preset]||2);hint.textContent=roles.length?'Нужно 2 фото: '+roles.join(' и ').toLowerCase():'Выберите 1–2 фото (JPG, PNG, WEBP до 10 МБ)'};
+  const add=list=>{for(const f of list){if(d.files.length>=(VM_FILES[d.preset]||2)){say('Можно не больше '+(VM_FILES[d.preset]||2)+' фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');continue}d.files.push(f)}draw()};
   const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Загрузить'}));fi.onchange=()=>{add(fi.files);fi.value=''};
   up.append(el('div',{className:'urow'},th,addB),hint,fi);comp.addEventListener('gs-accepted',draw);draw();head.push(up);
   plusB=el('button',{type:'button',className:'uplus',title:'Прикрепить фото','aria-label':'Прикрепить фото','aria-expanded':'true'},el('span',{className:'pl',textContent:'+'}));
   plusB.onclick=()=>{up.hidden=!up.hidden;plusB.setAttribute('aria-expanded',String(!up.hidden))};
   comp.ondragover=e=>{e.preventDefault()};comp.ondrop=e=>{e.preventDefault();up.hidden=false;add(e.dataTransfer.files)};
-  const scen=state.presets.filter(p=>p.key!=='custom').sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)),scenName=p=>p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim();
+  const scen=state.presets.filter(p=>p.key!=='custom'&&p.key!=='hd').sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)),scenName=p=>p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim();
   if(d.preset&&!presetList(d).every(x=>scen.some(p=>p.key===x)))d.preset='';  // by default NO scenario is chosen: a free-form request
   const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp);
-  outlineB=el('button',{type:'button',className:'ibtn'+(d.outline?' on':''),textContent:'Белый контур','aria-pressed':String(!!d.outline),hidden:!cutLocal(d,currentModel(k))});
-  outlineB.onclick=()=>{d.outline=!d.outline;d.rid=null;outlineB.classList.toggle('on',d.outline);outlineB.setAttribute('aria-pressed',String(d.outline))};pills.append(outlineB);   // one «Сценарий» pill (the strip toggle, added by showcase()) and the speed/quality choice lives in the model picker: no duplicates
  }else{
   if(k==='images'){resP=resolutionPill(d,()=>upd());const cpI=countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),rpI=ratioPill(d,'image');pills.append(cpI,rpI,resP);
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Фото-референс'});
@@ -3112,7 +3108,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(!state.user){state.pending={k,model:m.key,price:m.price};openAuth();return}
  d.prompt=($('st-prompt')||{}).value??d.prompt;let text=d.prompt.trim();
  const pl=presetList(d).map(x=>(state.presets||[]).find(p=>p.key===x)).filter(Boolean),pr=pl.length?{needs_text:pl.some(p=>p.needs_text)}:null;
- if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if((presetList(d).length>1||d.preset==='upscale')&&d.files.length>1){notice('Для нескольких действий и апскейла оставьте одно фото.');return}if(cutLocal(d,m)&&d.files.length>1){notice('Для быстрого удаления фона оставьте одно фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
+ if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if(presetList(d).length>1&&d.files.length>1){notice('Для нескольких действий оставьте одно фото.');return}const need=VM_FILES[d.preset]||(vmItem(d)?1:0);if(need&&d.files.length!==need){notice(need>1?'Добавьте 2 фото: '+VM_ROLES[d.preset].join(' и ').toLowerCase()+'.':'Для этого сценария оставьте одно фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
  else if(!text&&!(m&&m.vmodel&&!m.need_prompt)&&!(k==='music'&&d.mmode==='lyrics'&&(d.tags||[]).length)){notice('Введите запрос.');return}
  if((k==='images'||k==='video')&&d.enhOn&&text!==d.enhDone){const orig0=text;const g=$('st-go');if(g)g.disabled=true;let r=null;try{r=await enhancePrompt(k,d,text,notice)}finally{if(g)g.disabled=false}if(!r)return;text=r.trim()||text;d.enhDone=text;d.prompt=text;const t0=$('st-prompt');if(t0){t0.value=text;t0.dispatchEvent(new Event('input'));showEnhanced(t0,orig0,text,d.enhMode)}try{await refresh()}catch(e){}}
  if((k==='images'||k==='video')&&prefOn('gs.pref.enh',false)&&text.length<200)text=autoEnh(k,text);
@@ -3124,15 +3120,12 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k==='video'&&m&&m.v2v&&!(d.refs||{}).ref_video){notice('Видео в видео: добавьте исходное видео (3–20 секунд).');return}
  if(k==='video'&&m&&m.motion&&!((d.refs||{}).ref_image&&(d.refs||{}).ref_video)){notice('Motion Control: добавьте фото персонажа и видео с движением.');return}
  if(m&&m.vmodel&&(k==='video'||k==='images')&&!(m.inputs||[]).every(id=>(d.refs||{})[id])){notice(m.key==='faceswap_photo'?'Замена лица: добавьте лицо-донора и целевое фото.':m.key==='try_on'?'Примерка: добавьте фото модели и фото товара.':m.kind==='image'||['bg_remove','upscale_4k','clothing_change'].includes(m.key)?'Добавьте фото для обработки.':m.key==='faceswap_video'?'Замена лица: добавьте лицо-донора и целевое видео (2–30 секунд).':'Говорящее фото: добавьте фото персонажа и аудио с речью (2–30 секунд).');return}
- const local=k==='editor'&&cutLocal(d,m);let cut=null;
- if(local){if(state.cutting)return;const g=$('st-go');state.cutting=true;if(g){g.disabled=true;g.setAttribute('aria-busy','true')}notice('Мгновенно удаляем фон...');
-  try{cut=await GSCutout.cutout(d.files[0],{outline:!!d.outline})}catch(e){notice(e&&e.user?e.message:'Не удалось вырезать фон. Выберите «Качество».');return}finally{state.cutting=false;if(g){g.disabled=false;g.removeAttribute('aria-busy')}}}
  d.rid=d.rid||rid();const fd=new FormData();fd.append('action',ACTION[k]);fd.append('request_id',d.rid);fd.append('prompt',text);
- if(local){fd.append('edit_tier','local');fd.append('edit_preset','rmbg');fd.append('images[]',new File([cut],'cutout.png',{type:'image/png'}))}else if(k==='editor'){fd.append('edit_tier',d.preset==='upscale'?'upscale':(m&&m.edit_tier)||'speed');fd.append('edit_preset',d.preset||'custom');d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
+ if(k==='editor'){fd.append('edit_tier',d.preset==='upscale'?'upscale':(m&&m.edit_tier)||'speed');fd.append('edit_preset',d.preset||'custom');d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
  if(k==='images'&&!m.vmodel){fd.append('ratio',d.ratio||'auto');const rs=activeRes(k,d,m);if(rs)fd.append('resolution',rs)}
  if(k==='images'&&m.vmodel)(m.inputs||[]).forEach(id=>{if(d.refs&&d.refs[id])fd.append(id,d.refs[id])});
  if(k==='images'&&m.ref)d.files.forEach(f=>fd.append('images[]',f));
- if((k==='images'||k==='editor')&&!local&&!m.vmodel)fd.append('count',String(k==='editor'&&(presetList(d).length>1||d.preset==='upscale')?1:[1,2,4].includes(d.count)?d.count:1));
+ if((k==='images'||k==='editor')&&!m.vmodel)fd.append('count',String(k==='editor'&&(presetList(d).length>1||vmItem(d))?1:[1,2,4].includes(d.count)?d.count:1));
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
  if(k==='video'&&d.vratio&&!(m.v2v||m.motion||m.vmodel))fd.append('ratio',d.vratio);
  if(k==='video'&&m.audio_toggle&&d.mute&&!keepRef(d,m))fd.append('audio','0');
@@ -3399,7 +3392,7 @@ function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'mdlg
  const pill=(t,fn)=>el('button',{type:'button',className:'btn sm',textContent:t,onclick:fn});
  const LBI={video:'<rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10.5l5-3v9l-5-3z"/>',spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 16l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',cut:'<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5L20 18M8 16.5L20 6"/>',redo:'<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>',copy:CVI.copy,share:CVI.share,pub:'<path d="M12 16V4M7.5 8.5L12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'};
  const ib=(cls,ic,t,fn)=>{const b=el('button',{type:'button',className:'lbi '+cls,onclick:fn});b.innerHTML='<svg '+SVG_ATTR+'>'+LBI[ic]+'</svg>';b.append(el('span',{textContent:t}));return b};
- const anim=ib('feat','video','Оживить в видео',()=>{dlg.close();animatePhoto(j,cur)}),rmbg=ib('pr','cut','Убрать фон',()=>{dlg.close();editPhoto(j,cur,'rmbg')}),enh=ib('pr','spark','Улучшить',()=>{dlg.close();editPhoto(j,cur,'hd')}),cpb=ib('q','copy','Копировать фото',()=>copyPhoto(j,cur));
+ const anim=ib('feat','video','Оживить в видео',()=>{dlg.close();animatePhoto(j,cur)}),rmbg=ib('pr','cut','Убрать фон',()=>{dlg.close();editPhoto(j,cur,'rmbg')}),enh=ib('pr','spark','Улучшить',()=>{dlg.close();editPhoto(j,cur,'upscale')}),cpb=ib('q','copy','Копировать фото',()=>copyPhoto(j,cur));
  const up=el('div',{className:'lbup'},anim,el('div',{className:'lbup-row'},enh,rmbg));
  const photoOnly=[up,cpb];
  const stripSlot=el('div',{className:'lib-slot'});let strip=null;

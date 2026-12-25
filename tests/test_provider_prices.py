@@ -42,7 +42,7 @@ class MatrixTests(unittest.TestCase):
             for key in keys:
                 self.assertEqual(mc.ALL[key].category, category, key)
         self.assertEqual({c: float(m) for c, m in pricing.MARGINS.items()},
-                         {"mass_text": .78, "flagship_text": .75, "image": .63, "image_pro": .68, "image_value": .38, "video": .48, "music": .68, "voice": .68})
+                         {"mass_text": .78, "flagship_text": .75, "image": .63, "image_pro": .68, "image_value": .38, "video": .48, "music": .68, "voice": .68, "vmodel_micro": .89, "vmodel_heavy": .73})
         for key in expected["video"]:
             self.assertTrue(mc.ALL[key].paid_only, key)
 

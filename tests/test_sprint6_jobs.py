@@ -380,7 +380,7 @@ class GenerateTests(JobCase):
         self.assertEqual((row["status"], row["refunded"], self.backend.calls), ("reconciliation", False, 1))
 
     async def test_edit_with_two_photos_and_video_and_text(self):
-        fd = self.form(action="photo_edit", model=None, edit_tier="speed", edit_preset="hd", prompt="")
+        fd = self.form(action="photo_edit", model=None, edit_tier="speed", edit_preset="custom", prompt="замени фон")
         fd.add_field("images[]", REAL_PNG, filename="a.png", content_type="image/png")
         fd.add_field("images[]", REAL_PNG, filename="b.png", content_type="image/png")
         self.assertEqual((await self.post(fd)).status, 202)

@@ -635,6 +635,10 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         if fields["edit_tier"] == "local" and not (browser and steps == ["rmbg"] and len(images) == 1 and fields.get("count", "1") == "1"
                                                    and sniff_image_mime(images[0]) == "image/png"):
             raise FormError("Быстрое удаление фона работает с одним фото в студии.")
+        from models_catalog import VMODEL_PHOTOS
+        exact = VMODEL_PHOTOS.get(steps[0]) if len(steps) == 1 else None
+        if exact and (len(images) != exact or int(fields.get("count") or 1) > 1):
+            raise FormError(f"Прикрепи {exact} фото." if exact > 1 else "Прикрепи 1 фото.")
         if not 1 <= len(images) <= MAX_EDIT_FORM_IMAGES or (len(images) != 1 and (len(steps) > 1 or steps == ["upscale"])):
             raise FormError("Прикрепи 1 фото." if len(steps) > 1 or steps == ["upscale"] else "Прикрепи 1 или 2 фото.")
         if len(prompt) > media_max or (any(BROWSER_EDIT_ACTIONS[k][2] for k in steps) and not prompt):
