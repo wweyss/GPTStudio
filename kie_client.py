@@ -101,6 +101,7 @@ def db_routes() -> dict:
 KNOWN_IMAGE_ROUTES = {
     "gpt_image": "gpt-image-2-text-to-image",              # kie.ai/gpt-image-2: 1K $0.03 · 2K $0.05 · 4K $0.08
     "grok_image": "grok-imagine-image-2-0/text-to-image",  # kie.ai/grok-imagine-image-2: $0.02 per image
+    "gemini_image": "nano-banana-2",                       # kie.ai Nano Banana 2: 1K $0.04 · 2K $0.06 · 4K $0.09
     "banana3": "nano-banana-3",                            # kie.ai/nano-banana-3: 1K $0.02 · 2K $0.03 · 4K $0.045 (8K $0.09 is not sold)
     "banana_pro": "nano-banana-pro",                       # kie.ai/nano-banana-pro 2026-12-19: 1K / 2K $0.09 (18 credits) · 4K $0.12 (24 credits); input: prompt, aspect_ratio, resolution, output_format
     "seedream55": "seedream/5-5-text-to-image",            # live /api/v1/models 2026-12-18: 1K / 1.5K $0.018 · 2K $0.0315 · 3K $0.071 (fal.ai: $0.03 at 1.5 MP)
@@ -110,6 +111,7 @@ KNOWN_IMAGE_ROUTES = {
 KNOWN_KIE_COSTS = {
     "gpt_image": {"1K": "0.03", "2K": "0.05", "4K": "0.08"},
     "grok_image": {"": "0.02"},
+    "gemini_image": {"1K": "0.04", "2K": "0.06", "4K": "0.09"},
     "banana3": {"1K": "0.02", "2K": "0.03", "4K": "0.045"},
     "banana_pro": {"1K": "0.09", "2K": "0.09", "4K": "0.12"},
     "seedream55": {"1.5K": "0.018", "2K": "0.0315"},
