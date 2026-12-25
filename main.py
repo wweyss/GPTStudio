@@ -93,6 +93,7 @@ MODES = {"fast": "⚡ Быстрый", "creative": "✨ Творческий"}
 REF_PREFIX = "ref_"
 MEMBER_STATUSES = {"member", "administrator", "creator"}
 _bot_username = {}
+bot_platform = {}   # {'p': WebPlatform, 'name': bot username} for the RUB top-up button
 
 
 def admin_ids():
@@ -1476,10 +1477,30 @@ async def topup_menu(callback: types.CallbackQuery):
     await register(callback.from_user)
     await callback.answer()
     await callback.message.answer(
-        "💳 Пополнение основного баланса через Telegram Stars ⭐\nПакеты кредитов (CR) не сгорают и подходят для Claude Sonnet и фото.",
+        "💳 Пополнение основного баланса: Telegram Stars ⭐ или рубли (СБП / карта РФ).\nПакеты кредитов (CR) не сгорают и подходят для Claude Sonnet и фото.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
-            [types.InlineKeyboardButton(text=stars_label(p), callback_data=f"topup:buy:{p.key}")] for p in PACKAGES.values()
+            row for p in PACKAGES.values() for row in (
+                [types.InlineKeyboardButton(text=stars_label(p), callback_data=f"topup:buy:{p.key}")],
+                [types.InlineKeyboardButton(text=f"💳 Оплатить в ₽ (СБП / Карта РФ) — {p.rub} ₽", callback_data=f"topup:rub:{p.key}")])
         ]))
+
+
+@router.callback_query(F.data.startswith("topup:rub:"))
+async def topup_rub(callback: types.CallbackQuery):
+    package = PACKAGES.get(callback.data.split(":")[2])
+    if package is None:
+        await callback.answer("Пакет недоступен.", show_alert=True)
+        return
+    await register(callback.from_user)
+    await callback.answer()
+    platform, name = bot_platform.get("p"), bot_platform.get("name")
+    url = await platform.bot_checkout(callback.from_user.id, package, name) if platform and name else None
+    if not url:
+        await callback.message.answer("Оплата в рублях сейчас недоступна. Попробуйте позже или выберите Telegram Stars.")
+        return
+    await callback.message.answer(f"Пакет: {package.credits} монет за {package.rub} ₽. Принимаем СБП и карты банков РФ.",
+                                  reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
+                                      [types.InlineKeyboardButton(text=f"Перейти к оплате {package.rub} ₽ →", url=url)]]))
 
 
 @router.callback_query(F.data.startswith("topup:buy:"))
@@ -2792,6 +2813,8 @@ async def main():
                                        support_notify=lambda text: notify_support_admins(bot, text))
                 support_routing = bot_support.SupportRouting(db, bot, platform, admin_ids, notify_support_admins)
                 platform.support_route = support_routing.enqueue
+                platform.receipts.notify = notify_user
+                bot_platform.update(p=platform, name=web_config.bot_username)
                 reports_task = asyncio.create_task(daily_reports.run(platform, alert_admins))
                 platform.receipts.alert = alert_admins
                 receipts_task = asyncio.create_task(platform.receipts.run()) if platform.receipts.enabled else None
