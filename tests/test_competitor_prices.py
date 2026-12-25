@@ -216,3 +216,61 @@ class ApplyTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FetchRedirectTests(unittest.IsolatedAsyncioTestCase):
+    class _Resp:
+        def __init__(self, status, headers=None, body=b"ok"):
+            self.status, self.headers = status, headers or {}
+            self.content = self
+            self._b = body
+
+        async def read(self, n):
+            return self._b
+
+        charset = "utf-8"
+
+        def _unused(self):
+            return "utf-8"
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    def _session(self, routes):
+        seen = []
+        outer = self
+
+        class S:
+            def get(self, url, **kw):
+                seen.append(url)
+                return outer._Resp(*routes[url])
+        return S(), seen
+
+    async def test_follows_301_to_www(self):
+        s, seen = self._session({"https://gptunnel.ru/ru/prices/image": (301, {"Location": "https://www.gptunnel.ru/ru/prices/image"}),
+                                 "https://www.gptunnel.ru/ru/prices/image": (200, {}, b"page")})
+        self.assertEqual(await cp.fetch_page(s, "https://gptunnel.ru/ru/prices/image"), "page")
+        self.assertEqual(len(seen), 2)
+
+    async def test_foreign_or_http_redirect_is_refused(self):
+        for loc in ("https://evil.example/x", "http://www.gptunnel.ru/x"):
+            s, _ = self._session({"https://gptunnel.ru/a": (301, {"Location": loc})})
+            with self.assertRaises(RuntimeError):
+                await cp.fetch_page(s, "https://gptunnel.ru/a")
+
+    async def test_redirect_loop_is_bounded(self):
+        s, _ = self._session({"https://gptunnel.ru/a": (301, {"Location": "/a"})})
+        with self.assertRaises(RuntimeError):
+            await cp.fetch_page(s, "https://gptunnel.ru/a")
+
+
+class AliasTests(unittest.TestCase):
+    def test_exact_aliases_only(self):
+        m = cp.match_keys(None)
+        self.assertEqual(m[cp.norm("Image 2")], "gpt_image")
+        self.assertEqual(m[cp.norm("Grok Imagine 1.5")], "grok_video15")
+        for name in ("Seedream 5 Pro", "Kling v3", "FLUX 3", "Nano Banana 2 Lite"):
+            self.assertNotIn(cp.norm(name), m)
