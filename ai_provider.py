@@ -525,7 +525,7 @@ def compress_reference(data: bytes, mime: str):
         return data, mime  # undecodable here: sent as is, the provider decides (the type was already checked by magic bytes)
 
 
-IMAGE_ONLY_PREFIXES = ("black-forest-labs/", "sourceful/")   # image-only models reject a text modality
+IMAGE_ONLY_PREFIXES = ("black-forest-labs/", "sourceful/", "bytedance-seed/", "bytedance/seedream")   # image-only models reject a text modality
 
 
 def reference_parts(refs, limit, too_many):
@@ -768,7 +768,23 @@ async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str =
     return await _image_once(config, body, url)
 
 
+_MODALITY_404 = re.compile(r"output modalit", re.I)
+
+
 async def _image_once(config: AIConfig, body, url: str = URL) -> ImageResult:
+    """One image request. An image-only model that is not on IMAGE_ONLY_PREFIXES answers 404 "No endpoints found that support the requested
+    output modalities": the same request is repeated once with modalities=["image"] (the first one produced nothing, so nothing is paid twice)."""
+    try:
+        return await _image_post(config, body, url)
+    except AIError as exc:
+        modalities = body.get("modalities") if isinstance(body, dict) else None
+        if (getattr(exc, "status", None) == 404 and isinstance(modalities, list) and "text" in modalities
+                and _MODALITY_404.search(str(getattr(exc, "raw", "")))):
+            return await _image_post(config, {**body, "modalities": ["image"]}, url)
+        raise
+
+
+async def _image_post(config: AIConfig, body, url: str = URL) -> ImageResult:
     try:
         async with client_session(120) as session:
             async with session.post(
