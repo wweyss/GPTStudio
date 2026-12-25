@@ -312,7 +312,7 @@ def public_job(row, watermark_job=None):
              if isinstance(f, dict)]
     ready = row["status"] == "succeeded"
     return {"id": str(row["id"]), "action": row["action"], "model": row["model_slot"], "model_name": model_title(row["model_slot"]), "prompt": row["prompt"][:3000],
-            "status": "needs_review" if row["status"] == "reconciliation" and row.get("error") == "needs_review" else row["status"],
+            "status": "needs_review" if row["status"] == "reconciliation" and (row.get("error") or "").startswith("needs_review") else row["status"],
             "provider": "fal.ai" if getattr(mc.ALL.get(row["model_slot"]), "provider", "") == "fal" or getattr(mc.ALL.get(row["model_slot"]), "kind", "") in ("music", "voice") else "OpenRouter", "credits": row["charged_credits"], "refunded": bool(row["refunded"]), "trend": row.get("trend_status") or "none", "input_refs": len(Database_input_refs(result)),
             "created_at": row["created_at"].isoformat(), "files": files if ready else [],
             "text": result.get("text") if ready else None,
@@ -1393,7 +1393,7 @@ class WebPlatform(AdminMixin):
         if job_error:
             row = await self.db.get_generation(uid, job_id)
             wanted = "reconciliation" if job_review else "failed"
-            if row is None or row["status"] != wanted or (job_review and row.get("error") != "needs_review"):
+            if row is None or row["status"] != wanted or (job_review and not (row.get("error") or "").startswith("needs_review")):
                 return reply(404, {"ok": False, "error": "Не найдено."})
             if job_review:  # facts come from the server's own job row, never from the browser
                 full = await self.db.support_job(job_id) or {}
@@ -1406,7 +1406,7 @@ class WebPlatform(AdminMixin):
                             f"создана {row['created_at'].isoformat()} · ожидание дольше 30 минут, монетки зарезервированы\n"
                             f"промпт: {' '.join((row['prompt'] or '').split())[:500]}")
             else:  # a complaint goes to the admin panel (error_reports), not to Telegram; facts come from the user's own failed job
-                raw = split_error(row.get("error"))[1].strip() or "(техническая причина не сохранена)"
+                raw = split_error(row.get("error"))[1].strip() or (row.get("error") or "").strip() or "(техническая причина не сохранена)"
                 await self.db.add_error_report(uid, job_id, row["model_slot"], raw, " ".join((row["prompt"] or "").split())[:1000])
                 return reply(200, {"ok": True})
         who = f"u{uid}" if uid is not None else "ip:" + wa.ip_hash(client_ip(request), self.config.session_secret)
@@ -2933,7 +2933,7 @@ class WebPlatform(AdminMixin):
         except ValueError:
             return reply(404, {"ok": False, "error": "Не найдено."})
         job = await self.db.job_by_id(job_id)
-        if job is None or job["status"] != "reconciliation" or job.get("error") != "needs_review":
+        if job is None or job["status"] != "reconciliation" or not (job.get("error") or "").startswith("needs_review"):
             return reply(409, {"ok": False, "error": "Задача уже не на проверке."})
         outcome = await self.db.resolve_reconciliation(uid, job_id, "refund", "needs_review: возврат из админки")
         if outcome != "refunded":

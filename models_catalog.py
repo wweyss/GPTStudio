@@ -249,7 +249,8 @@ IMAGE_WEB = (
     # tokens $30 per 1M output image tokens like GPT Image 2: ~$0.04 for a medium and ~$0.12 for a high-quality 1024px image).
     ModelSpec("gpt_image26", "image", "openai/gpt-image-2.6-flare", "GPT Image 2.6 Flash", "image",
               "GPT Image 2.6 — Новейший GPT Image: быстрые кадры, точный текст и правка по фото", "P", brand="openai",
-              hint="новейший GPT Image", fallback_usd=Decimal("0.034"), ref_image=True, max_refs=4, web_only=True, is_new=True),
+              hint="новейший GPT Image", fallback_usd=Decimal("0.034"), ref_image=True, max_refs=4, web_only=True, is_new=True,
+              hidden=True),   # hidden 2026-12-25: OpenRouter-only (no same-model Kie route), the upstream call hung ~90 s; never replaced by another model
     ModelSpec("flux_dev", "image", FLUX_DEV_MODEL, "FLUX.1 Dev", "image",
               "FLUX.1 Dev — Открытая модель Black Forest Labs: детальные кадры, стили и img2img по референсу", "F", brand="flux",
               hint="детальные кадры и референс", fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True,
@@ -713,7 +714,7 @@ def suggest_alternative(spec, refs=1, *, available=None):
     `available` = optional set of sellable keys (the live storefront); the model itself is never suggested."""
     for key in ALT_PREFERENCE.get(spec.kind, ()):
         other = ALL.get(key)
-        if other is None or other.key == spec.key or other.kind != spec.kind or (available is not None and key not in available):
+        if other is None or other.hidden or other.key == spec.key or other.kind != spec.kind or (available is not None and key not in available):
             continue
         if ref_limit(other) >= max(1, refs) and other.supports_portrait_refs and (other.kind != "image" or other.ref_image):
             return key

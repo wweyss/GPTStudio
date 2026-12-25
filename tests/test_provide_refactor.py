@@ -174,5 +174,24 @@ class ProvideSplitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen["ratio"], "auto")
 
 
+class HonestErrorReasonTests(unittest.IsolatedAsyncioTestCase):
+    async def test_image_timeout_keeps_raw_reason(self):
+        class Boom(FakeSession):
+            def post(self, *a, **k):
+                raise TimeoutError("read timed out")
+        with mock.patch.object(ai_provider, "client_session", lambda total: Boom({}, b"")):
+            with self.assertRaises(ai_provider.UnknownOutcome) as ctx:
+                await ai_provider._image_once(SimpleNamespace(api_key="k"), {})
+        self.assertIn("TimeoutError", ctx.exception.raw)
+        self.assertIn("read timed out", ctx.exception.raw)
+
+    async def test_reconciliation_reason_is_packed_and_still_needs_review(self):
+        import web_jobs
+        stored = web_jobs.pack_error(web_jobs.NEEDS_REVIEW, classify_error(ai_provider.UnknownOutcome("x"))[1])
+        self.assertTrue(stored.startswith(web_jobs.NEEDS_REVIEW))
+        self.assertIn("UnknownOutcome", web_jobs.split_error(stored)[1])
+        self.assertLessEqual(len(stored), 800)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -809,8 +809,10 @@ async def _image_post(config: AIConfig, body, url: str = URL) -> ImageResult:
                 return replace(result, api_usd=cost) if cost else result
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось создать изображение. Попробуй позже.") from None
-    except (aiohttp.ClientError, TimeoutError):
-        raise UnknownOutcome("Не удалось создать изображение.") from None  # the paid request may still be processed: no re-send
+    except (aiohttp.ClientError, TimeoutError) as e:
+        exc = UnknownOutcome("Не удалось создать изображение.")  # the paid request may still be processed: no re-send
+        exc.raw = f"{type(e).__name__}: {e}"[:300]   # the admin log must never be blank for a timeout / network error
+        raise exc from None
     except (ValueError, TypeError):
         raise AIError("GPTStudio не смог создать изображение. Попробуй позже.") from None
 

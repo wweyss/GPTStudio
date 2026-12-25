@@ -1957,7 +1957,7 @@ class Database:
     async def mark_reconciliation(self, job_id, error="unknown provider outcome"):
         async with self.engine.begin() as conn:
             await query(conn, "UPDATE generation_jobs SET status='reconciliation', error=:e, updated_at=now() "
-                              "WHERE id=CAST(:id AS UUID) AND status IN ('queued','running')", id=str(job_id), e=error[:200])
+                              "WHERE id=CAST(:id AS UUID) AND status IN ('queued','running')", id=str(job_id), e=error[:800])
 
     async def unfinished_jobs(self):
         async with self.engine.connect() as conn:
@@ -2461,7 +2461,7 @@ class Database:
         async with self.engine.connect() as conn:
             rows = (await query(conn, """
                 SELECT id, user_id, action, model_slot, LEFT(prompt, 160) AS prompt, reserved_paid + reserved_bonus AS credits, created_at
-                FROM generation_jobs WHERE status='reconciliation' AND error='needs_review'
+                FROM generation_jobs WHERE status='reconciliation' AND error LIKE 'needs_review%'
                 ORDER BY created_at LIMIT :n""", n=max(1, min(int(limit), 200)))).mappings().all()
         return [dict(r) for r in rows]
 
