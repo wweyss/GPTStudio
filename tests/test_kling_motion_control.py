@@ -24,7 +24,7 @@ LINK = "https://gptstudioai.ru/api/public/job-input/token"
 
 class Catalog(unittest.TestCase):
     def test_two_kie_only_slots_with_exactly_photo_and_clip(self):
-        for key, res, rate in (("kling26mc_720", "720p", "0.03"), ("kling26mc_1080", "1080p", "0.045")):
+        for key, res, rate in (("kling26mc_720", "720p", "0.06"), ("kling26mc_1080", "1080p", "0.09")):
             s = cat_spec(key)
             self.assertEqual((s.model, s.provider, s.resolution, s.group), ("kling-2.6/motion-control", "kie", res, "kling26mc"))
             self.assertEqual(s.inputs, ("ref_image", "ref_video"))   # no frames, no audio tile
@@ -43,13 +43,13 @@ class Pricing(unittest.IsolatedAsyncioTestCase):
         return q.api_usd
 
     async def test_price_is_the_clip_length_times_the_rate(self):
-        self.assertEqual(await self.usd("kling26mc_720", 10), Decimal("0.30"))
-        self.assertEqual(await self.usd("kling26mc_1080", 10), Decimal("0.45"))
-        self.assertEqual(await self.usd("kling26mc_720", 4.2), Decimal("0.15"))   # 4.2 s is billed as 5 s
+        self.assertEqual(await self.usd("kling26mc_720", 10), Decimal("0.60"))
+        self.assertEqual(await self.usd("kling26mc_1080", 10), Decimal("0.90"))
+        self.assertEqual(await self.usd("kling26mc_720", 4.2), Decimal("0.30"))   # 4.2 s is billed as 5 s
 
     async def test_minimum_and_maximum_clip(self):
-        self.assertEqual(await self.usd("kling26mc_720", 0), Decimal("0.09"))   # the catalog / «from» price = the 3 s minimum
-        self.assertEqual(await self.usd("kling26mc_720", 99), Decimal("0.90"))   # never above 30 s
+        self.assertEqual(await self.usd("kling26mc_720", 0), Decimal("0.18"))   # the catalog / «from» price = the 3 s minimum
+        self.assertEqual(await self.usd("kling26mc_720", 99), Decimal("1.80"))   # never above 30 s
 
     async def test_longer_clips_cost_more_and_1080p_costs_more(self):
         a = (await mc.quote(cat_spec("kling26mc_720"), catalog={}, cbr=Decimal(90), media={}, ref_seconds=5)).credits
@@ -211,3 +211,16 @@ class Jobs(JobCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarginFloor(unittest.IsolatedAsyncioTestCase):
+    async def test_long_clip_covers_observed_kie_cost_with_margin(self):
+        """Production 2026-12-25: a run cost Kie $1.0143; the quote must cover it with >= 45% gross margin."""
+        import pricing
+        for key, seconds in (("kling26mc_720", 17), ("kling26mc_720", 30), ("kling26mc_1080", 17)):
+            q = await mc.quote(cat_spec(key), catalog={}, cbr=Decimal(82), media={}, ref_seconds=seconds)
+            real = Decimal("1.0143") * seconds / 17 if key.endswith("720") and seconds == 17 else q.api_usd
+            nominal = Decimal(q.credits) * pricing.NET_RUB_PER_CREDIT
+            gross = (nominal - real * Decimal(82)) / nominal
+            self.assertGreater(q.api_usd, Decimal("1.0") if seconds == 17 and key.endswith("720") else 0)
+            self.assertGreaterEqual(gross, Decimal("0.45"), (key, seconds))
