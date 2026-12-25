@@ -37,6 +37,12 @@ log = logging.getLogger(__name__)
 
 # Task prefix of a saved provider task id: a restart polls the SAME task and never creates a new one.
 TASK_PREFIX = "vmodel:"
+DETECT = "vmodel/video-face-detect"
+MULTIPLE = "vmodel/video-multiple-face-swap"
+TEMPLATE_VERSIONS = {
+    DETECT: "fa9317a2ad086f7633f4f9b38f35c82495b6c5f38fa2afbe32d9d9df8620b389",
+    MULTIPLE: "8e960283784c5b58e5f67236757c40bb6796c85e3c733d060342bdf62f9f0c64",
+}
 
 # model id of the catalog -> (immutable version hash, output kind)
 VERSIONS = {
@@ -108,7 +114,7 @@ def is_funds_error(exc) -> bool:
 
 def _raw_error(message, raw):
     error = AIError(message)
-    error.raw = " ".join(str(raw).split())[:300]
+    error.raw = re.sub(r"https?://[^\s]+", "[url]", " ".join(str(raw).split()))[:300]
     return error
 
 
@@ -142,7 +148,7 @@ def _result_dict(payload):
 async def _create(session, model, body):
     """POST the paid task. Only an explicit refusal (429/503) or a failure to connect is retried; once the request may have reached VModel the
     outcome is UNKNOWN and the POST is never repeated."""
-    payload = {"version": VERSIONS[model], "input": body}
+    payload = {"version": TEMPLATE_VERSIONS.get(model) or VERSIONS[model], "input": body}
     try:
         async with session.post(CREATE_URL, proxy=proxy_url(), headers=_auth(), json=payload, allow_redirects=False) as response:
             if response.status in (429, 503):
@@ -154,7 +160,7 @@ async def _create(session, model, body):
                     detail = (await response.text())[:300]
                 except Exception:
                     detail = ""
-                log.warning("vmodel create HTTP %s model=%s: %s", response.status, model, " ".join(detail.split()))
+                log.warning("vmodel create HTTP %s model=%s", response.status, model)
                 raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"vmodel create HTTP {response.status}: {detail}")
             reply = await response.json()
     except aiohttp.ClientConnectorError:
@@ -204,7 +210,7 @@ async def _wait(session, task_id, deadline, interval):
             if errors >= MAX_POLL_ERRORS and waited - failing_since >= POLL_ERROR_GRACE:
                 raise UnknownOutcome("Сервис генерации не отвечает.") from None
         state = str(task.get("status", "")).lower()
-        if state in ("succeeded", "success", "completed", "done"):
+        if state in ("succeeded", "succeed", "success", "completed", "done"):
             return task
         if state in ("failed", "error", "canceled", "cancelled"):
             raise _raw_error(FAILED, f"vmodel {state}: {task.get('error') or task.get('message') or ''}")
@@ -214,7 +220,7 @@ async def _wait(session, task_id, deadline, interval):
         waited += interval
 
 
-async def _download(session, url, label):
+async def _download(session, url, label, *, limit=MAX_FILE):
     if not public_https_url(url):   # https + a public DNS name only: SSRF guard
         raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
     async with session.get(url, proxy=proxy_url(), allow_redirects=False) as response:
@@ -223,19 +229,19 @@ async def _download(session, url, label):
         data = bytearray()
         async for chunk in response.content.iter_chunked(65536):
             data.extend(chunk)
-            if len(data) > MAX_FILE:
+            if len(data) > limit:
                 raise AIError("Файл слишком большой.")
     if not data:
         raise AIError("Сервис вернул пустой файл.")
     return bytes(data)
 
 
-async def run(model, links, label, *, prompt="", deadline=None, interval=None, on_request=None, resume=None) -> bytes:
-    """Create a task (or resume a saved one), wait for it and download the output file -> bytes.
+async def run(model, links, label, *, prompt="", deadline=None, interval=None, on_request=None, resume=None) -> bytes | tuple[dict, bytes]:
+    """Create a task (or resume a saved one), wait for it and download bytes (detection returns metadata and JPEG).
     on_request(task_id) is awaited right after VModel accepted the task (persist it); resume=<task_id> skips the paid POST."""
     if not enabled():
         raise AIError(UNAVAILABLE)
-    if model not in VERSIONS:
+    if model not in VERSIONS and model not in TEMPLATE_VERSIONS:
         raise AIError("Неизвестная модель.")
     deadline = DEADLINE if deadline is None else deadline
     interval = POLL_INTERVAL if interval is None else interval
@@ -246,11 +252,14 @@ async def run(model, links, label, *, prompt="", deadline=None, interval=None, o
                 if not TASK_ID.fullmatch(task_id):
                     raise AIError(FAILED)
             else:
-                body = build_input(model, links, prompt)
+                body = links if model in TEMPLATE_VERSIONS else build_input(model, links, prompt)
                 task_id = await with_retry(lambda: _create(session, model, dict(body)), attempts=3)
                 if on_request is not None:
                     await on_request(task_id)
             task = await _wait(session, task_id, deadline, interval)
+            if model == DETECT:
+                from face_templates import detection
+                return await detection(session, task)
             url = _output_url(task)
             if not url:
                 raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
