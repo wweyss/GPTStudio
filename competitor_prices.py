@@ -105,6 +105,10 @@ def parse_prices(page):
     return out
 
 
+# GPTunneL titles that are exactly one of our models under a shorter name. Anything not exact stays unmatched.
+ALIASES = {"image2": "gpt_image", "grokimagine15": "grok_video15"}
+
+
 def match_keys(names_unit, specs=None):
     """{norm(title): model key}. Several slots of one model (durations / qualities) share a title: the scraped 'from' price is the
     cheapest tier, so it is attached to the cheapest slot only (lowest fallback USD per second / image)."""
@@ -116,7 +120,10 @@ def match_keys(names_unit, specs=None):
         k = (norm(spec.title), spec.kind)
         if k not in best or cost < best[k][0]:
             best[k] = (cost, spec.key)
-    return {k: v[1] for k, v in best.items()}
+    out = {k: v[1] for k, v in best.items()}
+    if specs is None:
+        out.update({a: key for a, key in ALIASES.items() if any(sp.key == key for sp in mc.CATALOG)})
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ guards and baselines

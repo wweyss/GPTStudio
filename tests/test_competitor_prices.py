@@ -265,3 +265,12 @@ class FetchRedirectTests(unittest.IsolatedAsyncioTestCase):
         s, _ = self._session({"https://gptunnel.ru/a": (301, {"Location": "/a"})})
         with self.assertRaises(RuntimeError):
             await cp.fetch_page(s, "https://gptunnel.ru/a")
+
+
+class AliasTests(unittest.TestCase):
+    def test_exact_aliases_only(self):
+        m = cp.match_keys(None)
+        self.assertEqual(m[cp.norm("Image 2")], "gpt_image")
+        self.assertEqual(m[cp.norm("Grok Imagine 1.5")], "grok_video15")
+        for name in ("Seedream 5 Pro", "Kling v3", "FLUX 3", "Nano Banana 2 Lite"):
+            self.assertNotIn(cp.norm(name), m)
