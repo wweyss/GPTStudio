@@ -34,7 +34,7 @@ class ModelSpec:
     category: str                 # pricing.MARGINS key
     desc: str = ""
     glyph: str = ""
-    bonus_ok: bool = False        # text only: may be paid with bonus_credits
+    bonus_ok: bool = False        # text and ultra-cheap VModel photo utilities: may be paid with bonus_credits
     reserves: tuple = ()          # retired: a model is never replaced by another slug (kept empty everywhere)
     fallback_usd: Decimal | None = None   # flat USD per generation
     fallback_rates: tuple | None = None   # text: USD per 1M tokens (prompt, completion)
@@ -510,13 +510,13 @@ DRIVE_MODELS = (MOTION_MODEL, FACESWAP_VIDEO_MODEL)   # a Trend card of these mo
 IMAGE_WEB = (*IMAGE_WEB,
     ModelSpec("faceswap_photo", "image", FACESWAP_PHOTO_MODEL, "Замена лица (Фото)", "vmodel_micro",
               "Замена лица (Фото) — перенесите лицо с одного фото на другое", "F", brand="face", hint="лицо с фото на фото",
-              fallback_usd=Decimal("0.004"), provider="vmodel", web_only=True, hidden=True, is_new=True),
+              fallback_usd=Decimal("0.004"), provider="vmodel", bonus_ok=True, web_only=True, hidden=True, is_new=True),
 )
 IMAGE_WEB = (*IMAGE_WEB,
     ModelSpec("bg_remove", "image", BG_REMOVE_MODEL, "Удаление фона (PNG)", "vmodel_micro", "Удаление фона (PNG) — чистый вырез товара или человека на прозрачном фоне",
-              "B", brand="face", hint="вырез на прозрачном фоне", fallback_usd=Decimal("0.002"), provider="vmodel", web_only=True, hidden=True, is_new=True),
+              "B", brand="face", hint="вырез на прозрачном фоне", fallback_usd=Decimal("0.002"), provider="vmodel", bonus_ok=True, web_only=True, hidden=True, is_new=True),
     ModelSpec("upscale_4k", "image", UPSCALE_4K_MODEL, "Улучшение качества 4K", "vmodel_micro", "Улучшение качества 4K — увеличение в 4 раза с восстановлением лиц",
-              "U", brand="face", hint="x4 и чёткие лица", fallback_usd=Decimal("0.005"), provider="vmodel", web_only=True, hidden=True, is_new=True),
+              "U", brand="face", hint="x4 и чёткие лица", fallback_usd=Decimal("0.005"), provider="vmodel", bonus_ok=True, web_only=True, hidden=True, is_new=True),
     ModelSpec("try_on", "image", TRY_ON_MODEL, "Примерка товара (Try-On)", "vmodel_heavy", "Примерка товара — наденьте одежду с фото товара на фото модели",
               "T", brand="face", hint="одежда с товара на модель", fallback_usd=Decimal("0.025"), provider="vmodel", web_only=True, hidden=True, is_new=True),
     ModelSpec("clothing_change", "image", CLOTHING_MODEL, "Смена одежды (по промпту)", "vmodel_heavy", "Смена одежды — опишите наряд, и человек на фото переоденется",
@@ -524,7 +524,7 @@ IMAGE_WEB = (*IMAGE_WEB,
     ModelSpec("hairstyle", "image", HAIRSTYLE_MODEL, "Примерка причёски", "vmodel_heavy", "Примерка причёски — новая причёска по описанию на вашем фото",
               "H", brand="face", hint="новая причёска по описанию", fallback_usd=Decimal("0.0150"), provider="vmodel", web_only=True, hidden=True, is_new=True),
     ModelSpec("watermark_remove", "image", WATERMARK_MODEL, "Удаление водяных знаков", "vmodel_micro", "Удаление водяных знаков — чистое фото без надписей и штампов",
-              "W", brand="face", hint="без водяных знаков", fallback_usd=Decimal("0.0050"), provider="vmodel", web_only=True, hidden=True, is_new=True),
+              "W", brand="face", hint="без водяных знаков", fallback_usd=Decimal("0.0050"), provider="vmodel", bonus_ok=True, web_only=True, hidden=True, is_new=True),
 )
 VIDEO_WEB = (*VIDEO_WEB,
     ModelSpec("faceswap_video", "video", FACESWAP_VIDEO_MODEL, "Замена лица (Видео)", "vmodel_heavy",
@@ -594,17 +594,40 @@ VIDEO_WEB = (*VIDEO_WEB,
 
 LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")
 LONG_SEGMENT = 10
-VIDEO_DURATIONS = (5, 10, 20, 30, 60)
+VIDEO_DURATIONS = (5, 10, 15, 20, 30, 60)
 MAX_IMAGE_COUNT = 4
 
 
+STITCH_DURATIONS = (10, 15, 20, 30, 60)   # sellable lengths of a chained (stitched) video
+MAX_STITCH_SEGMENTS = 15
+
+
+def stitch_slot(spec):
+    """The slot a long video of `spec`'s model / quality / sound is chained from: its longest native clip (<= 10 s); None for a model that cannot be chained
+    (face swap, talking photo, video-to-video, Motion Control, Omni Reference, or a model with 20+ s single-pass slots such as Seedance 2.6)."""
+    if getattr(spec, "kind", None) != "video" or spec.provider == "vmodel" or spec.model in (V2V_MODEL, MOTION_MODEL) or "omni" in spec.model or not spec.duration:
+        return None
+    sibs = [s for s in ALL.values() if s.kind == "video" and s.group == spec.group and s.model == spec.model and s.resolution == spec.resolution
+            and bool(s.audio) == bool(spec.audio) and s.provider == spec.provider]
+    if any(s.duration > 15 for s in sibs):
+        return None
+    short = [s for s in sibs if s.duration <= LONG_SEGMENT]
+    return max(short, key=lambda s: s.duration) if short else None
+
+
+def _stitch_base(spec) -> bool:
+    return stitch_slot(spec) is spec or (stitch_slot(spec) is not None and stitch_slot(spec).key == spec.key)
+
+
 def video_units(spec, duration):
-    """Number of 10 s segments to sell for `duration` seconds on `spec`; None if this combination is not offered.
-    5/10 s: exactly the slot's own duration (1 unit); 20/30/60 s: the 10 s slot of a long-video group (2/3/6 units)."""
+    """Number of native clips to sell for `duration` seconds on `spec`; None if this combination is not offered.
+    The slot's own duration (or none): 1 unit; 10/15/20/30/60 s above it: ceil(duration / native clip) chained segments of the slot's longest native clip
+    (4 / 5 / 6 / 8 / 10 s alike) - the last frame of a segment starts the next one."""
     if duration is None or duration == spec.duration:
         return 1
-    if duration in (20, 30, 60) and spec.duration == LONG_SEGMENT and spec.group in LONG_VIDEO_GROUPS:
-        return duration // LONG_SEGMENT
+    if duration in STITCH_DURATIONS and duration > spec.duration and _stitch_base(spec):
+        units = -(-duration // spec.duration)
+        return units if units <= MAX_STITCH_SEGMENTS else None
     return None
 
 

@@ -694,5 +694,13 @@ class TrendCards(unittest.TestCase):
         self.assertIn(mc.FACESWAP_VIDEO_MODEL, mc.DRIVE_MODELS)
 
 
+class BonusEligibility(unittest.TestCase):
+    def test_ultra_cheap_photo_utilities_accept_bonus_expensive_slots_do_not(self):
+        for key in (BG, UP, PHOTO, WM):
+            self.assertFalse(cat_spec(key).paid_only, key)
+        for key in (TRY, CLOTH, HAIR, VIDEO, "talking_photo"):
+            self.assertTrue(cat_spec(key).paid_only, key)
+
+
 if __name__ == "__main__":
     unittest.main()

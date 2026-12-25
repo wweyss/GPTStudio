@@ -187,7 +187,7 @@ a.hist{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(var(
 .mpo:hover,.mpo:focus-visible{background:rgba(var(--ac-hi-rgb),.1);border-color:rgba(var(--ac-hi-rgb),.45);outline:0}.mpo.sel{background:rgba(var(--ac-hi-rgb),.16);border-color:var(--copper);box-shadow:0 0 0 1px var(--copper) inset}
 .mpl{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.07)}.mpl svg{width:18px;height:18px}
 .mpm{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.mpt{display:flex;align-items:center;gap:6px;min-width:0}.mps{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mbs{display:inline-flex;gap:4px;flex:none}.mbi{display:inline-grid;place-items:center;width:16px;height:16px}.mbi svg{width:14px;height:14px}.mbi.rec{color:#F5B301}.mbi.new{width:auto;height:auto;padding:1px 5px;border-radius:999px;font-size:9px;line-height:1.4;font-weight:800;letter-spacing:.04em;color:var(--on-ac);background:var(--ac-hi)}
+.mbs{display:inline-flex;gap:4px;flex:none}.mbi{display:inline-grid;place-items:center;width:16px;height:16px}.mbi svg{width:14px;height:14px}.mbi.rec{color:#F5B301}.mbi.new{width:auto;height:auto;padding:1px 5px;border-radius:999px;font-size:9px;line-height:1.4;font-weight:800;letter-spacing:.04em;color:var(--on-ac);background:var(--ac-hi)}.mbi.bonus{width:auto;height:auto;padding:1px 6px;border-radius:999px;font-size:10px;line-height:1.4;font-weight:700;color:var(--copper2);border:1px solid rgba(var(--ac),.35);background:rgba(var(--ac),.1)}
 .mgen{font-size:12px;color:var(--muted);margin-right:10px}
 .pvt{position:relative;flex:none;width:44px;height:44px;border-radius:12px;overflow:hidden;display:grid;place-items:center;box-shadow:0 0 0 1px rgba(255,255,255,.12) inset;transition:transform .25s ease,box-shadow .25s ease}
 .pvt i{font-style:normal;font-size:16px;color:rgba(255,255,255,.75)}.pvt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s ease,transform .35s ease}.pvt.ld img{opacity:1}
@@ -2318,7 +2318,7 @@ function familyPicker({id,k,items,get,set}){const root=el('div',{className:'mpic
  root.append(btn,panel);root.refresh=()=>{label();if(root.classList.contains('open'))list()};label();return root}
 function badgeTag(i){return (i.is_new?' · NEW':'')+(i.recommended?' · 👑':'')}
 const BADGE_SVG={rec:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-1.6 10.5H4.6L3 7zm2 12.5h14V21H5v-1.5z"/></svg>'};
-function badgeEls(i){const s=el('span',{className:'mbs'});const add=(k,t)=>s.append(el('span',{className:'mbi '+k,title:t,role:'img','aria-label':t,innerHTML:BADGE_SVG[k]}));if(i.is_new)s.append(el('span',{className:'mbi new',title:'Новинка',textContent:'NEW'}));if(i.recommended)add('rec','Выбор GPT Studio');if(i.old&&i.disc)s.append(el('span',{className:'mbi disc',title:'Скидка провайдера: -'+i.disc+'%',textContent:'-'+i.disc+'%'}));return s}
+function badgeEls(i){const s=el('span',{className:'mbs'});const add=(k,t)=>s.append(el('span',{className:'mbi '+k,title:t,role:'img','aria-label':t,innerHTML:BADGE_SVG[k]}));if(i.is_new)s.append(el('span',{className:'mbi new',title:'Новинка',textContent:'NEW'}));if(i.recommended)add('rec','Выбор GPT Studio');if(i.bonus_ok&&!i.paid_only)s.append(el('span',{className:'mbi bonus',title:'Можно оплатить бонусными монетами',textContent:'Бонусы'}));if(i.old&&i.disc)s.append(el('span',{className:'mbi disc',title:'Скидка провайдера: -'+i.disc+'%',textContent:'-'+i.disc+'%'}));return s}
 const EDIT_MODEL={edit_speed:'Nano Banana Lite',edit_quality:'Nano Banana Pro',edit_banana3:'Nano Banana 3'};
 function tierPicker({items,get,set}){const root=el('div',{className:'tiers',role:'radiogroup','aria-label':'Уровень обработки'});
  const draw=()=>{root.textContent='';items().forEach(m=>{const on=m.key===get();const b=el('button',{type:'button',className:'tier',role:'radio','aria-checked':String(on)},
@@ -2564,6 +2564,10 @@ const sameSnd=m=>x=>!m.audio_pair||!!x.audio===!!m.audio;   // Veo: sound change
 function siblings(m){return groupSibs(m).filter(i=>(i.res||'')===(m.res||'')&&sameSnd(m)(i)).sort((a,b)=>a.seconds-b.seconds)}
 const RES_ORDER=['480p','720p','1080p','2K','4K'],resKey=r=>RES_ORDER.indexOf(String(r).replace(/k$/,'K')),resLabel=r=>String(r||'').replace(/k$/,'K');
 function tierSlot(m,res,want){const all=groupSibs(m).filter(x=>x.res===res&&sameSnd(m)(x));return all.find(x=>x.seconds===want)||all.sort((a,b)=>Math.abs(a.seconds-want)-Math.abs(b.seconds-want))[0]||null}
+// chained (stitched) video: the slot a 10-60 s clip is built from = the longest native clip <= 10 s of the model/quality/sound; ceil(target / clip) segments
+function stitchBase(m){if(!m||m.kind!=='video'||m.v2v||m.motion||m.vmodel||/^kling4omni/.test(m.key||''))return null;const s=siblings(m);if(!s.length||s.some(x=>x.seconds>15))return null;return s.filter(x=>x.seconds<=10).pop()||null}
+function isBase(m){const b=stitchBase(m);return !!b&&b.key===m.key}
+function baseSec(m){const b=stitchBase(m);return b?b.seconds:10}
 function pickList(k){const seen=new Set();return studioModels(k).filter(i=>{if(!i.group)return true;if(seen.has(i.group))return false;seen.add(i.group);return true})}
 function currentModel(k){const d=state.drafts[k],ms=studioModels(k);if(k==='editor'&&d&&!d.tierPicked){const l=ms.find(m=>m.local);if(l)return l}   // «Удалить фон»: «Быстро» until the user picks a tier
  return ms.find(i=>i.key===d.model)||(k==='editor'&&ms.find(i=>i.edit_default))||ms[0]}
@@ -2630,9 +2634,9 @@ function ratioPill(d,mode){if(mode==='video')return videoRatioPill(d);const rt=v
 function resolutionPill(d,onPick){const cm=()=>currentModel('images');
  const p=popPill((panel,close)=>{const m=cm(),t=(m&&m.resolutions)||[],n=(d.files||[]).length;optList(panel,close,t.map(x=>{const a=(m.resprices||{})[x]||[0];return[x,x,a[Math.min(n,a.length-1)],false]}),activeRes('images',d,m),v=>{d.res=v;d.rid=null;p.refresh();onPick()})});
  p.refresh=()=>{const m=cm(),r=activeRes('images',d,m);p.hidden=!r;if(r)p.setLabel(ico('res'),r)};p.refresh();p.title='Разрешение';p.heading='Разрешение';p.classList.add('pres');return p}
-function videoResPill(d,onPick){const p=popPill((panel,close)=>{const m=currentModel('video'),all=groupSibs(m).filter(sameSnd(m)),want=d.long?10:m.seconds,k=d.long?d.long/10:1;
+function videoResPill(d,onPick){const p=popPill((panel,close)=>{const m=currentModel('video'),all=groupSibs(m).filter(sameSnd(m)),want=d.long?baseSec(m):m.seconds;
   const tiers=[...new Set(all.map(x=>x.res))].sort((a,b)=>resKey(a)-resKey(b));
-  optList(panel,close,tiers.map(r=>{const t=tierSlot(m,r,want);return[r,resLabel(r),t.price*(t.seconds===10?k:1),false]}),m.res,v=>{const t=tierSlot(m,v,want);d.model=t.key;if(d.long&&t.seconds!==10)d.long=0;d.rid=null;p.refresh();onPick()},'res')});
+  optList(panel,close,tiers.map(r=>{const t=tierSlot(m,r,want);return[r,resLabel(r),t.price*(d.long&&isBase(t)?Math.ceil(d.long/t.seconds):1),false]}),m.res,v=>{const t=tierSlot(m,v,want);d.model=t.key;if(d.long&&!isBase(t))d.long=0;d.rid=null;p.refresh();onPick()},'res')});
  p.refresh=()=>{const m=currentModel('video'),n=m?new Set(groupSibs(m).filter(sameSnd(m)).map(x=>x.res)).size:0;p.hidden=n<2;if(n>=2)p.setLabel(ico('res'),resLabel(m.res))};p.refresh();p.title='Качество';p.heading='Качество видео';p.classList.add('pres');return p}
 // sound: a toggle only where both prices are verified (PixVerse V7: free); otherwise a status pill (always included / not supported). The price never changes with it
 function hasSndRef(d,m){return !!(d&&m&&m.audio_toggle&&!(d.files&&d.files.length)&&d.refs&&['ref_video','ref_audio'].some(id=>d.refs[id]&&((m.inputs)||[]).includes(id)))}
@@ -2643,13 +2647,13 @@ function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'
   const kp=keepRef(d,m);b.textContent=kp?'🎞 Сохранить звук':on?'🔊 Со звуком':'🔇 Без звука';b.title=kp?'Оригинальный звук из вашего видео (цена как «Без звука»)':tog?'Нажмите, чтобы '+(on?'отключить':'включить')+' звук'+(pr?' (цена изменится)':' (цена не меняется)'):on?'Звук входит в цену модели':'Эта модель создаёт видео без звука';b.setAttribute('aria-label','Звук: '+(kp?'сохранить звук из вашего видео':on?'со звуком':'без звука')+(tog?'':' (не переключается)'))};
  b.onclick=()=>{const m=currentModel('video'),pr=twin(m);if(pr){d.model=pr.key;d.rid=null;paint();onPick();return}if(!m||!m.audio_toggle)return;if(hasSndRef(d,m)){if(d.keep){d.keep=false;d.mute=false}else if(d.mute){d.keep=true}else d.mute=true}else d.mute=!d.mute;d.rid=null;paint();onPick()};b.refresh=paint;paint();return b}
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
-  if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,20,30,60].map(n=>[String(n),n+' сек','Kling, Seedance, HappyWan',true])],'5',()=>{});return}
-  if(k==='video'){const ten=sib.find(x=>x.seconds===10),cur=d.long||(m&&m.seconds)||5,refd=Object.keys(d.refs||{}).length>0;
-   const single=sib.some(x=>x.seconds>15),ex=sec=>sib.find(x=>x.seconds===sec),stitch=sec=>sec>15&&!single&&sec!==25;   // Seedance 2.6: 20/25/30 s are single-pass slots, not chained 10 s segments
-   const rows=[5,10,15,20,25,30,60].filter(sec=>sec!==25||single).map(sec=>{const t=stitch(sec)?ten:ex(sec);return [String(sec),sec+' сек',t?t.price*(stitch(sec)?sec/10:1):(sec===5?'':'нет для этой модели'),!t||(stitch(sec)&&(!ten||refd))]});
+  if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,15,20,30,60].map(n=>[String(n),n+' сек','нет для этой модели',true])],'5',()=>{});return}
+  if(k==='video'){const ten=stitchBase(m),cur=d.long||(m&&m.seconds)||5,refd=Object.keys(d.refs||{}).length>0;
+   const single=sib.some(x=>x.seconds>15),ex=sec=>sib.find(x=>x.seconds===sec),stitch=sec=>!ex(sec)&&!single&&!!ten&&[10,15,20,30,60].includes(sec)&&sec>ten.seconds;   // Seedance 2.6: 20/25/30 s are single-pass slots, not chained 10 s segments
+   const rows=[5,10,15,20,25,30,60].filter(sec=>sec!==25||single).map(sec=>{const t=stitch(sec)?ten:ex(sec);return [String(sec),sec+' сек',t?t.price*(stitch(sec)?Math.ceil(sec/ten.seconds):1):(sec===5?'':'нет для этой модели'),!t||(stitch(sec)&&(!ten||refd))]});
    optList(panel,close,rows,String(cur),v=>{const sec=+v;if(stitch(sec)){d.long=sec;d.model=ten.key}else{d.long=0;d.model=ex(sec).key}d.rid=null;onPick()},'clock');return}
   optList(panel,close,sib.length?sib.map(x=>[x.key,x.seconds+' сек',x.price,false]):[['5','5 сек','',false],['10','10 сек','скоро',true]],sib.length?m.key:'5',v=>{if(sib.length){d.model=v;onPick()}},'clock')});
- p.refresh=()=>{const m=currentModel(k);p.hidden=!!(m&&(m.v2v||m.motion||m.vmodel));p.setLabel(ico('clock'),(k==='video'&&d.long&&m&&m.seconds===10?d.long:((m&&m.seconds)||5))+' сек')};p.refresh();p.title='Длительность';p.heading='Длительность';return p}
+ p.refresh=()=>{const m=currentModel(k);p.hidden=!!(m&&(m.v2v||m.motion||m.vmodel));p.setLabel(ico('clock'),(k==='video'&&d.long&&m&&isBase(m)?d.long:((m&&m.seconds)||5))+' сек')};p.refresh();p.title='Длительность';p.heading='Длительность';return p}
 // photos per request (1 / 2 / 4): the price line multiplies on the fly; the server re-checks 1..4 and re-prices
 function countPill(d,onPick,unit){const OPTS=[1,2,4];if(!OPTS.includes(d.count))d.count=1;
  const p=popPill((panel,close)=>optList(panel,close,OPTS.map(n=>[String(n),String(n),unit?unit()*n:(n>1?'×'+n+' к цене':''),false]),String(d.count),v=>{d.count=+v;d.rid=null;p.refresh();onPick()},'grid'));
@@ -2732,7 +2736,7 @@ function activeRes(k,d,m){if(k!=='images'||!m||!m.resolutions||!m.resolutions.le
 function unitPrice(k,d,m){if(!m)return 0;if(k==='editor'){const v=vmItem(d);if(v)return v.price;const L=presetList(d);if(L.length>1)return L.reduce((n,x)=>{const c=VM_SLOT[x]&&state.catalog.find(i=>i.key===VM_SLOT[x]&&!i.unavailable&&!i.soon);return n+(c?c.price:m.price)},0)}   // chain: VModel steps by their own slot, LLM steps by the chosen tier (= server `_chain_prices`)
   const rs=activeRes(k,d,m);if(rs&&m.resprices[rs]){const a=m.resprices[rs];return a[Math.min((d.files||[]).length,a.length-1)]}const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}const rrole=m.talking?'ref_audio':'ref_video',rv=k==='video'&&m.refsecprices&&(m.inputs||[]).includes(rrole)&&d.refs&&d.refs[rrole];if(rv){const a=m.refsecprices;return a[Math.min(Math.ceil(rv._sec||0),a.length-1)]}return m.price}
 function unitsOf(k,d,m){if(k==='editor'&&presetList(d).length>1)return 1;   // the chain total is already in unitPrice
-  if(k==='editor'&&vmItem(d))return 1;if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
+  if(k==='editor'&&vmItem(d))return 1;if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&isBase(m))return Math.ceil(d.long/m.seconds);return 1}
 const SCEN_ORDER=['erase','rmbg','upscale','anime','clothes','faceswap','tryon','hairstyle','face','bg'];
 // photo editor: one scenario, or 2-3 practical ones (chain:true) in ONE job — d.preset holds the keys joined by a comma, applied one after another
 const presetList=d=>String(d.preset||'').split(',').filter(Boolean);
@@ -2896,7 +2900,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
   if(k==='images'&&trialOn()&&state.user.trial.model===m.key){pl.textContent='Стоимость: ';pv.append('пробная · 0 ',coin());return}
   pl.textContent='Стоимость: ';const ep=(k==='images'||k==='video')?enhPrice(d):0;pv.append(unitPrice(k,d,m)*unitsOf(k,d,m)+ep+' ',coin());if(k==='music'&&m.key==='suno')pv.append(' за 2 трека');if(m.old&&m.disc&&!activeRes(k,d,m)&&!(k==='editor'&&presetList(d).length>1)){const nf=!(m.refprices&&k==='images'&&d.files.length);if(nf)pv.append(el('s',{className:'fold',title:'Обычная цена'},m.old*unitsOf(k,d,m)+ep+' ',coin()));pv.append(el('span',{className:'fb disc',textContent:'-'+m.disc+'%'}))}if(m.refprices&&k==='images'&&d.files.length)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. фото-референсы +'+(unitPrice(k,d,m)-(activeRes(k,d,m)?m.resprices[activeRes(k,d,m)][0]:m.price))*unitsOf(k,d,m)+')'}));if(ep)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. улучшение +'+ep+')'}))};
  let durP=null,vpills=[];
- const pickOpts={items:()=>pickList(k),get:()=>{const m=currentModel(k);if(!m||!m.group)return (m||{}).key;const h=pickList(k).find(i=>i.group===m.group);return h?h.key:m.key},set:x=>{if(k==='editor')draftOf(k).tierPicked=1;const cur=currentModel(k),t=studioModels(k).find(i=>i.key===x)||cur;let pick=t;if(t.group){const keep=cur&&cur.group===t.group?cur.res:t.res,res=groupSibs(t).some(z=>z.res===keep)?keep:t.res;pick=tierSlot(t,res,k==='video'&&d.long?10:(cur&&cur.seconds)||t.seconds)||t}if(k==='video'&&d.long&&pick.seconds!==10)d.long=0;d.model=pick.key;upd();if(durP)durP.refresh();if(ctx.onModel)ctx.onModel(x)}};
+ const pickOpts={items:()=>pickList(k),get:()=>{const m=currentModel(k);if(!m||!m.group)return (m||{}).key;const h=pickList(k).find(i=>i.group===m.group);return h?h.key:m.key},set:x=>{if(k==='editor')draftOf(k).tierPicked=1;const cur=currentModel(k),t=studioModels(k).find(i=>i.key===x)||cur;let pick=t;if(t.group){const keep=cur&&cur.group===t.group?cur.res:t.res,res=groupSibs(t).some(z=>z.res===keep)?keep:t.res;pick=tierSlot(t,res,k==='video'&&d.long?baseSec(t):(cur&&cur.seconds)||t.seconds)||t}if(k==='video'&&d.long&&!isBase(pick))d.long=0;d.model=pick.key;upd();if(durP)durP.refresh();if(ctx.onModel)ctx.onModel(x)}};
  const pills=el('div',{className:'upills'});let enhEl=null;
  const tools=el('div',{className:'utools'});
  const noTpl=k==='music'||k==='voice';const tplBtn=el('button',{type:'button',className:'ibtn',title:'Вставить из «Моих шаблонов»','aria-label':'Мои шаблоны',onclick:()=>openPromptPicker(SECTION_PCAT[k])});tplBtn.append(ico('tpl'));
@@ -2976,7 +2980,10 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
     draw()};
    const pick=(sl)=>{const mc=!!cm().motion,fi=el('input',{type:'file',accept:sl.type==='image'?(mc?'.jpg,.jpeg,.png,image/jpeg,image/png':'image/jpeg,image/png,image/webp'):sl.type==='video'?(mc?'.mp4,video/mp4':'video/mp4'):'audio/mpeg,audio/wav,.mp3,.wav'});fi.onchange=()=>take(sl,fi.files[0]);fi.click()};
    // Motion Control only: a file dropped on the composer goes to the matching slot (photo or clip); other formats are refused with the same toast
-   comp.ondragover=e=>{if(cm().motion)e.preventDefault()};comp.ondrop=e=>{if(!cm().motion)return;e.preventDefault();[...e.dataTransfer.files].slice(0,2).forEach(f=>{const x=/\.([^.]+)$/.exec(f.name||''),e2=x?x[1].toLowerCase():'',sl=/^(jpe?g|png|webp|heic|heif|gif|bmp|tiff?)$/.test(e2)||/^image\//.test(f.type)?SLOTS[2]:/^(mp4|mov|webm|avi|mkv)$/.test(e2)||/^video\//.test(f.type)?SLOTS[3]:null;if(!sl){toast(MC_FMT);return}take(lab(sl),f)})};
+   // a photo dropped on a plain video composer goes to the first free slot the model really has (Первый кадр, then Последний кадр, else Референс-картинка): never an unsupported one
+   const isImg=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name||''),imgDrop=e=>!mo()&&[...((e.dataTransfer&&e.dataTransfer.items)||[])].some(i=>i.kind==='file'&&(!i.type||/^image\//.test(i.type)));
+   const routeImg=f=>{const have=ins(),want=have.includes('start_frame')&&!nref()?(!d.files[0]?SLOTS[0]:have.includes('end_frame')&&!d.files[1]?SLOTS[1]:null):have.includes('ref_image')&&!d.files.length&&!d.refs.ref_image?SLOTS[2]:null;if(!want){toast('Эта модель принимает ограниченное число кадров или референсов — свободного слота для фото нет');return}take(lab(want),f)};
+   comp.ondragover=e=>{if(cm().motion||imgDrop(e))e.preventDefault()};comp.ondrop=e=>{if(!cm().motion){if(!imgDrop(e))return;e.preventDefault();[...e.dataTransfer.files].filter(isImg).slice(0,2).forEach(routeImg);return}e.preventDefault();[...e.dataTransfer.files].slice(0,2).forEach(f=>{const x=/\.([^.]+)$/.exec(f.name||''),e2=x?x[1].toLowerCase():'',sl=/^(jpe?g|png|webp|heic|heif|gif|bmp|tiff?)$/.test(e2)||/^image\//.test(f.type)?SLOTS[2]:/^(mp4|mov|webm|avi|mkv)$/.test(e2)||/^video\//.test(f.type)?SLOTS[3]:null;if(!sl){toast(MC_FMT);return}take(lab(sl),f)})};
    const drop=(sl)=>{if(sl.ref){delete d.refs[sl.id];if(sl.id!=='ref_audio'&&!d.refs.ref_image&&!d.refs.ref_video)delete d.refs.ref_audio}else d.files.splice(sl.i,sl.i===0?2:1);draw()};
    const draw=()=>{up.textContent='';const have=ins();
     if(!have.includes('end_frame')&&d.files.length>1){d.endHold=d.files[1];d.files=d.files.slice(0,1)}
@@ -3158,7 +3165,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k==='images'&&m.vmodel)(m.inputs||[]).forEach(id=>{if(d.refs&&d.refs[id])fd.append(id,d.refs[id])});
  if(k==='images'&&m.ref)d.files.forEach(f=>fd.append('images[]',f));
  if((k==='images'||k==='editor')&&!m.vmodel)fd.append('count',String(k==='editor'&&(presetList(d).length>1||vmItem(d))?1:[1,2,4].includes(d.count)?d.count:1));
- if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
+ if(k==='video'&&d.long&&isBase(m))fd.append('duration',String(d.long));
  if(k==='video'&&d.vratio&&!(m.v2v||m.motion||m.vmodel))fd.append('ratio',d.vratio);
  if(k==='video'&&m.audio_toggle&&d.mute&&!keepRef(d,m))fd.append('audio','0');
  if(k==='video'&&keepRef(d,m))fd.append('keep_ref_audio','1');
@@ -4928,8 +4935,8 @@ async function restoreStudioHandoff(){
   const base=studioModels(k).find(m=>m.key===h.model);
   if(!base){await route();notice('Выбранная нейросеть сейчас недоступна. Черновик не запущен. Обнови каталог и открой ссылку снова.');return true}
   let model=base,long=0;
-  if(k==='video'&&[20,30,60].includes(h.duration)){
-    model=siblings(base).find(m=>m.seconds===10);
+  if(k==='video'&&[10,15,20,30,60].includes(h.duration)&&h.duration!==base.seconds){
+    model=stitchBase(base);
     if(!model){await route();notice('Выбранная длительность сейчас недоступна. Черновик не запущен.');return true}
     long=h.duration
   }

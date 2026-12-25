@@ -139,8 +139,8 @@ class LongVideoTests(JobCase):
         self.assertEqual(self.row()["charged_credits"], 7)
 
     async def test_durations_are_checked_against_the_slot(self):
-        for model, duration in (("kling_5", "20"), ("kling_5", "10"), ("wan", "30"), ("veo", "20"), ("seedance", "60"),
-                                ("kling_10", "5"), ("kling_10", "15"), ("kling_10", "x"), ("flux", "20")):
+        for model, duration in (("kling_5", "20"), ("kling_5", "10"), ("wan", "30"), ("seedance", "60"),
+                                ("kling_10", "5"), ("kling_10", "x"), ("flux", "20")):
             self.assertEqual((await self.post(self.form(model=model, duration=duration))).status, 400, (model, duration))
         self.assertEqual(self.db.wallet["paid"], 100)
 
@@ -162,7 +162,7 @@ class CatalogAndFormTests(unittest.TestCase):
         self.assertEqual([mc.video_units(spec["kling_10"], d) for d in (None, 10, 20, 30, 60)], [1, 1, 2, 3, 6])
         self.assertEqual([mc.video_units(spec["seedance_10"], d) for d in (20, 60)], [2, 6])
         self.assertEqual([mc.video_units(spec["wan_10"], d) for d in (20, 30)], [2, 3])
-        for key in ("kling_5", "wan", "seedance", "veo", "hailuo"):
+        for key in ("kling_5", "wan", "seedance"):
             self.assertIsNone(mc.video_units(spec[key], 20), key)
 
     def test_long_slots_are_browser_only_and_need_live_confirmation(self):

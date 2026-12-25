@@ -395,6 +395,15 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.db.events), 1)
 
 
+class BonusEligibleTests(unittest.TestCase):
+    def test_cheap_vmodel_photo_utilities_are_payable_with_bonus_coins(self):
+        for key in ("bg_remove", "watermark_remove", "upscale_4k", "faceswap_photo"):
+            self.assertTrue(mc.ALL[key].bonus_ok and not mc.ALL[key].paid_only, key)
+            self.assertTrue(next(i for i in mc.catalog_payload() if i["key"] == key)["bonus_ok"], key) if hasattr(mc, "catalog_payload") else None
+        for key in ("try_on", "clothing_change", "hairstyle", "faceswap_video", "talking_photo"):
+            self.assertTrue(mc.ALL[key].paid_only, key)
+
+
 if __name__ == "__main__":
     unittest.main()
 

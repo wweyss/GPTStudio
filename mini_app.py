@@ -830,7 +830,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
                 raise FormError("Неподдерживаемый формат изображения.")
             out["ratio"] = fields["ratio"]
         if "audio" in fields:  # «Без звука» of a model whose sound is free (PixVerse V7); every other model is priced and sold with its own sound setting
-            toggle = {s.key for s in (*VIDEO_WEB, *VIDEO_LONG) if s.audio_toggle}
+            toggle = {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG) if s.audio_toggle}
             if not browser or fields["audio"] not in ("0", "1") or fields.get("model") not in toggle:
                 raise FormError("Неподдерживаемый параметр.")
             if fields["audio"] == "0":
@@ -1198,7 +1198,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             duration = form.get("duration", 0)
             if count not in (1, 2, 4):
                 raise FormError("Выбери 1, 2 или 4 изображения.")
-            if duration and (duration not in (20, 30, 60) or model.group not in mc.LONG_VIDEO_GROUPS):
+            if duration and (model.kind != "video" or mc.video_units(mc.stitch_slot(model) or model, duration) in (None, 1)):
                 raise FormError("Эта модель не поддерживает выбранную длительность.")
             draft = {"mode": model.kind, "model": model.key, "prompt": form["prompt"],
                      "count": count, "duration": duration}

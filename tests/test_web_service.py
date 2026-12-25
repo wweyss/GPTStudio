@@ -473,6 +473,6 @@ class HandoffTests(unittest.IsolatedAsyncioTestCase):
         draft = (await (await self.read(ident)).json())["draft"]
         self.assertEqual((draft["mode"], draft["model"], draft["duration"]), ("video", "wan", 30))
         self.assertEqual(base64.b64decode(draft["frame"]["data"]), f.getvalue())
-        self.assertEqual((await self.client.post("/api/miniapp/handoff", data=form(**{**fields,"model":"veo"}))).status, 400)
+        self.assertEqual((await self.client.post("/api/miniapp/handoff", data=form(**{**fields,"model":"flux"}))).status, 400)
         self.assertEqual((await self.client.post("/api/miniapp/handoff", data=form((("fake.png", PNG),), **fields))).status, 400)
         self.submit.assert_not_awaited()
