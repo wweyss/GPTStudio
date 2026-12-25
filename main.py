@@ -37,6 +37,7 @@ import provider_routing
 import openrouter_pricing
 import daily_reports
 import ai_radar
+import competitor_prices
 import openrouter_monitor
 import provider_balances
 import provider_registry
@@ -2798,6 +2799,7 @@ async def main():
                 provider_sync = asyncio.create_task(provider_prices.refresh_loop(db))   # live provider tariffs, discounts, reasoning metadata (6 h)
             except Exception:
                 provider_sync = None
+            competitor_sync = asyncio.create_task(competitor_prices.refresh_loop(db))   # GPTunneL benchmarks for the admin advisor (6 h)
             web_runner = None
             web_config = WebConfig()
             if web_config.enabled and not web_config.bot_username:
@@ -2853,6 +2855,7 @@ async def main():
                 price_sync.cancel()
                 if provider_sync:
                     provider_sync.cancel()
+                competitor_sync.cancel()
                 if reports_task:
                     reports_task.cancel()
                 if receipts_task:

@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 import aiohttp
 from aiohttp import web
 
+import competitor_prices
 import kie_client
 import models_catalog as mc
 import openrouter_pricing
@@ -946,6 +947,74 @@ class AdminMixin:
         await provider_prices.refresh_promos(self.db, snap)
         await self.db.audit(uid, "pricing_sync", "pricing", {"cbr_usd": snap.get("cbr_usd"), "errors": snap.get("errors") or []})
         return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
+
+    async def admin_competitors(self, request):
+        """GET /api/admin/competitors: scrape status + manual benchmarks. POST {source, model_key, price_rub}: save a manual Syntx AI / 24AI /
+        GPTunneL price (RUB per image, or per second for video; 0 is rejected)."""
+        post = request.method == "POST"
+        uid, denied = await self.admin_gate(request, post)
+        if denied:
+            return denied
+        if post:
+            try:
+                body = await request.json()
+                source, key = str(body.get("source") or ""), str(body.get("model_key") or "")
+                price, spec = Decimal(str(body.get("price_rub"))), mc.ALL.get(key)
+                if source not in competitor_prices.SOURCES or spec is None or spec.kind not in ("image", "video") or not price.is_finite() or not 0 < price < 100000:
+                    raise ValueError
+            except (ValueError, TypeError, ArithmeticError):
+                return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+            await self.db.competitor_manual_set(source, key, "sec" if spec.kind == "video" else "image", price, "admin")
+            await self.db.audit(uid, "competitor_manual", key, {"source": source, "price_rub": str(price)})
+        raw = (await self.db.get_settings(competitor_prices.LAST_SCRAPE)).get(competitor_prices.LAST_SCRAPE)
+        try:
+            last = json.loads(raw) if raw else None
+        except ValueError:
+            last = None
+        return web.json_response({"ok": True, "sources": competitor_prices.SOURCES, "last_scrape": last}, headers={"Cache-Control": "no-store"})
+
+    async def admin_competitors_scrape(self, request):
+        """POST /api/admin/competitors/scrape: read the GPTunneL price pages now (at most once a minute)."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        if time.time() - competitor_prices._last_manual_scrape[0] < competitor_prices.SCRAPE_COOLDOWN:
+            return web.json_response({"ok": False, "error": "Подождите минуту между запусками."}, status=429)
+        competitor_prices._last_manual_scrape[0] = time.time()
+        summary = await competitor_prices.scrape(self.db, await get_usd_rub())
+        await self.db.audit(uid, "competitor_scrape", "gptunnel", {"stored": summary["stored"], "errors": summary["errors"]})
+        return web.json_response({"ok": True, "last_scrape": summary}, headers={"Cache-Control": "no-store"})
+
+    async def admin_pricing_recommend(self, request):
+        """GET /api/admin/pricing/recommend?cac=&undercut=&orders_per_payer=: advisory table, changes nothing."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        try:
+            q = request.query
+            cac, undercut = Decimal(q.get("cac") or 0), Decimal(q.get("undercut") or 0)
+            opp = Decimal(q["orders_per_payer"]) if q.get("orders_per_payer") else None
+            if not (0 <= cac <= 1000000 and -50 <= undercut <= 50 and (opp is None or 0 < opp <= 100)):
+                raise ValueError
+        except (ValueError, ArithmeticError):
+            return web.json_response({"ok": False, "error": "Некорректные параметры."}, status=400)
+        data = await competitor_prices.advisor(self.db, await get_usd_rub(), cac=cac, undercut=undercut, orders_per_payer=opp)
+        return web.json_response(data, headers={"Cache-Control": "no-store"})
+
+    async def admin_pricing_apply(self, request):
+        """POST /api/admin/pricing/apply {items: [{key, credits}]}: apply the admin-selected (recommended or hand-edited) coin prices after the
+        margin check; a raise becomes a price pin, a cut a target margin. Never automatic."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            items = (await request.json()).get("items")
+            if not isinstance(items, list) or not items or not all(isinstance(i, dict) for i in items):
+                raise ValueError
+        except (ValueError, AttributeError):
+            return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        results = await competitor_prices.apply_prices(self.db, uid, items, await get_usd_rub())
+        return web.json_response({"ok": True, "results": results}, headers={"Cache-Control": "no-store"})
 
     async def provider_switch_preview(self, spec, provider, snap):
         """What switching ONE slot to `provider` does to the coin price: the current price (a kept pin included) against the price that the

@@ -1,5 +1,6 @@
 """PostgreSQL-only storage for GPT Studio; async SQLAlchemy Core."""
 import logging
+from decimal import Decimal
 import os
 import re
 from dataclasses import dataclass
@@ -9,7 +10,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0053_payment_receipt_email"
+SCHEMA_REVISION = "0054_competitor_prices"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -2900,7 +2901,7 @@ class Database:
     async def set_setting(self, key, value):
         async with self.engine.begin() as conn:
             await query(conn, "INSERT INTO app_settings(key, value) VALUES (:k, :v) ON CONFLICT (key) DO UPDATE SET value=:v, updated_at=now()",
-                        k=str(key)[:64], v=str(value)[:200])
+                        k=str(key)[:64], v=str(value)[:20000])
 
     # ------------------------------------------------------------------ theme analytics (aggregated, anonymous)
     async def theme_event(self, visitor_hash, theme, event):
@@ -2973,6 +2974,48 @@ class Database:
                 SELECT EXISTS(SELECT 1 FROM ledger WHERE user_id=:u AND charge_id IS NOT NULL AND amount > 0)
                     OR EXISTS(SELECT 1 FROM payment_intents WHERE user_id=:u AND status='paid')
             """, u=user_id)).scalar_one())
+
+    # ------------------------------------------------------------------ competitor price benchmarks (admin pricing advisor)
+    async def competitor_rows(self, keys=None, days=180):
+        """Newest-first benchmark rows of the last `days` days (optionally of some model keys)."""
+        sql = ("SELECT id, source, model_key, tier, unit, price_rub, price_usd_equiv, observed_at, kind, promo_flag, anomaly_flag, note "
+               "FROM competitor_prices WHERE observed_at > now() - make_interval(days => :d)")
+        args = {"d": int(days)}
+        if keys is not None:
+            sql += " AND model_key = ANY(:k)"
+            args["k"] = list(keys)
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, sql + " ORDER BY observed_at DESC, id DESC", **args)).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def competitor_upsert(self, item):
+        """Insert one observation unless the latest row of the same (source, key, tier) has the same price and is under 24 h old."""
+        async with self.engine.begin() as conn:
+            last = (await query(conn, "SELECT price_rub, observed_at > now() - interval '24 hours' AS fresh FROM competitor_prices "
+                                      "WHERE source=:s AND model_key=:k AND tier=:t ORDER BY observed_at DESC, id DESC LIMIT 1",
+                                s=item["source"], k=item["model_key"], t=item["tier"])).first()
+            if last and last[1] and Decimal(str(last[0])) == Decimal(str(item["price_rub"])) and item["kind"] == "scraped":
+                return False
+            await query(conn, "INSERT INTO competitor_prices(source, model_key, tier, unit, price_rub, price_usd_equiv, kind, promo_flag, anomaly_flag, raw_hash, note) "
+                              "VALUES (:source, :model_key, :tier, :unit, :price_rub, :price_usd_equiv, :kind, :promo_flag, :anomaly_flag, :raw_hash, :note)",
+                        **item)
+        return True
+
+    async def competitor_manual_set(self, source, model_key, unit, price_rub, note=""):
+        return await self.competitor_upsert({"source": source, "model_key": model_key, "tier": "std", "unit": unit, "price_rub": price_rub,
+                                             "price_usd_equiv": None, "kind": "manual", "promo_flag": False, "anomaly_flag": False,
+                                             "raw_hash": "", "note": str(note)[:200]})
+
+    async def competitor_prune(self, days=120):
+        async with self.engine.begin() as conn:
+            await query(conn, "DELETE FROM competitor_prices WHERE kind='scraped' AND observed_at < now() - make_interval(days => :d)", d=int(days))
+
+    async def payer_stats(self):
+        """Paid RUB top-ups: distinct paying users, paid orders and the mean order in RUB (refunded / failed intents excluded)."""
+        async with self.engine.connect() as conn:
+            row = (await query(conn, "SELECT COUNT(DISTINCT user_id), COUNT(*), COALESCE(AVG(amount_minor), 0) / 100.0 FROM payment_intents "
+                                     "WHERE status='paid' AND currency='RUB'")).first()
+        return {"payers": int(row[0]), "orders": int(row[1]), "avg_order_rub": float(row[2])}
 
     async def has_net_deposit(self, user_id):
         """True only with at least one confirmed external payment (Stars / RUB) that is not fully refunded. The gate for paid-only
