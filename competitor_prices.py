@@ -26,8 +26,12 @@ import provider_prices
 
 log = logging.getLogger(__name__)
 
-SOURCES = {"gptunnel": "GPTunneL", "syntx": "Syntx AI", "24ai": "24AI"}
+SOURCES = {"gptunnel": "GPTunneL", "syntx": "Syntx AI", "24ai": "24AI", "chad": "chad AI / BotHub"}
 PAGES = (("image", "https://www.gptunnel.ru/ru/prices/image"), ("video", "https://www.gptunnel.ru/ru/prices/video"))
+_BASE = "https://www.gptunnel.ru/ru/prices/"
+# Optional vendor subpages: a missing slug (404) or a network error is skipped silently and never breaks the rest of the scrape.
+VENDOR_PAGES = tuple((f"{kind}/{vendor}", f"{_BASE}{kind}/{vendor}") for kind, vendors in
+                     (("image", ("google", "grok", "bytedance")), ("video", ("kling", "minimax", "veo", "bytedance"))) for vendor in vendors)
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 MAX_PAGE_BYTES = 3_000_000
 UNITS = {"\u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u0435": "image", "\u0441\u0435\u043a": "sec"}   # "izobrazhenie", "sek"
@@ -106,7 +110,9 @@ def parse_prices(page):
 
 
 # GPTunneL titles that are exactly one of our models under a shorter name. Anything not exact stays unmatched.
-ALIASES = {"image2": "gpt_image", "grokimagine15": "grok_video15"}
+ALIASES = {"image2": "gpt_image", "grokimagine15": "grok_video15", "nanobanana2": "gemini_image", "nanobanana3": "banana3",
+           "nanobananapro": "banana_pro", "seedream50": "seedream", "seedream55": "seedream55", "kling40": "kling4_5", "kling45": "kling45p_480",
+           "hailuo": "hailuo", "minimax": "hailuo", "veo31": "veo31", "veo31lite": "veo31_lite"}
 
 
 def match_keys(names_unit, specs=None):
@@ -230,7 +236,8 @@ def plan_observations(parsed, keys, history, cbr=None):
     a promotion the site labels itself is stored at the STANDARD price with the real price in the note."""
     items, unmatched = [], []
     for row in parsed:
-        key = keys.get((norm(row["name"]), "image" if row["unit"] == "image" else "video"))
+        n = norm(row["name"])
+        key = keys.get((n, "image" if row["unit"] == "image" else "video")) or keys.get(n)   # plain-name keys are the exact aliases
         if key is None:
             unmatched.append(row["name"])
             continue
@@ -245,7 +252,7 @@ def plan_observations(parsed, keys, history, cbr=None):
 
 
 async def scrape(db, cbr=None, fetch=fetch_page):
-    """Fetch both GPTunneL price pages and store guarded observations. Never raises: the summary says what happened (also saved)."""
+    """Fetch the GPTunneL price pages (plus optional vendor subpages) and store guarded observations. Never raises: the summary says what happened (also saved)."""
     prev = {}
     try:
         prev = json.loads((await db.get_settings(LAST_SCRAPE)).get(LAST_SCRAPE) or "{}")
@@ -257,7 +264,8 @@ async def scrape(db, cbr=None, fetch=fetch_page):
         history.setdefault((r["source"], r["model_key"]), []).append(r)
     keys = match_keys(None)
     async with aiohttp.ClientSession() as session:
-        for unit_name, url in PAGES:
+        for unit_name, url in PAGES + VENDOR_PAGES:
+            optional = (unit_name, url) in VENDOR_PAGES
             try:
                 parsed = []
                 for _ in range(3):   # the live site sometimes serves a shell without the table
@@ -265,7 +273,10 @@ async def scrape(db, cbr=None, fetch=fetch_page):
                     if parsed:
                         break
             except Exception as exc:
-                errors.append(f"{unit_name}: {exc}")
+                if not optional:
+                    errors.append(f"{unit_name}: {exc}")
+                continue
+            if optional and not parsed:
                 continue
             why = sanity(parsed, counts.get(unit_name))
             if why:
