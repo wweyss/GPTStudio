@@ -538,6 +538,39 @@ class Jobs(JobCase):
         row = await self.run_edit("erase,rmbg,anime")
         self.assertEqual((row["status"], calls, self.seen["model"]), ("succeeded", ["llm"], mc.BG_REMOVE_MODEL))
 
+    def priced(self, **by_key):
+        """Quotes by catalog slot: the VModel slots and the LLM tier get different prices, so a per-step sum differs from `tier x steps`."""
+        async def quote(spec, **kw):
+            return SimpleNamespace(available=True, credits=by_key.get(spec.key, 20), model=spec.model, api_usd=Decimal("0.01"), live_rates=False)
+        self.backend.quote = quote
+
+    async def test_a_chain_is_priced_per_step_not_tier_times_steps(self):
+        self.backend.edit = mock.AsyncMock(return_value=SimpleNamespace(data=PNG, filename="e.png", api_usd=None))
+
+        async def vmodel(model, links, prompt="", on_request=None, resume=None):
+            return SimpleNamespace(data=PNG, filename="v.png", api_usd=None)
+        self.backend.vmodel = vmodel
+        self.priced(**{BG: 5, WM: 9})
+        for preset, expected in (("erase,rmbg", 14), ("erase,rmbg,anime", 34), ("rmbg,anime", 25)):   # 9+5 / 9+5+20 / 5+20, never 20 x steps
+            row = await self.run_edit(preset)
+            self.assertEqual((row["status"], row["error"]), ("succeeded", None), preset)
+            self.assertEqual(row["reserved_paid"] + row["reserved_bonus"], expected, preset)   # reservation
+            self.assertEqual(row["charged_credits"], expected, preset)                         # capture
+            self.assertEqual(sum(row["params"]["quote"]["steps"]), expected, preset)
+
+    async def test_single_and_llm_edits_keep_one_unit_price(self):
+        self.backend.edit = mock.AsyncMock(return_value=SimpleNamespace(data=PNG, filename="e.png", api_usd=None))
+        self.priced(**{BG: 5})
+        for preset, expected in (("rmbg", 5), ("anime", 20)):
+            row = await self.run_edit(preset)
+            self.assertEqual((row["reserved_paid"], row["charged_credits"]), (expected, expected), preset)
+
+    def test_the_llm_pill_is_hidden_for_vmodel_only_steps(self):
+        html = open(os.path.join(os.path.dirname(__file__), "..", "app.html"), encoding="utf-8").read()
+        self.assertIn("mp.hidden=L.length>0&&!llm.length", html)
+        self.assertIn("Модель для шага „", html)
+        self.assertIn("comp.addEventListener('gs-accepted',mpSync)", html)
+
     def swap_form(self, model, **parts):
         fd = self.form(model=model, prompt="")
         for name, (data, ctype) in parts.items():
