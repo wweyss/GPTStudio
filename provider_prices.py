@@ -665,6 +665,8 @@ def default_provider(spec) -> str:
         return "openrouter"
     if spec.provider in KIE_ONLY:
         return "kie"
+    if spec.provider == "vmodel":
+        return "vmodel"   # one provider, no twin and no fallback
     if spec.provider == "fal":
         try:
             import kie_client
@@ -678,12 +680,12 @@ def default_provider(spec) -> str:
 
 def native_provider(spec) -> str:
     """The provider that owns the model's own endpoint (fal.ai for fal slots, else OpenRouter); Suno is Kie only."""
-    return "kie" if spec.provider in KIE_ONLY else "fal" if spec.provider == "fal" else "openrouter"
+    return "kie" if spec.provider in KIE_ONLY else "fal" if spec.provider == "fal" else "vmodel" if spec.provider == "vmodel" else "openrouter"
 
 
 def available_providers(spec) -> list:
     """Providers that can really serve the slot RIGHT NOW (key configured, route known). Text / edit / voice / Suno have one."""
-    if spec.kind in ("text", "edit", "voice", "music") or spec.provider in KIE_ONLY:
+    if spec.kind in ("text", "edit", "voice", "music") or spec.provider in (*KIE_ONLY, "vmodel"):
         return [default_provider(spec)]
     out = []
     native = native_provider(spec)
@@ -807,7 +809,7 @@ def primary_provider(spec) -> str:
     return default_provider(spec)
 
 
-SOURCE_LABEL = {"openrouter": "OpenRouter", "kie": "Kie", "fal": "Fal"}
+SOURCE_LABEL = {"openrouter": "OpenRouter", "kie": "Kie", "fal": "Fal", "vmodel": "VModel"}
 
 
 def provider_options(spec) -> list:
@@ -815,7 +817,7 @@ def provider_options(spec) -> list:
     [{id, label, selectable, note}], note `нет ключа` (API key missing) / `нет роута` (the runtime has no route to it: only the native provider
     and a Kie twin from KIE_MEDIA_MODELS can serve a request). Text / edit / voice / Suno have exactly one."""
     native = native_provider(spec)
-    if spec.kind in ("text", "edit", "voice", "music") or spec.provider in KIE_ONLY:
+    if spec.kind in ("text", "edit", "voice", "music") or spec.provider in (*KIE_ONLY, "vmodel"):
         only = default_provider(spec)
         return [{"id": only, "label": SOURCE_LABEL[only], "selectable": True, "note": ""}]
     ends = benchmark_endpoints(spec)

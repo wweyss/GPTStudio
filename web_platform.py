@@ -2338,7 +2338,7 @@ class WebPlatform(AdminMixin):
                 "likes_count": int(row.get("likes_count") or 0)}
         if row.get("before_key"):
             item["before_url"] = f"/api/public/site-trends/{row['id']}/media?part=before&v={stamp}"
-        if row.get("drive_key") and spec and spec.model == mc.MOTION_MODEL:
+        if row.get("drive_key") and spec and spec.model in mc.DRIVE_MODELS:
             item["drive_url"] = f"/api/public/site-trends/{row['id']}/media?part=drive&v={stamp}"
         if row.get("audio_key"):
             item["audio_url"] = f"/api/public/site-trends/{row['id']}/media?part=audio&v={stamp}"
@@ -2496,9 +2496,9 @@ class WebPlatform(AdminMixin):
         if "drive" not in files and not had:
             return None
         spec = mc.ALL.get(data.get("model", row["model"] if row else ""))
-        if spec is None or spec.model != mc.MOTION_MODEL:
+        if spec is None or spec.model not in mc.DRIVE_MODELS:
             if "drive" in files:
-                return "Видео движения доступно только для модели Motion Control."
+                return "Видео движения доступно только для моделей Motion Control и «Замена лица (Видео)»."
             data["drive_key"] = data["drive_mime"] = None
             return None
         if data["kind"] != "video":
@@ -2507,7 +2507,7 @@ class WebPlatform(AdminMixin):
             return "Для тренда с видео движения нужен промпт."
         if "drive" in files:
             try:
-                mini_app.check_reference_media("ref_video", files["drive"], *mc.MOTION_SECONDS)
+                mini_app.check_reference_media("ref_video", files["drive"], *(mc.FACESWAP_SECONDS if spec.model == mc.FACESWAP_VIDEO_MODEL else mc.MOTION_SECONDS))
             except mini_app.FormError as exc:
                 return str(exc)
             data["drive_mime"] = "video/mp4"

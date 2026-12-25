@@ -35,6 +35,7 @@ from pricing import LENGTH_MIN, NET_RUB_PER_CREDIT, fixed_price, length_price
 import moderation
 import signed_input
 from web_storage import ResultStorage
+import vmodel_client
 from ai_provider import PROVIDER_USED, AIError, TransientError, UnknownOutcome
 
 log = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ _CHECKER_RE = re.compile(r"content[_ -]?checker", re.I)
 ERROR_COPYRIGHT = "В референс-видео звучит музыка с авторскими правами. Переключите звук на «Без звука» и повторите — монеты возвращены."
 _COPYRIGHT_RE = re.compile(r"copyright|авторск", re.I)
 ERROR_REFERENCE = "Нейросеть не смогла обработать прикреплённое фото (попробуйте другой формат или размер) — монетки возвращены на баланс"
+ERROR_PROVIDER_FUNDS = "Эта функция временно недоступна — монетки возвращены на баланс. Мы уже занимаемся этим, попробуйте позже"
 ERROR_OVERLOAD = "Нейросеть перегружена и не успела ответить вовремя — монетки возвращены на баланс"
 TEXT_REASONS = ("Недостаточно монеток для ответа", "Модель вернула пустой ответ", "Выбранная модель недоступна", "GPTStudio не смог выполнить запрос", "Ответ сервиса слишком большой")
 RAW_SEP = "\n§ "   # jobs.error = "<user text>§ <raw provider reason>"; only the first part is ever shown to the user
@@ -72,6 +74,8 @@ def classify_error(exc):
     haystack = f"{text} {raw}"
     if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or isinstance(exc, TransientError):
         return ERROR_OVERLOAD, tech
+    if vmodel_client.is_funds_error(exc):   # our VModel account is empty: nothing the user did; refunded, the admins are alerted by the backend
+        return ERROR_PROVIDER_FUNDS, tech
     if _REAL_PERSON_RE.search(haystack):   # before the reference / safety patterns: those would only say «try another photo»
         return ERROR_REAL_PERSON, tech
     if _CHECKER_RE.search(haystack):
@@ -360,7 +364,7 @@ class WebJobs:
             return 400, {"ok": False, "error": f"Эта модель принимает не больше {limit_refs} фото." if limit_refs else "Эта модель не принимает фото."}
         if form["action"] == "generate" and getattr(spec, "model", None) == mc.OMNI_MODEL and form.get("images"):
             return 400, {"ok": False, "error": "Эта модель принимает фото только как референс."}
-        if form.get("refs") and (getattr(spec, "kind", None) != "video" or any(name not in spec.inputs for name in form["refs"])):
+        if form.get("refs") and (getattr(spec, "kind", None) != "video" and getattr(spec, "provider", "") != "vmodel" or any(name not in spec.inputs for name in form["refs"])):
             return 400, {"ok": False, "error": "Эта модель не принимает такой референс."}   # the catalog `inputs` is the one source of truth; nothing is stored or billed
         resolution = form.get("resolution") or ""
         if resolution:   # a resolution tier exists only for the image models that sell it, never with another tariff or provider swap
@@ -438,7 +442,7 @@ class WebJobs:
             images = [*images, tuple(sample)]
         refs, ref_hashes = [], {}
         for slot, (data, mime, seconds) in (form.get("refs") or {}).items():   # reference media of a video: validated by the form; the photo is shrunk like any input
-            if slot == "ref_image":
+            if slot in ("ref_image", "ref_target"):
                 try:
                     data, mime = await asyncio.to_thread(aa.shrink_image, data)
                 except aa.ImageRejected as error:
@@ -782,7 +786,9 @@ class WebJobs:
         """Route one job to the provider call of its mode; every mode reads only its own parameters."""
         q = self._pin(q, params)
         action = job["action"]
-        if action == "generate":
+        if action == "generate" and getattr(spec, "provider", "") == "vmodel":
+            handler = self._provide_vmodel
+        elif action == "generate":
             handler = {"image": self._provide_image, "voice": self._provide_voice,
                        "music": self._provide_music}.get(spec.kind, self._provide_video)
         elif action == "photo_edit":
@@ -790,6 +796,23 @@ class WebJobs:
         else:
             handler = self._provide_text
         return await handler(job, spec, q, params)
+
+    async def _provide_vmodel(self, job, spec, q, params):
+        """VModel.ai suite (face swap photo / video, talking photo), generic from the slot's `inputs`: every stored input goes to the provider as a
+        signed 15-minute link (deleted with the job's files in execute's `finally`), the output is stored privately. The clip's own sound is kept
+        by the provider; nothing is stripped or muxed. One provider: a lost task is reconciliation, never another provider."""
+        links = {}
+        for item in params.get("refs") or []:
+            link = signed_input.url(item["key"])
+            if not link:
+                raise AIError("Сервис временно недоступен.")
+            links[item["role"]] = link
+        if any(role not in links for role in spec.inputs):
+            raise AIError("Файлы запроса недоступны.")
+        out = await self._call(self.backend.vmodel, spec.model, links, job["prompt"], on_request=self._remember(job), resume=job.get("provider_task_id") or None)
+        reported = getattr(out, "api_usd", None)
+        mime, name = ("image/png", "gpt-studio.png") if spec.kind == "image" else ("video/mp4", "gpt-studio.mp4")
+        return self._media(out.data, mime, name, q, reported, await self.actual_credits(spec, q, reported))
 
     async def _provide_image(self, job, spec, q, params):
         refs = self._read_inputs(params, "Фото-референс недоступно.")

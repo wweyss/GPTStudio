@@ -86,6 +86,8 @@ class ModelSpec:
             return MOTION_INPUTS   # Kling 2.6 Motion Control: the character photo + the driving clip, never frames / audio
         if self.kind == "video" and self.model == OMNI_MODEL:
             return OMNI_INPUTS   # Kling 4.0 Omni Reference: optional photo and / or clip, never frames / audio
+        if self.provider == "vmodel":
+            return VMODEL_INPUTS.get(self.model, ())   # VModel suite: donor face + target photo / clip, or portrait + speech; never frames
         if self.kind != "video" or ref_limit(self) < 1:
             return ()
         frames = ("start_frame", "end_frame") if self.model in END_FRAME_MODELS else ("start_frame",)
@@ -479,6 +481,47 @@ VIDEO_WEB = (*VIDEO_WEB,
     ModelSpec("wan3_1080", "video", "wan/3-0-video", "Wan 3.0", "video", "Wan 3.0 — Alibaba: динамичное видео по тексту или кадру", "W", brand="qwen", hint="динамика и камера 1080p",
               fallback_usd=Decimal("0.80"), resolution="1080p", provider="kie", audio=True, audio_toggle=True, group="wan3", web_only=True, is_new=True),
 )
+# VModel.ai suite (vmodel_client.py, VMODEL_API_TOKEN): Face Swap Photo $0.004 flat, Face Swap Video $0.008 per second of the TARGET clip,
+# Talking Photo $0.025 flat at 720p (provider tariffs as given by the operator; the coins come from pricing.py like every other slot, never hardcoded).
+# Inputs are the existing reference roles plus `ref_target` (the photo that receives the face): donor face = ref_image everywhere.
+FACESWAP_PHOTO_MODEL = "vmodel/photo-face-swap-pro"
+FACESWAP_VIDEO_MODEL = "vmodel/video-face-swap-pro"
+TALKING_MODEL = "vmodel/talking-photo"
+BG_REMOVE_MODEL = "vmodel/background-remover"
+UPSCALE_4K_MODEL = "vmodel/image-upscaler"
+TRY_ON_MODEL = "vmodel/try-on"
+CLOTHING_MODEL = "vmodel/ai-clothing-changer"
+VMODEL_INPUTS = {FACESWAP_PHOTO_MODEL: ("ref_image", "ref_target"), FACESWAP_VIDEO_MODEL: ("ref_image", "ref_video"), TALKING_MODEL: ("ref_image", "ref_audio"),
+                 BG_REMOVE_MODEL: ("ref_image",), UPSCALE_4K_MODEL: ("ref_image",), TRY_ON_MODEL: ("ref_image", "ref_target"), CLOTHING_MODEL: ("ref_image",)}
+VMODEL_PROMPT_REQUIRED = frozenset({"clothing_change"})   # the outfit description is the whole request; every other VModel prompt is optional
+VMODEL_DEFAULT_PROMPT = {"try_on": "studio outfit"}       # an empty optional prompt becomes this (else the model's title keeps the history readable)
+FACESWAP_SECONDS = (2, 30)   # target clip length (the price is its whole seconds); the provider's own limit is unverified, so the product cap is conservative
+TALKING_SECONDS = (2, 30)    # speech length of Talking Photo (flat price)
+FACESWAP_VIDEO_RATE = Decimal("0.008")
+DRIVE_MODELS = (MOTION_MODEL, FACESWAP_VIDEO_MODEL)   # a Trend card of these models carries a preloaded clip («Видео движения») and asks the user for the photo only
+IMAGE_WEB = (*IMAGE_WEB,
+    ModelSpec("faceswap_photo", "image", FACESWAP_PHOTO_MODEL, "Замена лица (Фото)", "image",
+              "Замена лица (Фото) — перенесите лицо с одного фото на другое", "F", brand="face", hint="лицо с фото на фото",
+              fallback_usd=Decimal("0.004"), provider="vmodel", web_only=True, is_new=True),
+)
+IMAGE_WEB = (*IMAGE_WEB,
+    ModelSpec("bg_remove", "image", BG_REMOVE_MODEL, "Удаление фона (PNG)", "image", "Удаление фона (PNG) — чистый вырез товара или человека на прозрачном фоне",
+              "B", brand="face", hint="вырез на прозрачном фоне", fallback_usd=Decimal("0.002"), provider="vmodel", web_only=True, is_new=True),
+    ModelSpec("upscale_4k", "image", UPSCALE_4K_MODEL, "Улучшение качества 4K", "image", "Улучшение качества 4K — увеличение в 4 раза с восстановлением лиц",
+              "U", brand="face", hint="x4 и чёткие лица", fallback_usd=Decimal("0.005"), provider="vmodel", web_only=True, is_new=True),
+    ModelSpec("try_on", "image", TRY_ON_MODEL, "Примерка товара (Try-On)", "image", "Примерка товара — наденьте одежду с фото товара на фото модели",
+              "T", brand="face", hint="одежда с товара на модель", fallback_usd=Decimal("0.025"), provider="vmodel", web_only=True, is_new=True),
+    ModelSpec("clothing_change", "image", CLOTHING_MODEL, "Смена одежды (по промпту)", "image", "Смена одежды — опишите наряд, и человек на фото переоденется",
+              "C", brand="face", hint="новый наряд по описанию", fallback_usd=Decimal("0.020"), provider="vmodel", web_only=True, is_new=True),
+)
+VIDEO_WEB = (*VIDEO_WEB,
+    ModelSpec("faceswap_video", "video", FACESWAP_VIDEO_MODEL, "Замена лица (Видео)", "video",
+              "Замена лица (Видео) — подставьте своё лицо в видео, звук сохраняется", "F", brand="face", hint="лицо в видео, звук сохраняется",
+              fallback_usd=FACESWAP_VIDEO_RATE * 5, duration=5, provider="vmodel", group="faceswap", web_only=True, is_new=True),
+    ModelSpec("talking_photo", "video", TALKING_MODEL, "Говорящее фото (Lip Sync)", "video",
+              "Говорящее фото — оживите портрет: персонаж говорит вашим голосом или речью", "T", brand="face", hint="фото говорит по аудио, 720p",
+              fallback_usd=Decimal("0.025"), duration=5, resolution="720p", provider="vmodel", group="talking", web_only=True, is_new=True),
+)
 # Qwen Image 3 on Kie.ai (qwen3/text-to-image, kie.ai/qwen-image-3, 2026-12-18): ~$0.024 per output image at 1K and 2K (the $0.0025 on the price list is the
 # fee of ONE INPUT image of image-to-image, not the generation price). Pro text-to-image has no published price and is not sold. Text-to-image only.
 IMAGE_WEB = (*IMAGE_WEB,
@@ -619,6 +662,13 @@ def motion_usd(spec, usd, seconds) -> Decimal:
     """Provider cost of a Motion Control request: the per-second rate (slot price / nominal duration) x the driving clip's whole seconds (rounded up).
     Without a clip (catalog / «from» price) the minimum billable clip is priced."""
     seconds = max(MOTION_SECONDS[0], min(MOTION_SECONDS[1], math.ceil(seconds or 0)))
+    return Decimal(usd) / max(1, spec.duration) * seconds
+
+
+def faceswap_video_usd(spec, usd, seconds) -> Decimal:
+    """Provider cost of a Face Swap Video request: $0.008 per whole second of the target clip (rounded up). Without a clip (catalog / «from» price)
+    the minimum billable clip is priced."""
+    seconds = max(FACESWAP_SECONDS[0], min(FACESWAP_SECONDS[1], math.ceil(seconds or 0)))
     return Decimal(usd) / max(1, spec.duration) * seconds
 
 
@@ -833,7 +883,7 @@ def parse_edit_chain(raw, browser=True):
 
 # Video badges are set here by display title, so every duration / resolution slot of a model carries the same ones.
 VIDEO_HIT = {"HappyWan 4.0", "Kling 2.6 Motion Control", "Seedance 2.5 Flash", "Veo 3.1 Lite"}                      # «Хит»
-VIDEO_NEW = {"Seedance 2.6", "Seedance 2.6 Flash", "HappyWan 4.0", "Kling 2.6 Motion Control", "Kling 4.0 Flash (видео в видео)", "Kling 4.5 Preview", "Kling 4.0 Omni Reference"}   # «Новинка»
+VIDEO_NEW = {"Seedance 2.6", "Seedance 2.6 Flash", "HappyWan 4.0", "Kling 2.6 Motion Control", "Kling 4.0 Flash (видео в видео)", "Kling 4.5 Preview", "Kling 4.0 Omni Reference", "Замена лица (Видео)", "Говорящее фото (Lip Sync)"}   # «Новинка»
 VIDEO, VIDEO_WEB, VIDEO_LONG = (tuple(dc_replace(s, recommended=s.title in VIDEO_HIT, is_new=s.title in VIDEO_NEW) for s in group)
                                 for group in (VIDEO, VIDEO_WEB, VIDEO_LONG))
 
@@ -886,6 +936,9 @@ def provider_enabled(spec) -> bool:
     """The backend of this media model is configured."""
     if spec.provider == "kie":
         return kie_ready(spec)
+    if spec.provider == "vmodel":
+        import vmodel_client
+        return vmodel_client.enabled()
     return suno_enabled() if spec.provider == "suno" else fal_enabled()
 
 
@@ -1044,7 +1097,7 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
         if spec.key == "voice_clone":   # flat product price per started 1000-character block; `usd` stays the real pro-rata provider cost
             return Quote(spec, spec.model, usd, CLONE_BLOCK_CREDITS * math.ceil(max(1, count) / 1000), available=fal_enabled())
         return Quote(spec, spec.model, usd, voice_price(count, spec.usd_per_1k, cbr), available=fal_enabled())
-    if spec.kind == "music" or spec.provider in ("fal", "suno", "kie"):
+    if spec.kind == "music" or spec.provider in ("fal", "suno", "kie", "vmodel"):
         # fal.ai / Suno models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
         usd = live_or_fallback(provider_prices.cached_override_usd(spec), spec.fallback_usd)  # a live tariff moves the price up and down
         if tier_usd is not None:
@@ -1053,6 +1106,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
             usd = v2v_usd(spec, usd, ref_seconds)   # billed by the source clip, not by a nominal duration
         if spec.model == MOTION_MODEL:
             usd = motion_usd(spec, usd, ref_seconds)   # billed by the driving clip, not by a nominal duration
+        if spec.model == FACESWAP_VIDEO_MODEL:
+            usd = faceswap_video_usd(spec, usd, ref_seconds)   # billed by the target clip, not by a nominal duration
         if spec.model == OMNI_MODEL:
             usd = omni_usd(spec, ref_seconds)   # verified per-second tariff; an observed task cost includes input seconds and is not a slot price
         usd, old, pct = _promo_usd(spec, usd)
@@ -1141,6 +1196,15 @@ async def storefront() -> list[dict]:
             item["motion"] = True
             item["refsec"] = list(MOTION_SECONDS)
             item["refsecprices"] = [(await quote(spec, catalog, cbr, media, ref_seconds=n)).credits for n in range(MOTION_SECONDS[1] + 1)]
+        if spec.model == FACESWAP_VIDEO_MODEL:   # exact coins by the target clip's whole seconds 0..30 (0 -> the 2 s minimum)
+            item["faceswap"] = True
+            item["refsec"] = list(FACESWAP_SECONDS)
+            item["refsecprices"] = [(await quote(spec, catalog, cbr, media, ref_seconds=n)).credits for n in range(FACESWAP_SECONDS[1] + 1)]
+        if spec.provider == "vmodel":
+            item["vmodel"] = True
+            if spec.key in VMODEL_PROMPT_REQUIRED:
+                item["need_prompt"] = True
+            item["inputs"] = list(spec.inputs)   # the studio draws its dual-slot tiles from this
         if spec.res_usd and tier_route_ready(spec):   # exact coins of every tier (x photos when the provider bills references): the live estimate never guesses
             limit = ref_limit(spec) if spec.ref_input_usd > 0 else 0
             item["resolutions"] = list(spec.resolutions)
