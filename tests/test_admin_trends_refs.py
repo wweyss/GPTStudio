@@ -97,7 +97,8 @@ class NeedsReviewJobTests(JobCase):
             gid = (await (await self.post(self.form())).json())["generation_id"]
             await self.settle()
         row = self.db.by_id[gid]
-        self.assertEqual((row["status"], row["error"], row["refunded"]), ("reconciliation", "needs_review", False))
+        self.assertEqual((row["status"], row["refunded"]), ("reconciliation", False))
+        self.assertEqual(row["error"], "needs_review\n§ TimeoutError: ")
         self.assertEqual(self.db.wallet["paid"], 100 - 7)  # coins stay reserved: no blind refund
         import web_platform
         self.assertEqual(web_platform.public_job(row)["status"], "needs_review")
@@ -109,7 +110,8 @@ class NeedsReviewJobTests(JobCase):
         gid = (await (await self.post(self.form())).json())["generation_id"]
         await self.settle()
         row = self.db.by_id[gid]
-        self.assertEqual((row["status"], row["error"]), ("reconciliation", "needs_review"))
+        self.assertEqual(row["status"], "reconciliation")
+        self.assertTrue(row["error"].startswith("needs_review\n§ UnknownOutcome"))
         row["params"] = row["params"] or {}
         row["created_at"] = datetime(2020, 1, 1, tzinfo=timezone.utc)  # far older than RECONCILE_MAX_AGE
         await self.jobs.reconcile()
