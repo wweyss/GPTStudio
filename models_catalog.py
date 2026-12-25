@@ -1187,6 +1187,9 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
     extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs) + ref_video_usd(spec, usd, ref_seconds)   # a reference VIDEO is billed by the provider per input second
     result = Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
                    **_promo_old(spec, old, extra_usd, cbr, pct))
+    cut = provider_prices.price_margin(spec.key)
+    if cut:   # an admin-applied price cut (competitor advisor): the same graduated shape and floors, only the base margin differs
+        result = dc_replace(result, credits=price_at_margin(usd + extra_usd, cbr, spec.category, cut))
     arm = price_experiments.assignment(spec, uid, tier=bool(resolution)) if uid is not None else None
     if arm:   # a cohort price test of a Kie-served image model: the arm's target margin replaces the category margin (the provider cost is unchanged)
         return dc_replace(result, credits=price_at_margin(usd + extra_usd, cbr, spec.category, arm[2]), exp=arm[0], arm=arm[1])

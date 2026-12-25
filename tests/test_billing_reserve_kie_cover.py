@@ -174,7 +174,7 @@ class KieImageTests(unittest.TestCase):
     def test_confirmed_ids_are_defaults_and_operator_routes_win(self):
         self.assertEqual({k: kie_client.KNOWN_IMAGE_ROUTES[k] for k in ("gpt_image", "grok_image", "banana3")},
                          {"banana3": "nano-banana-3", "gpt_image": "gpt-image-2-text-to-image", "grok_image": "grok-imagine-image-2-0/text-to-image"})
-        self.assertNotIn("gemini_image", kie_client.KNOWN_IMAGE_ROUTES)   # a different (pricier) model than the slot: never auto-routed
+        self.assertEqual(kie_client.KNOWN_IMAGE_ROUTES["gemini_image"], "nano-banana-2")   # the slot IS Nano Banana 2 (7750e29): its Kie twin is a confirmed default
         with mock.patch.dict(os.environ, {"KIE_MEDIA_MODELS": '{"gpt_image":"custom/id"}', "KIE_API_KEY": "k"}):
             self.assertEqual(kie_client.media_route("gpt_image"), "custom/id")
             self.assertEqual(kie_client.media_route("grok_image"), "grok-imagine-image-2-0/text-to-image")

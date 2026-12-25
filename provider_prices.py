@@ -35,8 +35,9 @@ CACHE_TTL = 6 * 3600
 FAL_UNITS = ("image", "second", "video")
 
 _redis = None
-_memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}, "pins": {}, "chains": {}}
+_memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}, "pins": {}, "margins": {}, "chains": {}}
 PINS_SETTING = "price_pins"   # app_settings JSON {catalog key: credits}: a coin price kept as is after a provider switch
+MARGINS_SETTING = "price_margins"   # app_settings JSON {catalog key: target margin "0.5123"}: an admin-applied price CUT (pricing.price_at_margin); raises use price_pins
 CHAINS_SETTING = "provider_chains"   # app_settings JSON {catalog key | text model slug: [provider, ...]}: explicit primary -> fallback order
 OVERRIDES_SETTING = "provider_overrides"   # app_settings JSON {catalog key: provider}
 KIE_ROUTES_SETTING = "kie_media_models"   # app_settings JSON {catalog key: kie model id}, overlays the KIE_MEDIA_MODELS env
@@ -875,6 +876,43 @@ async def save_pin(db, key, credits):
     set_pins(current)
 
 
+def price_margin(key):
+    """The target margin an admin applied to ONE fixed-price model (a price cut from the competitor advisor), or None."""
+    value = _memory["margins"].get(key)
+    return value if isinstance(value, Decimal) and Decimal("0.05") <= value <= Decimal("0.95") else None
+
+
+def set_price_margins(mapping):
+    out = {}
+    for k, v in (mapping or {}).items():
+        try:
+            m = Decimal(str(v))
+        except Exception:
+            continue
+        if m.is_finite() and Decimal("0.05") <= m <= Decimal("0.95"):
+            out[str(k)] = m
+    _memory["margins"] = out
+
+
+async def load_price_margins(db):
+    try:
+        raw = (await db.get_settings(MARGINS_SETTING)).get(MARGINS_SETTING)
+        data = json.loads(raw) if raw else {}
+        set_price_margins(data if isinstance(data, dict) else {})
+    except Exception:
+        log.warning("price margins were not loaded", exc_info=True)
+
+
+async def save_price_margin(db, key, margin):
+    current = {k: str(v) for k, v in _memory["margins"].items()}
+    if margin is None:
+        current.pop(key, None)
+    else:
+        current[key] = str(Decimal(str(margin)))
+    await db.set_setting(MARGINS_SETTING, json.dumps(current, separators=(",", ":")))
+    set_price_margins(current)
+
+
 def live_match(spec, snap=None, provider=None) -> dict:
     """{provider, usd, matched, slug}: the live USD of ONE generation from the model's primary provider; `matched` False = no live row
     was found (the catalog fallback price is in force)."""
@@ -1134,6 +1172,7 @@ async def refresh_loop(db, interval=6 * 3600):
             await load_overrides(db)
             await load_chains(db)
             await load_pins(db)
+            await load_price_margins(db)
             await load_kie_routes(db)
             await load_edit_models(db)
             import price_experiments

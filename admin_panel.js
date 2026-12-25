@@ -5,15 +5,22 @@ const __st=document.createElement('style');__st.textContent='.admprov{display:fl
 // ---- «🛡 Админка»: the section is only built for administrators; the server re-checks every request
 async function adminCall(path,method,body){const h={};if(typeof body==='string')h['Content-Type']='application/json';if(state.csrf)h['X-CSRF-Token']=state.csrf;let r;try{r=await fetch(path,{method,credentials:'same-origin',headers:h,body})}catch(e){return{ok:false,error:'Нет связи с сервисом.'}}
  let d={};try{d=await r.json()}catch(e){}return{status:r.status,...d}}
+const ADM_LABELS={},ADM_GROUPS=[['content','Контент',['catalog','subs','pubs','themes']],['support','Поддержка',['asks','desk','reports']],['ops','Операции',['review','bal','limits']],['money','Деньги и цены',['prices','competitors','fin','pedit']],['mkt','Маркетинг',['marketing']]];
 function adminView(v){
  const SO=!!(state.user&&state.user.support_only);
- const tabs=el('div',{className:'vseg',role:'tablist','aria-label':'Блоки админки'}),body=el('div',{className:'admbody'});
- const blocks=[['catalog','Каталог идей и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['desk','Рабочее место поддержки',adminDesk],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['bal','Балансы провайдеров',adminBalances],['prices','Цены и курс ЦБ',adminPricing],['pedit','Фоторедактор: модели',adminPhotoEdit],['themes','Статистика тем оформления',adminThemes]];
+ const blocks=[['catalog','Каталог идей и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['desk','Рабочее место поддержки',adminDesk],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['bal','Балансы провайдеров',adminBalances],['prices','Цены и курс ЦБ',adminPricing],['competitors','Конкуренты и CAC',adminCompetitors],['pedit','Фоторедактор: модели',adminPhotoEdit],['themes','Статистика тем оформления',adminThemes]];
  if(!SO&&window.GPTStudioMarketing)blocks.push(['marketing','Маркетинг',box=>window.GPTStudioMarketing.mount(box,{adminCall})]);
- blocks.forEach(([id,t,fn],i)=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b'+(i?'':' on'),textContent:t});b.dataset.id=id;b.onclick=()=>{tabs.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));body.textContent='';fn(body)};tabs.append(b)});
- v.append(tabs,body);if(SO){adminDesk(body);return}adminCatalog(body);adminCall('/api/admin/error-reports','GET').then(d=>{if(d&&d.ok)repBadge(d.unresolved)});
+ const byId={};blocks.forEach(b=>{if(!SO||b[0]==='desk')byId[b[0]]=b});
+ const groups=ADM_GROUPS.map(([g,t,ids])=>[g,t,ids.filter(i=>byId[i])]).filter(g=>g[2].length);
+ const gtabs=el('div',{className:'vseg',role:'tablist','aria-label':'Разделы админки'}),tabs=el('div',{className:'vseg admsub',role:'tablist','aria-label':'Блоки админки'}),body=el('div',{className:'admbody'});
+ const open=id=>{tabs.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x.dataset.id===id));body.textContent='';byId[id][2](body)};
+ const showGroup=(g,id)=>{gtabs.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x.dataset.id===g[0]));tabs.textContent='';tabs.hidden=g[2].length<2;
+  g[2].forEach(i=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b',textContent:ADM_LABELS[i]||byId[i][1]});b.dataset.id=i;b.onclick=()=>open(i);tabs.append(b)});open(id||g[2][0])};
+ groups.forEach(g=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b',textContent:g[1]});b.dataset.id=g[0];b.onclick=()=>showGroup(g);gtabs.append(b)});
+ gtabs.hidden=groups.length<2;v.append(gtabs,tabs,body);showGroup(groups[0]);if(SO)return;
+ adminCall('/api/admin/error-reports','GET').then(d=>{if(d&&d.ok)repBadge(d.unresolved)});
  adminCall('/api/admin/user-publications','GET').then(d=>{if(d&&d.ok)tabLabel('pubs','Пользовательские публикации ('+d.total+')')});adminCall('/api/admin/support-requests','GET').then(d=>{if(d&&d.ok)tabLabel('asks','Поддержка'+(d.new?' ('+d.new+')':''))})}
-function tabLabel(id,t){const b=document.querySelector('.vseg-b[data-id='+id+']');if(b)b.textContent=t}
+function tabLabel(id,t){ADM_LABELS[id]=t;const b=document.querySelector('.vseg-b[data-id='+id+']');if(b)b.textContent=t}
 // «Заявки пользователей»: works that users offered to the Trends; the decision is made on the server (approve -> public «Идеи», reject -> hidden for good)
 async function adminSubmissions(box){const list=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status'});
  box.append(el('p',{className:'muted',textContent:'Готовые работы, которые пользователи предложили в «Идеи». Одобренные появятся в каталоге с пометкой «От пользователей».'}),msg,list);
@@ -30,7 +37,7 @@ function styleRefRow(t){const w=el('div',{className:'sref-grid',role:'group','ar
  t.inputs.forEach((u,n)=>{const b=el('button',{type:'button',className:'sref','aria-pressed':String(t.style_ref===n),'aria-label':'Фото '+(n+1)},el('img',{src:u,alt:'Фото '+(n+1),loading:'lazy'}));b.onclick=()=>set(n,b);all.push(b);w.append(b)});
  const none=el('button',{type:'button',className:'sref none','aria-pressed':String(t.style_ref==null),textContent:'Без фото-референса'});none.onclick=()=>set('none',none);all.push(none);w.append(none);
  return el('div',{},el('div',{className:'muted',textContent:'Референс стиля (публичный): выберите или уберите'}),w)}
-function repBadge(n){const b=document.querySelector('.vseg-b[data-id=reports]');if(b)b.textContent='⚑ Жалобы на ошибки'+(n?' ('+n+')':'')}
+function repBadge(n){tabLabel('reports','⚑ Жалобы на ошибки'+(n?' ('+n+')':''))}
 // «⚑ Жалобы на ошибки»: complaints sent with «⚑ Пожаловаться на ошибку»; the raw provider error is shown exactly as it was stored
 async function adminReports(box){const list=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status'});
  box.append(el('p',{className:'muted',textContent:'Жалобы пользователей на неудавшиеся генерации. Причина — точный ответ провайдера.'}),msg,list);
@@ -449,6 +456,42 @@ function trendStaffActs(t,card){const gone=()=>{if(card)card.remove();closeTrend
   ['🗑 Удалить из идей',async()=>{if(!confirm('Удалить карточку «'+t.title+'» навсегда?'))return;const r=await adminCall('/api/admin/site-trends/'+t.id,'DELETE');r.ok?(gone(),toast('Карточка удалена')):toast(r.error||'Не удалось.')}]]}
 if(!(state.user&&state.user.support_only)){PNL.cardMenu=(t,card)=>[['Изменить / Редактировать',()=>{location.hash='#admin'}],...trendStaffActs(t,card)];
 PNL.lbActs=(t,card)=>trendStaffActs(t,card);}
+async function adminCompetitors(box){
+ if(!document.getElementById('cmp-css')){const st=document.createElement('style');st.id='cmp-css';st.textContent='.admcmp{overflow-x:auto;padding:10px 12px;background:rgba(11,17,29,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08);border-radius:18px;font-size:14px}.admcmp table{border-collapse:collapse;width:100%}.admcmp th,.admcmp td{padding:6px 8px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}.admcmp input.num{width:84px;min-width:0;padding:6px 8px;font-size:14px}.admcmp .cmp-bad{color:#ff8a80}.admcmp .cmp-ok{color:#2fd47a}.admcmp .cmp-promo{color:var(--copper2)}.admcmpbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.admcmpbar label{display:flex;flex-direction:column;gap:4px;font-size:13px}';document.head.append(st)}
+ const SRC=[['gptunnel','GPTunneL ₽'],['syntx','Syntx ₽'],['24ai','24AI ₽']],CHECK_AT=0.875;
+ const msg=el('div',{className:'muted',role:'status',textContent:'Загрузка…'}),info=el('div',{className:'muted'}),wrap=el('div',{className:'admcmp'});
+ const inp=(v,w)=>el('input',{type:'number',min:'0',step:'any',value:v,className:'num','aria-label':w});
+ const cac=inp('0','Target CAC, ₽'),und=inp('0','Скидка к рынку, %'),opp=inp('','Заказов на плательщика');
+ const lab=(t,i)=>el('label',{},el('span',{textContent:t}),i);
+ const go=el('button',{type:'button',className:'btn',textContent:'Пересчитать'}),scr=el('button',{type:'button',className:'btn',textContent:'Обновить парсер'}),app=el('button',{type:'button',className:'btn main',textContent:'Применить выбранные',disabled:true});
+ const edited={},live=new Map(),f1=n=>n==null||!isFinite(n)?'—':n.toFixed(1),pct=n=>n==null||!isFinite(n)?'—':(n>0?'+':'')+n.toFixed(1)+'%';
+ let data=null;
+ const calc=r=>{const o=live.get(r.key),c=Math.round(Number(o.inp.value)),cr=data.credit_rub,rev=c*cr,ok=Number.isInteger(c)&&c>0;
+  const gross=ok?(rev-r.api_rub)/rev*100:null,net=ok?(rev*CHECK_AT-r.api_rub)/(rev*CHECK_AT)*100:null,unit=ok?rev/r.units:null;
+  let st='ok',txt='OK';if(!ok){st='bad';txt='Введите цену'}else if(c<r.floor||gross<50){st='bad';txt='Ниже пола '+r.floor}else if(c>r.current*3){st='bad';txt='Больше 3× текущей'}
+  o.d.textContent=pct(ok?(c/r.current-1)*100:null);o.m.textContent=r.market_rub&&ok?pct((unit/r.market_rub-1)*100):'—';o.g.textContent=f1(gross)+' / '+f1(net);
+  o.s.textContent=txt;o.s.className=st==='ok'?'cmp-ok':'cmp-bad';o.ok=st==='ok'&&c!==r.current;o.pick.disabled=!o.ok;if(!o.ok)o.pick.checked=false;edited[r.key]=c;sync()};
+ const sync=()=>{app.disabled=![...live.values()].some(o=>o.pick.checked)};
+ const median=a=>{a=a.slice().sort((x,y)=>x-y);const n=a.length;return n?(n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2):null};
+ const draw=d=>{data=d;live.clear();wrap.textContent='';const a=d.assumptions||{};
+  info.textContent='Заказов на плательщика: '+a.orders_per_payer.toFixed(2)+(a.from_history?' (по истории, '+a.payers+' платящих)':' (вручную/по умолчанию)')+' · средний чек '+Math.round(a.avg_order_rub)+' ₽ · CAC '+(a.cac_covered?'учитывается, нагрузка '+(d.cac_share*100).toFixed(1)+'%':'не учитывается: нет полного покрытия маркетинга')+' · курс '+d.cbr_usd.toFixed(2)+' ₽/$ · коридор '+d.clamp[0]+'–'+d.clamp[1]+'× текущей';
+  const head=el('tr',{},...['','Модель','Ед.','Текущая 🪙','Пол 🪙',...SRC.map(x=>x[1]),'Рынок ₽','Рекоменд. 🪙','Моя цена 🪙','Δ к текущей','Δ к рынку','Gross / Net %','Статус'].map(t=>el('th',{textContent:t}))),tb=el('tbody',{});
+  d.rows.forEach(r=>{const pick=el('input',{type:'checkbox','aria-label':'Применить '+r.name,disabled:true}),price=inp(edited[r.key]!=null?edited[r.key]:r.recommended,'Цена '+r.name);price.step='1';
+   const o={inp:price,pick,d:el('td'),m:el('td'),g:el('td'),s:el('td'),ok:false};live.set(r.key,o);
+   const rst=el('button',{type:'button',className:'btn sm',textContent:'↺',title:'Вернуть рекомендацию'});rst.onclick=()=>{price.value=r.recommended;delete edited[r.key];calc(r)};
+   price.oninput=()=>calc(r);pick.onchange=sync;
+   const cells=SRC.map(([src])=>{const v=r.sources[src],i=inp(v?v.rub:'',src+' '+r.name);i.step='any';if(v&&v.kind==='manual')i.title='Введено вручную';if(v&&v.promo)i.title='Последнее наблюдение — акция, в расчёт не идёт';
+    i.onchange=async()=>{const x=Number(i.value);if(!(x>0))return;const res=await adminCall('/api/admin/competitors','POST',JSON.stringify({source:src,model_key:r.key,price_rub:x}));if(res.ok){toast('Цена конкурента сохранена.');const list=Object.values(Object.assign({},r.sources,{[src]:{rub:x}})).map(z=>z.rub);r.sources[src]={rub:x,kind:'manual'};r.market_rub=median(list);calc(r)}else toast(res.error||'Не удалось.')};return el('td',{},i)});
+   tb.append(el('tr',{},el('td',{},pick),el('td',{textContent:r.name}),el('td',{textContent:r.unit==='sec'?'сек':'фото'}),el('td',{textContent:r.current+(r.pin?' 📌':'')}),el('td',{textContent:r.floor}),...cells,el('td',{textContent:r.market_rub?r.market_rub.toFixed(2):'—'}),el('td',{textContent:r.recommended+(r.cac_load?' (CAC +'+r.cac_load+')':'')}),el('td',{},price,rst),o.d,o.m,o.g,o.s));calc(r)});
+  wrap.append(el('table',{},el('thead',{},head),tb));sync()};
+ const q=()=>'?cac='+encodeURIComponent(cac.value||0)+'&undercut='+encodeURIComponent(und.value||0)+(opp.value?'&orders_per_payer='+encodeURIComponent(opp.value):'');
+ const load=async()=>{msg.textContent='Загрузка…';const d=await adminCall('/api/admin/pricing/recommend'+q(),'GET');if(d.ok){draw(d);const c=await adminCall('/api/admin/competitors','GET'),l=c.ok&&c.last_scrape;msg.textContent=l?'Парсер: '+new Date(l.at).toLocaleString('ru-RU')+' · сохранено '+l.stored+(l.errors&&l.errors.length?' · '+l.errors.join('; '):'')+(l.unmatched&&l.unmatched.length?' · не сопоставлено: '+l.unmatched.join(', '):''):'Парсер ещё не запускался.'}else msg.textContent=d.error||'Не удалось загрузить.'};
+ go.onclick=load;
+ scr.onclick=async()=>{scr.disabled=true;msg.textContent='Читаю цены GPTunneL…';const d=await adminCall('/api/admin/competitors/scrape','POST','{}');scr.disabled=false;if(d.ok)await load();else msg.textContent=d.error||'Не удалось.'};
+ app.onclick=async()=>{const items=[...live.entries()].filter(([k,o])=>o.pick.checked).map(([k,o])=>({key:k,credits:Math.round(Number(o.inp.value))}));if(!items.length||!confirm('Применить цены: '+items.length+' шт.?'))return;
+  app.disabled=true;const d=await adminCall('/api/admin/pricing/apply','POST',JSON.stringify({items}));
+  if(d.ok){const bad=d.results.filter(x=>!x.ok);toast('Применено: '+(d.results.length-bad.length)+(bad.length?', отклонено: '+bad.length:''));items.forEach(i=>delete edited[i.key]);await load();if(bad.length)msg.textContent='Отклонено: '+bad.map(x=>x.key+' — '+x.error).join('; ')}else{toast(d.error||'Не удалось.');sync()}};
+ box.append(el('div',{className:'card admrow admcmpbar'},lab('Target CAC, ₽',cac),lab('Скидка к рынку, %',und),lab('Заказов на плательщика',opp),go,scr,app),info,msg,wrap);load()}
 PNL.views.admin=adminView;PNL.secs.push(['admin','shield','Управление']);
 
 if(PNL.ready)PNL.ready();
