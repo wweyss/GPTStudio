@@ -41,5 +41,19 @@ class MarketplaceCard(unittest.TestCase):
         self.assertIn("Montserrat, Manrope", HTML)
 
 
+class MarketplaceFreedom(unittest.TestCase):
+    def test_brand_product_custom_bg_and_logo(self):
+        for needle in ("brand name:", "the product is:", "'Свой фон'", "Загрузить логотип", "drawLogo", "gs.mkt.brand", "Логотип больше 2 МБ"):
+            self.assertIn(needle, HTML)
+        self.assertIn("'brand'", HTML)
+
+    def test_drag_and_drop_and_no_card_lift(self):
+        for needle in ("root.addEventListener('drop'", "addFiles(fs)", ".mkt .card:hover{transform:none"):
+            self.assertIn(needle, HTML)
+
+    def test_workspace_is_full_width(self):
+        self.assertIn("main:has(>.reel-wide){max-width:none}", HTML)
+
+
 if __name__ == "__main__":
     unittest.main()
