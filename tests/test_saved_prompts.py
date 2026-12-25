@@ -42,7 +42,7 @@ class MigrationAndSql(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_schema_revision_and_soft_delete(self):
-        self.assertEqual(database.SCHEMA_REVISION, "0054_competitor_prices")
+        self.assertEqual(database.SCHEMA_REVISION, "0055_competitor_sources")
         src = (ROOT / "database.py").read_text(encoding="utf-8")
         body = src.split("async def archive_saved_prompt", 1)[1].split("    async def ", 1)[0]
         self.assertIn("SET deleted_at=now()", body)

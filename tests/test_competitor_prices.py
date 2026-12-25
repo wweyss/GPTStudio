@@ -116,7 +116,7 @@ class GuardTests(unittest.TestCase):
         async def fetch(session, url):
             return "<html>blocked</html>"
         got = asyncio.run(cp.scrape(db, Decimal(90), fetch=fetch))
-        self.assertEqual((got["stored"], len(got["errors"])), (0, 2))
+        self.assertEqual((got["stored"], len(got["errors"])), (0, 4))   # GPTunneL image + video, 24AI, ProxyAPI
         self.assertEqual(db.saved, [])
 
 
@@ -266,6 +266,25 @@ class FetchRedirectTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             await cp.fetch_page(s, "https://gptunnel.ru/a")
 
+    async def test_proxy_is_passed_explicitly_to_every_hop(self):
+        kws = []
+        outer = self
+
+        class S:
+            def get(self, url, **kw):
+                kws.append(kw.get("proxy"))
+                return outer._Resp(*{"https://24ai.tech/a": (301, {"Location": "https://www.24ai.tech/a"}), "https://www.24ai.tech/a": (200, {}, b"ok")}[url])
+        self.assertEqual(await cp.fetch_page(S(), "https://24ai.tech/a", proxy="http://xray:1081"), "ok")
+        self.assertEqual(kws, ["http://xray:1081", "http://xray:1081"])
+
+    async def test_no_proxy_keyword_when_not_configured(self):
+        s, _ = self._session({"https://24ai.tech/a": (200, {}, b"ok")})
+        s2_kw = []
+        orig = s.get
+        s.get = lambda url, **kw: (s2_kw.append(kw), orig(url, **kw))[1]
+        await cp.fetch_page(s, "https://24ai.tech/a")
+        self.assertNotIn("proxy", s2_kw[0])
+
 
 class AliasTests(unittest.TestCase):
     def test_exact_aliases_only(self):
@@ -294,7 +313,7 @@ class VendorAndChadTests(unittest.TestCase):
         self.assertEqual(len(cp.VENDOR_PAGES), 7)
         self.assertTrue(db.saved and all(i["model_key"] == "gemini_image" for i in db.saved))
         self.assertFalse([e for e in got["errors"] if "minimax" in e or "grok" in e])
-        self.assertEqual(got["errors"], [])
+        self.assertEqual([e for e in got["errors"] if not e.startswith(("24ai", "proxyapi"))], [])
 
     def test_exact_aliases_match_scraped_rows(self):
         keys = cp.match_keys(None)
@@ -312,3 +331,149 @@ class VendorAndChadTests(unittest.TestCase):
         src = cp.benchmarks(rows)["k"]
         self.assertEqual(set(src), {"gptunnel", "syntx", "24ai", "chad"})
         self.assertEqual(cp.market_rub(src), Decimal(25))
+
+
+AI24 = ('<ul>'
+        '<li class="mgrp__item" data-mcat-row data-id="nano-banana-2" data-name="Nano Banana 2" data-group="Nano Banana" data-tasks="image" '
+        'data-cost="13.28" data-cost-label="\u043e\u0442 13,28 \u20bd"><a class="mgrp__row"></a></li>'
+        '<li class="mgrp__item" data-mcat-row data-id="seedream-4.5" data-name="Seedream 4.5" data-group="Doubao" data-tasks="image" '
+        'data-cost="7.89" data-cost-label="7,89 \u20bd"></li>'
+        '<li class="mgrp__item" data-mcat-row data-id="veo-3.1-fast" data-name="Veo 3.1 Fast" data-group="Google" data-tasks="video" '
+        'data-cost="180.16" data-cost-label="180,16 \u20bd"></li>'
+        '<li class="mgrp__item" data-mcat-row data-id="grok-4.2" data-name="Grok 4.2" data-group="Grok" data-tasks="text code docs" '
+        'data-cost="0.2463" data-cost-label="\u043e\u0442 0,25 \u20bd"></li>'
+        '<li class="mgrp__item" data-mcat-row data-name="Broken" data-tasks="image" data-cost="n/a"></li></ul>')
+
+
+def card(name, body):
+    return (f'<article class="relative"><a aria-label="{name}" href="/models/x/y"></a><div><h3 class="truncate" title="{name}">{name}</h3>'
+            f'<p><span>x</span>/<!-- -->y</p></div><div>{body}</div></article>')
+
+
+PROXYAPI = ("<main>"
+            + card("Kling 4.5", '<span>\u043e\u0442 </span><span>Kling</span><span>720p</span><span>\u0412\u0438\u0434\u0435\u043e 720p <span>33 \u20bd<!-- --> \u0437\u0430 1 \u0441\u0435\u043a\u0443\u043d\u0434\u0443</span></span>')
+            + card("Veo 3.1", '<span>\u043e\u0442 </span><span>\u0412\u0438\u0434\u0435\u043e 1080p \u0441\u043e \u0437\u0432\u0443\u043a\u043e\u043c <span>1 054,5 \u20bd<!-- --> \u0437\u0430 1 \u0441\u0435\u043a\u0443\u043d\u0434\u0443</span></span>')
+            + card("Gemini Nano Banana 3", '<span>\u0412\u0432\u043e\u0434 <span>350 \u20bd \u0437\u0430 1\u041c \u0442\u043e\u043a\u0435\u043d\u043e\u0432</span></span>')
+            + card("Speech", '<span>12 \u20bd \u0437\u0430 1 \u043c\u0438\u043d\u0443\u0442\u0443</span>')
+            + "</main>")
+
+
+class NewSourceParserTests(unittest.TestCase):
+    def test_24ai_keeps_image_rows_only_with_from_flag(self):
+        got = cp.parse_24ai(AI24)
+        self.assertEqual([(r["name"], r["unit"], r["list_rub"], r["from_tier"]) for r in got],
+                         [("Nano Banana 2", "image", Decimal("13.28"), True), ("Seedream 4.5", "image", Decimal("7.89"), False)])
+        self.assertEqual(cp.parse_24ai("<html>shell</html>"), [])
+        self.assertEqual(cp.parse_24ai(None), [])
+
+    def test_proxyapi_keeps_per_second_video_only(self):
+        got = cp.parse_proxyapi(PROXYAPI)
+        self.assertEqual([(r["name"], r["unit"], r["list_rub"], r["from_tier"]) for r in got],
+                         [("Kling 4.5", "sec", Decimal("33"), True), ("Veo 3.1", "sec", Decimal("1054.5"), True)])
+        self.assertEqual(cp.parse_proxyapi("<html>shell</html>"), [])
+
+    def test_new_sources_are_registered_and_hosts_allowed(self):
+        self.assertIn("proxyapi", cp.SOURCES)
+        for host in ("24ai.tech", "proxyapi.ru"):
+            self.assertTrue(cp._safe_url(f"https://{host}/x"))
+        self.assertFalse(cp._safe_url("http://24ai.tech/x"))
+
+    def test_manual_price_is_kept_for_scraped_sources(self):
+        keys = cp.match_keys(None)
+        parsed = cp.parse_24ai(AI24)
+        history = {("24ai", "gemini_image"): [dict(obs(20, kind="manual", days=3), source="24ai", model_key="gemini_image")]}
+        skipped = []
+        items, _ = cp.plan_observations(parsed, keys, history, source="24ai", keep_manual=True, skipped=skipped)
+        self.assertEqual(skipped, ["Nano Banana 2"])
+        self.assertNotIn("gemini_image", [i["model_key"] for i in items])
+        items, _ = cp.plan_observations(parsed, keys, history, source="24ai")   # without the guard it would be stored
+        self.assertIn("gemini_image", [i["model_key"] for i in items])
+        self.assertTrue(all(i["source"] == "24ai" and i["kind"] == "scraped" for i in items))
+
+
+class ScrapeSourcesTests(unittest.TestCase):
+    GPT = "<table><tbody>" + row("Nano Banana 2", "16") + "</tbody></table>"
+
+    def pages(self, url):
+        if "24ai.tech" in url:
+            return AI24
+        if "proxyapi.ru" in url:
+            return PROXYAPI
+        return self.GPT
+
+    def test_all_three_sources_are_stored_with_their_own_summary(self):
+        db = FakeDB()
+
+        async def fetch(session, url, proxy=None):
+            return self.pages(url)
+        with mock.patch.object(cp, "scrape_proxy", return_value=None):
+            got = asyncio.run(cp.scrape(db, Decimal(90), fetch=fetch))
+        self.assertEqual({i["source"] for i in db.saved}, {"gptunnel", "24ai", "proxyapi"})
+        self.assertEqual(got["by_source"]["24ai"]["parsed"], 2)
+        self.assertEqual(got["by_source"]["proxyapi"]["parsed"], 2)
+        self.assertEqual(got["by_source"]["proxyapi"]["via"], "direct")
+        self.assertEqual(got["errors"], [])
+
+    def test_one_failing_site_never_breaks_the_others(self):
+        db = FakeDB()
+
+        async def fetch(session, url, proxy=None):
+            if "24ai.tech" in url:
+                raise RuntimeError("HTTP 403")
+            return self.pages(url)
+        with mock.patch.object(cp, "scrape_proxy", return_value=None):
+            got = asyncio.run(cp.scrape(db, Decimal(90), fetch=fetch))
+        self.assertEqual({i["source"] for i in db.saved}, {"gptunnel", "proxyapi"})
+        self.assertEqual(got["errors"], ["24ai: HTTP 403"])
+        self.assertEqual(got["by_source"]["24ai"]["errors"], ["24ai: HTTP 403"])
+        self.assertEqual(got["by_source"]["24ai"]["stored"], 0)
+
+    def test_a_failing_save_is_isolated_per_source(self):
+        class DB(FakeDB):
+            async def competitor_upsert(self, item):
+                if item["source"] == "proxyapi":
+                    raise RuntimeError("constraint")
+                return await super().competitor_upsert(item)
+        db = DB()
+
+        async def fetch(session, url, proxy=None):
+            return self.pages(url)
+        with mock.patch.object(cp, "scrape_proxy", return_value=None):
+            got = asyncio.run(cp.scrape(db, Decimal(90), fetch=fetch))
+        self.assertEqual({i["source"] for i in db.saved}, {"gptunnel", "24ai"})
+        self.assertEqual(got["errors"], ["proxyapi: constraint"])
+
+    def test_falls_back_to_the_explicit_proxy_when_direct_fails(self):
+        db, calls = FakeDB(), []
+
+        async def fetch(session, url, proxy=None):
+            calls.append((url, proxy))
+            if proxy is None:
+                raise RuntimeError("HTTP 403")
+            return self.pages(url)
+        with mock.patch.object(cp, "scrape_proxy", return_value="http://xray:1081"):
+            got = asyncio.run(cp.scrape(db, Decimal(90), fetch=fetch))
+        self.assertEqual(got["errors"], [])
+        self.assertTrue(got["proxy"])
+        self.assertEqual({i["source"] for i in db.saved}, {"gptunnel", "24ai", "proxyapi"})
+        self.assertEqual({v["via"] for v in got["by_source"].values()}, {"proxy"})
+        self.assertTrue(any(p == "http://xray:1081" for _, p in calls))
+
+    def test_direct_success_never_uses_the_proxy(self):
+        db, calls = FakeDB(), []
+
+        async def fetch(session, url, proxy=None):
+            calls.append(proxy)
+            return self.pages(url)
+        with mock.patch.object(cp, "scrape_proxy", return_value="http://xray:1081"):
+            asyncio.run(cp.scrape(db, Decimal(90), fetch=fetch))
+        self.assertEqual(set(calls), {None})
+
+    def test_direct_fetch_without_a_proxy_does_not_pass_the_keyword(self):
+        db = FakeDB()
+
+        async def fetch(session, url):   # legacy signature: must still work while no proxy is configured
+            return self.pages(url)
+        with mock.patch.object(cp, "scrape_proxy", return_value=None):
+            got = asyncio.run(cp.scrape(db, Decimal(90), fetch=fetch))
+        self.assertEqual(got["errors"], [])
