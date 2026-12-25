@@ -406,7 +406,13 @@ class WebJobs:
         q = await self._quote(spec, uid, voice, prompt, paid_refs, tier, ref_seconds)
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
-        total = q.credits * units
+        chain = mc.parse_edit_chain(form.get("edit_preset")) if form["action"] == "photo_edit" else None
+        step_credits, api_total = None, q.api_usd * units
+        if chain and len(chain) > 1:   # a chain is priced per step: a VModel step by its own slot, an LLM step by the chosen tier
+            step_credits, api_total = await self._chain_prices(chain, q, uid, prompt)
+            if step_credits is None:
+                return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
+        total = sum(step_credits) if step_credits else q.credits * units
         if max_credits is not None and total > max_credits:
             return 409, {"ok": False, "error": "Цена изменилась. Выберите модель и подтвердите запрос заново."}
         trial_candidate = False  # the free trial: one light image, no photos, only for an account that cannot pay for it
@@ -465,11 +471,12 @@ class WebJobs:
                           "docs": doc_blocks or None, "role": {"id": role["id"], "prompt": role["prompt"]} if role else None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
                           "quote": {"model": q.model, "credits": q.credits, "units": units,
+                                     **({"steps": step_credits} if step_credits else {}),
                                      "ceiling": text_budget["credits"] if text_budget else getattr(q, "ceiling", None),
                                      **({"exp": q.exp, "arm": q.arm} if getattr(q, "exp", None) else {}),   # cohort price test: the arm is frozen with the job
                                      "by_balance": bool(text_budget and text_budget["by_balance"])},
                           "lane": lane}}
-        budget = self.guard.budget(total, q.api_usd * units, heavy) if self.guard is not None else None
+        budget = self.guard.budget(total, api_total, heavy) if self.guard is not None else None
         trial = None
         if trial_candidate:
             trial = await self._claim_trial(uid, form)
@@ -530,6 +537,19 @@ class WebJobs:
         if "uid" in parameters or any(p.kind is p.VAR_KEYWORD for p in parameters.values()):
             kw["uid"] = uid
         return await self.backend.quote(spec, **kw)
+
+    async def _chain_prices(self, steps, q, uid, prompt):
+        """Coins per step of a photo-editor chain and the summed API cost: a VModel step (rmbg / erase) is priced by its own catalog slot, every other step by
+        the chosen tier quote `q`. (None, None) when a step's slot is unavailable."""
+        credits, usd = [], Decimal(0)
+        for key in steps:
+            slot = mc.VMODEL_EDIT_SLOTS.get(key)
+            sq = await self._quote(mc.ALL[slot], uid, False, prompt, 0, {}) if slot else q
+            if not sq.available:
+                return None, None
+            credits.append(int(sq.credits))
+            usd += sq.api_usd
+        return credits, usd
 
     async def _claim_trial(self, uid, form):
         """The free watermarked trial: a real (Telegram / Google / Yandex) identity that never used it, never paid, within the per-IP cap.
@@ -857,7 +877,9 @@ class WebJobs:
             usd += reported or q.api_usd   # actual cost of the step when the provider reports it
             estimated = estimated or not reported
             current = [(out.data, self._sniff(out.data, "image/png"))]
-        result = self._media(out.data, "image/png", out.filename, q, None, q.credits * len(steps))
+        frozen = [int(c) for c in ((job.get("params") or {}).get("quote") or {}).get("steps") or []]
+        final = sum(frozen) if len(frozen) == len(steps) else q.credits * len(steps)   # the price shown at acceptance; older jobs: one tier unit per step
+        result = self._media(out.data, "image/png", out.filename, q, None, final)
         result["usd"], result["estimated"] = usd, estimated
         return result
 
