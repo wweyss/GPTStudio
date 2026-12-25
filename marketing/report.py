@@ -1,6 +1,7 @@
 """Cohort counts and CSV; financial data deliberately stays unavailable until billing integration."""
 import csv
 import io
+from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
@@ -51,6 +52,9 @@ def performance_row(row, cutoff, usd_rub=None):
     ))
     # A browser is not a canonical user; registration CR across destinations
     # cannot use observed browsers as its denominator.
+    # Cash ROAS: real RUB received from the placement's acquired accounts (payment_intents, first touch) / entered spend; Stars are not converted.
+    received, spend = row.get("received_rub_kopecks"), row.get("spend_kopecks")
+    row["cash_roas_pct"] = None if not row["complete_coverage"] or received is None or not spend else Decimal(received) / Decimal(spend) * 100
     if row.get("unknown_paid") is not None:
         row.update(nominal(row, usd_rub))
     return {key: row.get(key) for key in PERFORMANCE_FIELDS}

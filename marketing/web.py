@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 
 from aiohttp import web
 
-from .domain import (VISITOR_TTL, advertising_links, aware_datetime, redirect_target,
+from .domain import (VISITOR_TTL, advertising_links, aware_datetime, direct_ad_params, redirect_target,
                      suspected_automation, uuid_value)
 from .store import Conflict, MarketingStore
 from .attribution import AttributionStore
@@ -204,15 +204,26 @@ class MarketingRoutes:
         return {"ref": raw} if re.fullmatch(r"(?:WEB-)?[0-9]{1,15}", raw, re.I) else {}
 
     async def direct_web(self, request):
-        """Known direct ?placement_id= links use the same measured redirect.
-        Already redirected URLs carry click_id and must not count twice."""
-        if "click_id" in request.query or "placement_id" not in request.query:
+        """Known direct ?placement_id= links use the same measured redirect; a direct ad visit (?utm_source / ?yclid / ?gclid) is matched to
+        (or creates) a campaign + placement by its UTM identity first. Already redirected URLs carry click_id and must not count twice."""
+        if "click_id" in request.query:
             return None
         try:
-            placement_id = uuid_value(request.query.get("placement_id"))
-            async with self.engine.connect() as conn:
-                if await self.store.placement(conn, placement_id) is None:
+            if "placement_id" in request.query:
+                placement_id = uuid_value(request.query.get("placement_id"))
+                async with self.engine.connect() as conn:
+                    if await self.store.placement(conn, placement_id) is None:
+                        return None
+            else:
+                params = direct_ad_params(request.query)
+                if params is None or suspected_automation(request.headers) or (self.rate_limit is not None and not self.rate_limit(request)):
                     return None
+                async with self.engine.begin() as conn:
+                    placement = await self.store.ensure_direct_placement(conn, params)
+                if placement is None:
+                    log.warning("Marketing direct placement limit reached")
+                    return None
+                placement_id = uuid_value(placement["id"])
             query = self.referral_query(request)
             return web.Response(status=302, headers={**HEADERS, "Location":
                 f"/r/{placement_id.hex}/web" + ("?" + urlencode(query) if query else "")})

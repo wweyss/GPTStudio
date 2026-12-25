@@ -304,7 +304,7 @@ VMODEL_FORM_HINT = {"faceswap_photo": "Замена лица: загрузите
                     "try_on": "Примерка: загрузите фото модели и фото товара.", "clothing_change": "Смена одежды: загрузите фото человека."}
 VIDEO_RATIOS = ("16:9", "9:16", "1:1")
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
-STATIC_FILES = {"/gs-presets.js": "docs/gs-presets.js", "/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/gs-support.js": "docs/gs-support.js", "/gs-cutout.js": "docs/gs-cutout.js", "/gs-trend.js": "docs/gs-trend.js", "/static/trends/index.json": "static/trends/index.json", "/gs-support.css": "docs/gs-support.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
+STATIC_FILES = {"/gs-presets.js": "docs/gs-presets.js", "/gptstudio-boot.mp4": "docs/gptstudio-boot.mp4", "/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/gs-support.js": "docs/gs-support.js", "/gs-metrika.js": "docs/gs-metrika.js", "/gs-cutout.js": "docs/gs-cutout.js", "/gs-trend.js": "docs/gs-trend.js", "/static/trends/index.json": "static/trends/index.json", "/gs-support.css": "docs/gs-support.css", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
 PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
 VOICE_NAME = re.compile(r"[A-Za-z]{1,20}\.mp3")
@@ -909,6 +909,23 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; frame-src https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; font-src 'self' https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; "
                                           "img-src 'self' data: blob: https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; media-src 'self' blob:; connect-src 'self' blob: https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; frame-ancestors 'none'; base-uri 'none'"}
 
+    metrika = (os.getenv("YANDEX_METRIKA_ID") or "").strip()
+    if not re.fullmatch(r"\d{4,12}", metrika):
+        metrika = ""   # optional counter: only a plain numeric id is ever injected
+    if metrika:
+        csp = own_csp["Content-Security-Policy"]
+        for old, new in (("script-src 'self'", "script-src 'self' https://mc.yandex.ru https://yastatic.net"),
+                         ("img-src 'self'", "img-src 'self' https://mc.yandex.ru"), ("connect-src 'self'", "connect-src 'self' https://mc.yandex.ru wss://mc.yandex.ru")):
+            csp = csp.replace(old, new, 1)
+        own_csp = {"Content-Security-Policy": csp}
+
+    def metrika_page(name):
+        """landing.html / app.html with the optional counter id in <head>; byte-identical to the file when YANDEX_METRIKA_ID is unset."""
+        response = page(name, own_csp)
+        if metrika and response.status == 200:
+            response.body = response.body.replace(b"</head>", f'<meta name="gs-ym" content="{metrika}"></head>'.encode(), 1)
+        return response
+
     async def index(request):
         # Telegram launches carry ?data/sig/tok (or a fragment the landing page redirects on): they always get the Mini App.
         if web_on and request.path != "/index.html" and not any(k in request.query for k in ("data", "sig", "tok")):
@@ -916,14 +933,14 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 redirect = await platform.marketing.direct_web(request)
                 if redirect is not None:
                     return redirect
-            return page("landing.html", own_csp)
+            return metrika_page("landing.html")
         return page("index.html")
 
     async def miniapp(request):
         return page("index.html")
 
     async def workspace(request):
-        return page("app.html", own_csp)
+        return metrika_page("app.html")
 
     async def legacy_app(request):
         # old /app links (bookmarks, shared URLs, e-mails) keep working; query is kept, the #fragment is kept by the browser

@@ -7,8 +7,10 @@ from uuid import uuid4
 
 from sqlalchemy import text
 
-from .domain import (EVENT_TYPES, PLATFORMS, PlacementInput, aware_datetime,
+from .domain import (DIRECT_PLATFORM_NAME, EVENT_TYPES, PLATFORMS, PlacementInput, aware_datetime,
                      required_text, uuid_value)
+
+DIRECT_PLACEMENT_LIMIT = 500   # auto-created placements: a flood of random UTM values cannot grow the tables without bound
 
 
 async def _query(conn, sql, **params):
@@ -101,6 +103,35 @@ class MarketingStore:
             id=placement_id, **fields))
         await self._audit(conn, actor, "placement_updated", placement_id, row, before)
         return row
+
+    async def ensure_direct_placement(self, conn, params):
+        """Placement of a direct ad link, matched on the UTM identity (an existing campaign / placement is reused, else both are created).
+        Returns the placement row, or None once DIRECT_PLACEMENT_LIMIT auto placements exist. No admin audit row: the system, not an admin, acts."""
+        await _query(conn, "SELECT pg_advisory_xact_lock(hashtext('marketing_direct_placement'))")
+        campaign = _mapping(await _query(conn, "SELECT id FROM marketing_campaigns WHERE name=:name ORDER BY created_at LIMIT 1",
+                                         name=params["campaign"]))
+        campaign_id = campaign["id"] if campaign else None
+        if campaign_id is not None:
+            found = _mapping(await _query(conn, """
+                SELECT p.*, c.name AS campaign_name FROM marketing_placements p JOIN marketing_campaigns c ON c.id=p.campaign_id
+                 WHERE p.campaign_id=:cid AND p.utm_source=:src AND p.utm_medium=:med
+                   AND p.utm_content IS NOT DISTINCT FROM :content AND p.utm_term IS NOT DISTINCT FROM :term
+                 ORDER BY p.created_at LIMIT 1
+            """, cid=campaign_id, src=params["utm_source"], med=params["utm_medium"],
+                content=params["utm_content"], term=params["utm_term"]))
+            if found is not None:
+                return found
+        created = (await _query(conn, "SELECT count(*) FROM marketing_placements WHERE platform_name=:n", n=DIRECT_PLATFORM_NAME)).scalar_one()
+        if created >= DIRECT_PLACEMENT_LIMIT:
+            return None
+        if campaign_id is None:
+            campaign_id = _mapping(await _query(conn, "INSERT INTO marketing_campaigns(id, name) VALUES (:id, :name) RETURNING id",
+                                                id=uuid4(), name=required_text(params["campaign"], "Кампания")))["id"]
+        return _mapping(await _query(conn, """
+            INSERT INTO marketing_placements(id, campaign_id, platform_name, utm_source, utm_medium, utm_content, utm_term)
+            VALUES (:id, :cid, :name, :src, :med, :content, :term) RETURNING *
+        """, id=uuid4(), cid=campaign_id, name=DIRECT_PLATFORM_NAME, src=params["utm_source"], med=params["utm_medium"],
+            content=params["utm_content"], term=params["utm_term"]))
 
     async def record_click(self, conn, placement_id, platform, browser_id=None, suspected=False):
         if platform not in PLATFORMS or type(suspected) is not bool:

@@ -1394,6 +1394,7 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 <script src="/gs-music.js?v=1"></script>
 <link rel="stylesheet" href="/gs-support.css?v=1">
 <script src="/gs-support.js?v=2"></script>
+<script defer src="/gs-metrika.js?v=1"></script>
 <script src="/gs-cutout.js?v=1"></script>
 <script src="/gs-presets.js?v=1"></script>
 <script src="/gs-trend.js?v=1"></script>
@@ -2209,7 +2210,7 @@ function paintBalanceExtra(u){const box=$('bp-extra');if(!box)return;box.textCon
  rows.forEach(t=>box.append(el('div',{textContent:t})));box.hidden=!rows.length}
 async function refresh(){const d=await api('/api/auth/me');if(d.status===0||d.status>=500)return; // network / server failure: keep the last known balance, never reset it to 0
  const changed=state.csrf!==(d.csrf||'')||!!state.user!==!!d.user;
- state.user=d.user||null;state.csrf=d.csrf||'';if(changed){GQ.reset();if(state.user)GQ.poll(true)}state.links=d.links||{};state.bonusCfg=d.bonus||{};if(state.user&&state.user.panel)loadPanel(state.user.panel);if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
+ state.user=d.user||null;state.csrf=d.csrf||'';if(state.user&&state.user.fresh_signup&&window.GSMetrika)GSMetrika.goal('registration',{},'registration');if(changed){GQ.reset();if(state.user)GQ.poll(true)}state.links=d.links||{};state.bonusCfg=d.bonus||{};if(state.user&&state.user.panel)loadPanel(state.user.panel);if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
  $('acct').hidden=!state.user;$('balance').textContent=state.user?String(state.user.paid_credits??state.user.paid??0):'—';$('bp-paid').textContent=state.user?String(state.user.paid_credits??state.user.paid??0):'0';$('bp-bonus').textContent=state.user?String(state.user.bonus_credits??state.user.bonus??0):'0';paintBalanceExtra(state.user);
  $('login-btn').textContent='Войти';$('login-btn').hidden=!!state.user;fillChip($('pchip'),state.user);if(typeof ncSync==='function')ncSync()}
 $('bonus-info').onclick=e=>{e.preventDefault();openBonusInfo()};
@@ -2729,7 +2730,7 @@ function smoothCapsule(ucomp){const h0=state.compH;state.compH=null;if(!h0||matc
 // resolution tier (1K / 2K / 4K) of the image models that sell it; '' = no tier is sent and the base price applies (a Kie-only tier cannot take reference photos)
 function activeRes(k,d,m){if(k!=='images'||!m||!m.resolutions||!m.resolutions.length||!m.resprices)return '';if(m.resnorefs&&(d.files||[]).length)return '';if(!m.resolutions.includes(d.res)){const n=(d.files||[]).length,pr=x=>{const a=m.resprices[x]||[0];return a[Math.min(n,a.length-1)]||1e9};d.res=m.resolutions.reduce((c,x)=>pr(x)<pr(c)?x:c,m.resolutions[0])}return d.res}   // default = cheapest tier, so «от N» in the picker equals the composer price
 function unitPrice(k,d,m){if(!m)return 0;if(k==='editor'){const v=vmItem(d);if(v)return v.price;const L=presetList(d);if(L.length>1)return L.reduce((n,x)=>{const c=VM_SLOT[x]&&state.catalog.find(i=>i.key===VM_SLOT[x]&&!i.unavailable&&!i.soon);return n+(c?c.price:m.price)},0)}   // chain: VModel steps by their own slot, LLM steps by the chosen tier (= server `_chain_prices`)
-  const rs=activeRes(k,d,m);if(rs&&m.resprices[rs]){const a=m.resprices[rs];return a[Math.min((d.files||[]).length,a.length-1)]}const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}const rv=k==='video'&&m.refsecprices&&(m.inputs||[]).includes('ref_video')&&d.refs&&d.refs.ref_video;if(rv){const a=m.refsecprices;return a[Math.min(Math.ceil(rv._sec||0),a.length-1)]}return m.price}
+  const rs=activeRes(k,d,m);if(rs&&m.resprices[rs]){const a=m.resprices[rs];return a[Math.min((d.files||[]).length,a.length-1)]}const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}const rrole=m.talking?'ref_audio':'ref_video',rv=k==='video'&&m.refsecprices&&(m.inputs||[]).includes(rrole)&&d.refs&&d.refs[rrole];if(rv){const a=m.refsecprices;return a[Math.min(Math.ceil(rv._sec||0),a.length-1)]}return m.price}
 function unitsOf(k,d,m){if(k==='editor'&&presetList(d).length>1)return 1;   // the chain total is already in unitPrice
   if(k==='editor'&&vmItem(d))return 1;if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
 const SCEN_ORDER=['erase','rmbg','upscale','anime','clothes','faceswap','tryon','hairstyle','face','bg'];
@@ -4106,7 +4107,7 @@ function paySuccess(dlg,body,w){body.textContent='';payStore(w);
  const ways=el('div',{className:'yksp'},...[['🖼️','Картинки','#images'],['🎬','Видео','#video'],['💬','Чат','#chat'],['🎵','Музыка и голос','#audio']].map(([ic,nm,h])=>el('button',{type:'button',className:'ibtn',textContent:ic+' '+nm,onclick:()=>go(h)})));
  body.append(el('div',{className:'yksucc',role:'status'},el('div',{className:'ykok',textContent:'✓'}),el('h3',{textContent:'Пополнение успешно'}),el('span',{className:'muted',textContent:'Вам начислено'}),amt,el('span',{className:'muted',textContent:'Оплачено '+Number(w.rub).toLocaleString('ru-RU')+' ₽'}),el('div',{className:'muted pklabel',textContent:'Куда потратить монетки'}),ways,el('button',{type:'button',className:'btn main paycap',textContent:'Готово',onclick:()=>dlg.close()})));
  let n=0,fin=false;const tick=async()=>{if(fin)return;let r=null;try{r=await api('/api/web/topup/status?intent='+encodeURIComponent(w.id))}catch(e){}
-  if(r&&r.ok&&r.status==='paid'){fin=true;payStore(null);if(r.credits)amt.firstChild.textContent='+'+r.credits.toLocaleString('ru-RU')+' ';refresh();return}
+  if(r&&r.ok&&r.status==='paid'){fin=true;payStore(null);if(window.GSMetrika)GSMetrika.goal('purchase',{order_price:Number(w.rub)||0,currency:'RUB'},'pay'+w.id);if(r.credits)amt.firstChild.textContent='+'+r.credits.toLocaleString('ru-RU')+' ';refresh();return}
   if(++n>=15||!dlg.open){fin=true;payWatch(w);return}setTimeout(tick,2000)};tick()}
 async function resumePay(o){if(!state.user)return;const r=await api('/api/web/topup/resume?intent='+encodeURIComponent(o.intent));
  if(!r||!r.ok){toast((r&&r.error)||'Не удалось открыть платёж');return}
@@ -5160,6 +5161,6 @@ document.addEventListener('mousedown',function(e){var t=e.target;if(t&&t.closest
 (function(){var F=function(e){var t=e.dataTransfer&&e.dataTransfer.types;return !!t&&Array.prototype.indexOf.call(t,'Files')>=0},M=function(){return document.querySelector('dialog[open]')};
 document.addEventListener('dragover',function(e){if(F(e)&&!M())e.preventDefault()});
 document.addEventListener('drop',function(e){if(e.defaultPrevented||!F(e))return;e.preventDefault();if(M())return;var c=[].slice.call(document.querySelectorAll('form.ucomposer')).filter(function(x){return x.getClientRects().length&&x.ondrop})[0];if(c)c.ondrop(e)})})();</script>
-<script>(function(){var b=document.getElementById('ckn'),k='gs_cookie_ok';try{if(localStorage.getItem(k)==='1')return}catch(e){}if(document.getElementById('side')||document.querySelector('aside'))document.body.classList.add('has-side');b.hidden=false;document.getElementById('ckn-ok').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem(k,'1')}catch(e){}})})();</script>
+<script>(function(){var b=document.getElementById('ckn'),k='gs_cookie_ok';try{if(localStorage.getItem(k)==='1')return}catch(e){}if(document.getElementById('side')||document.querySelector('aside'))document.body.classList.add('has-side');b.hidden=false;document.getElementById('ckn-ok').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem(k,'1')}catch(e){}if(window.GSMetrika)GSMetrika.start()})})();</script>
 </body>
 </html>

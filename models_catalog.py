@@ -223,7 +223,9 @@ IMAGE = (
               res_usd=tiers(**{"1K": "0.04", "2K": "0.06", "4K": "0.09"}), res_route="kie"),
     ModelSpec("gpt_image", "image", "openai/gpt-image-2", "GPT Image 2", "image_pro",
               "GPT Image 2 — Премиум-дизайн и точный текст", "P", brand="openai", hint="премиум-дизайн", fallback_usd=Decimal("0.058"),
-              legacy_media=True, ref_image=True, max_refs=4),  # OpenRouter 2026-12-14: tokens $30/M output image (~$0.03-0.12 per 1024px image by quality)
+              legacy_media=True, ref_image=True, max_refs=4,  # OpenRouter 2026-12-14: tokens $30/M output image (~$0.03-0.12 per 1024px image by quality)
+              # kie.ai/gpt-image-2 tier tariff: 1K $0.03 · 2K $0.05 · 4K $0.08 (kie_client.KNOWN_KIE_COSTS); a chosen tier is served by the Kie twin only, no tier keeps the OpenRouter flat price
+              res_usd=tiers(**{"1K": "0.03", "2K": "0.05", "4K": "0.08"}), res_route="kie"),
     ModelSpec("banana3", "image", "google/gemini-nano-banana-3", "Nano Banana 3", "image_pro",
               "Nano Banana 3 — Новое поколение фотореализма", "G", brand="google", hint="новое поколение", fallback_usd=Decimal("0.045"),
               recommended=True, is_new=True, ref_image=True, max_refs=4,
@@ -501,7 +503,7 @@ VMODEL_INPUTS = {FACESWAP_PHOTO_MODEL: ("ref_image", "ref_target"), FACESWAP_VID
 VMODEL_PROMPT_REQUIRED = frozenset({"clothing_change"})   # the outfit description is the whole request; every other VModel prompt is optional
 VMODEL_DEFAULT_PROMPT = {"try_on": "studio outfit", "hairstyle": "natural trendy hairstyle"}       # an empty optional prompt becomes this (else the model's title keeps the history readable)
 FACESWAP_SECONDS = (2, 30)   # target clip length (the price is its whole seconds); the provider's own limit is unverified, so the product cap is conservative
-TALKING_SECONDS = (2, 30)    # speech length of Talking Photo (flat price)
+TALKING_SECONDS = (2, 30)    # speech length of Talking Photo (the price is the audio's whole seconds)
 FACESWAP_VIDEO_RATE = Decimal("0.008")
 DRIVE_MODELS = (MOTION_MODEL, FACESWAP_VIDEO_MODEL)   # a Trend card of these models carries a preloaded clip («Видео движения») and asks the user for the photo only
 IMAGE_WEB = (*IMAGE_WEB,
@@ -678,6 +680,13 @@ def faceswap_video_usd(spec, usd, seconds) -> Decimal:
     """Provider cost of a Face Swap Video request: $0.008 per whole second of the target clip (rounded up). Without a clip (catalog / «from» price)
     the minimum billable clip is priced."""
     seconds = max(FACESWAP_SECONDS[0], min(FACESWAP_SECONDS[1], math.ceil(seconds or 0)))
+    return Decimal(usd) / max(1, spec.duration) * seconds
+
+
+def talking_photo_usd(spec, usd, seconds) -> Decimal:
+    """Provider cost of a Talking Photo request: the per-second rate (slot price / nominal duration) x the speech's whole seconds (rounded up), so a
+    30 s clip is never sold at the 5 s price. Without audio (catalog / «from» price) the minimum billable speech is priced."""
+    seconds = max(TALKING_SECONDS[0], min(TALKING_SECONDS[1], math.ceil(seconds or 0)))
     return Decimal(usd) / max(1, spec.duration) * seconds
 
 
@@ -1133,6 +1142,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
             usd = motion_usd(spec, usd, ref_seconds)   # billed by the driving clip, not by a nominal duration
         if spec.model == FACESWAP_VIDEO_MODEL:
             usd = faceswap_video_usd(spec, usd, ref_seconds)   # billed by the target clip, not by a nominal duration
+        if spec.model == TALKING_MODEL:
+            usd = talking_photo_usd(spec, usd, ref_seconds)   # billed by the speech's length, not by a nominal duration
         if spec.model == OMNI_MODEL:
             usd = omni_usd(spec, ref_seconds)   # verified per-second tariff; an observed task cost includes input seconds and is not a slot price
         usd, old, pct = _promo_usd(spec, usd)
@@ -1225,6 +1236,10 @@ async def storefront() -> list[dict]:
             item["faceswap"] = True
             item["refsec"] = list(FACESWAP_SECONDS)
             item["refsecprices"] = [(await quote(spec, catalog, cbr, media, ref_seconds=n)).credits for n in range(FACESWAP_SECONDS[1] + 1)]
+        if spec.model == TALKING_MODEL:   # exact coins by the speech's whole seconds 0..30 (0 -> the 2 s minimum)
+            item["talking"] = True
+            item["refsec"] = list(TALKING_SECONDS)
+            item["refsecprices"] = [(await quote(spec, catalog, cbr, media, ref_seconds=n)).credits for n in range(TALKING_SECONDS[1] + 1)]
         if spec.provider == "vmodel":
             item["vmodel"] = True
             if spec.key in VMODEL_PROMPT_REQUIRED:

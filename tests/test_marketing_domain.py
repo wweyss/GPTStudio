@@ -5,7 +5,7 @@ from uuid import uuid4
 from urllib.parse import parse_qs, urlsplit
 
 from marketing.domain import (
-    EVENT_TYPES, PlacementInput, Touch, acquisition_touch, advertising_links,
+    direct_ad_params, EVENT_TYPES, PlacementInput, Touch, acquisition_touch, advertising_links,
     last_touch, parse_click_payload, placement_metrics, redirect_target,
     suspected_automation,
 )
@@ -110,3 +110,19 @@ class MarketingDomainTests(unittest.TestCase):
         self.assertNotIn("repeat_payment", EVENT_TYPES)
         self.assertNotIn("first_generation", EVENT_TYPES)
         self.assertIn("topup_completed", EVENT_TYPES)
+
+
+class DirectAdParamsTests(unittest.TestCase):
+    def test_utm_identity_is_cleaned_and_defaults_are_filled(self):
+        got = direct_ad_params({"utm_source": " yandex ", "utm_medium": "cpc", "utm_campaign": "Зима 2027", "utm_content": "ban-1", "utm_term": "<b>x</b>"})
+        self.assertEqual(got, {"utm_source": "yandex", "utm_medium": "cpc", "campaign": "Зима 2027", "utm_content": "ban-1", "utm_term": None})
+        got = direct_ad_params({"utm_source": "vk"})
+        self.assertEqual((got["utm_medium"], got["campaign"]), ("unknown", "Прямая реклама: vk"))
+
+    def test_bare_click_ids_map_to_their_platform_and_nothing_else_is_tracked(self):
+        self.assertEqual(direct_ad_params({"yclid": "123"})["utm_source"], "yandex")
+        self.assertEqual(direct_ad_params({"gclid": "abc"})["utm_medium"], "cpc")
+        self.assertIsNone(direct_ad_params({}))
+        self.assertIsNone(direct_ad_params({"ref": "WEB-1"}))
+        self.assertIsNone(direct_ad_params({"utm_source": "<script>", "yclid": "1"}))   # an invalid source is never replaced by a guess
+        self.assertEqual(len(direct_ad_params({"utm_source": "a" * 500})["utm_source"]), 100)
