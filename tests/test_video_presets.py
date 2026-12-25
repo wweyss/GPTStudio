@@ -30,6 +30,11 @@ class VideoPresets(ReelCase):
         self.assertEqual((await self.send("list", trend=None, model=None))[1]["items"], [])
         self.assertEqual(self.paid(), START)
 
+    async def test_old_ballroom_recipe_cannot_be_charged(self):
+        self.assertNotIn("15", [str(c["id"]) for c in vp.listing(True)])
+        self.assertEqual((await self.send("quote", trend="15"))[0], 404)
+        self.assertEqual(self.paid(), START)
+
     async def test_catalog(self):
         self.assertEqual(len(vp.CARDS), 15)
         self.assertEqual(sum(len(p["variants"]) for p in vp.CARDS.values()), 38)

@@ -2440,7 +2440,15 @@ class WebPlatform(AdminMixin):
             rows = [r for r in rows if self.in_place(r, placement)]
         if scope == "mine":
             rows = [r for r in rows if r.get("created_by") == uid]
-        return reply(200, {"ok": True, "items": [self.site_item(r, True, uid) for r in rows],
+        items = [self.site_item(r, True, uid) for r in rows]
+        import face_templates as ft
+        keys = [ft.setting(r) for r in rows if r["model"] == ft.MULTI]
+        if keys:
+            settings = await self.db.get_settings(*keys)
+            for item, row in zip(items, rows):
+                if row["model"] == ft.MULTI:
+                    item["roles_ready"] = bool(ft.binding(row, settings))
+        return reply(200, {"ok": True, "items": items,
                            "models": [{"key": m.key, "name": m.title, "kind": m.kind, "max_prompt": mc.prompt_cap(m)} for m in mc.CATALOG if not m.hidden and m.kind in ("image", "video", "music")]})
 
     async def read_site_form(self, request):
@@ -2463,7 +2471,7 @@ class WebPlatform(AdminMixin):
             if part.name in ("media", "before", "drive", "audio"):
                 if buf:
                     files[part.name] = bytes(buf)
-            elif part.name in (*self.SITE_LIMITS, "placement", "kind", "sort_order", "enabled", "official", "in_trends", "in_hero"):
+            elif part.name in (*self.SITE_LIMITS, "preview_from_drive", "placement", "kind", "sort_order", "enabled", "official", "in_trends", "in_hero"):
                 fields[part.name] = bytes(buf).decode("utf-8", "replace").strip()
         return fields, files
 
@@ -2602,6 +2610,11 @@ class WebPlatform(AdminMixin):
             fields, files = await self.read_site_form(request)
         except ValueError:
             return reply(413, {"ok": False, "error": "Файл слишком большой."})
+        if fields.get("preview_from_drive") == "1":
+            if row or fields.get("model") != "faceswap_multi" or "media" in files or "drive" not in files:
+                return reply(400, {"ok": False, "error": "Загрузите исходный MP4 для новой карточки с двумя лицами."})
+            # Independent storage keys so replacing either file never deletes the other.
+            files["media"] = files["drive"]
         data, error = self.clean_site(fields, files, row)
         if error:
             return reply(400, {"ok": False, "error": error})

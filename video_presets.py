@@ -17,6 +17,7 @@ from ai_provider import AIError
 
 ROOT = Path(__file__).parent / "static"
 CARDS = {str(p["id"]): p for p in json.loads((ROOT / "video_presets.json").read_text("utf8"))}
+RETIRED = {"15"}  # Румпель uses a scanned clip, never the text-to-video approximation.
 ACTIONS = ("preset_list", "preset_quote", "preset_run", "preset_status", "preset_bind")
 
 
@@ -35,7 +36,7 @@ def clip_path(v):
 def listing(admin):
     items = []
     for p in CARDS.values():
-        if not (admin or p["enabled"]):
+        if str(p["id"]) in RETIRED or not (admin or p["enabled"]):
             continue
         item = {k: p[k] for k in ("id", "title", "photos", "caption")}
         item["preview"] = p.get("site_trend_id")
@@ -117,7 +118,7 @@ async def handle(platform, uid, fields, images, tid=None):
     if action == "preset_bind":
         return error("Неверная карточка.")
     p = CARDS.get(fields.get("trend"))
-    if not p or not (admin or p["enabled"]):
+    if not p or str(p["id"]) in RETIRED or not (admin or p["enabled"]):
         return error("Тренд недоступен.", 404)
     v = next((v for v in p["variants"] if v["id"] == fields.get("model")), None)
     if not v:

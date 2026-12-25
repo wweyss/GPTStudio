@@ -49,6 +49,19 @@ class DriveClipTests(AdminTrendCase):
         from web_storage import ResultStorage
         return ResultStorage(os.path.join(self.platform.config.storage_path, "site"))
 
+    async def test_one_upload_has_separate_preview_and_source(self):
+        r = await self.send(clip(5), media=False, model="faceswap_multi", preview_from_drive="1")
+        self.assertEqual(r.status, 201, await r.text())
+        row, exists = self.files()
+        self.assertTrue(exists)
+        self.assertFalse(row["enabled"])
+        self.assertNotEqual(row["media_key"], row["drive_key"])
+        self.assertEqual(self.site_store().read(row["media_key"]), clip(5))
+        r = await self.send(clip(5), media=False, model="faceswap_video", preview_from_drive="1")
+        self.assertEqual(r.status, 400)
+        r = await self.client.get("/api/admin/site-trends")
+        self.assertFalse((await r.json())["items"][0]["roles_ready"])
+
     async def test_two_faces_require_private_scan_before_publish(self):
         r = await self.send(clip(2), model="faceswap_multi", prompt="", enabled="1")
         self.assertEqual(r.status, 201, await r.text())
