@@ -154,7 +154,7 @@ class Jobs(JobCase):
         return fd
 
     async def test_clip_and_photo_are_signed_links_priced_by_seconds_and_deleted(self):
-        response = await self.post(self.v2v_form(ref_video=(playable_mp4(9.3), "video/mp4"), ref_image=(PNG, "image/png")))
+        response = await self.post(self.v2v_form(ref_video=(playable_mp4(9.3, "1280x720"), "video/mp4"), ref_image=(PNG, "image/png")))
         self.assertEqual(response.status, 202, await response.text())
         await self.settle()
         self.assertEqual(sorted(r for r, _ in self.seen["references"]), ["ref_image", "ref_video"])
@@ -163,7 +163,7 @@ class Jobs(JobCase):
         self.assertEqual(len([f for _, _, files in os.walk(self.tmp.name) for f in files]), 2)   # the result + the private copy of the reference clip kept for «Использовать со своим фото» (inputs themselves are deleted)
 
     async def test_photo_is_optional(self):
-        response = await self.post(self.v2v_form(ref_video=(playable_mp4(5), "video/mp4")))
+        response = await self.post(self.v2v_form(ref_video=(playable_mp4(5, "1280x720"), "video/mp4")))
         self.assertEqual(response.status, 202, await response.text())
         await self.settle()
         self.assertEqual([r for r, _ in self.seen["references"]], ["ref_video"])
