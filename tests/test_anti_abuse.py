@@ -240,7 +240,7 @@ class InputLimitTests(GuardedJobCase):
                 self.check(fields, images, browser=browser)
 
     def test_photo_signature_is_checked(self):
-        fields = self.base(action="photo_edit", edit_tier="speed", edit_preset="hd", prompt="")
+        fields = self.base(action="photo_edit", edit_tier="speed", edit_preset="anime", prompt="")
         self.assertEqual(self.check(fields, [REAL_PNG])["images"][0][1], "image/png")
         for bad in (b"GIF89a" + b"0" * 50, b"%PDF-1.4" + b"0" * 50, b"MZ" + b"0" * 50, b"x" * 100):
             with self.assertRaises(mini_app.FormError):
@@ -317,7 +317,7 @@ class SubmitPhotoTests(GuardedJobCase):
             seen.extend(photos)
             return type("Out", (), {"data": REAL_PNG, "filename": "x.png", "api_usd": None})()
         self.backend.edit = edit
-        fd = self.form(action="photo_edit", model=None, edit_tier="speed", edit_preset="hd", prompt="")
+        fd = self.form(action="photo_edit", model=None, edit_tier="speed", edit_preset="anime", prompt="")
         fd.add_field("images[]", png(3000, 1500), filename="a.png", content_type="image/png")
         self.assertEqual((await self.post(fd)).status, 202)
         await self.settle()
@@ -325,7 +325,7 @@ class SubmitPhotoTests(GuardedJobCase):
             self.assertEqual(image.size, (2048, 1024))
 
     async def test_corrupt_photo_is_400_and_nothing_is_reserved(self):
-        fd = self.form(action="photo_edit", model=None, edit_tier="speed", edit_preset="hd", prompt="")
+        fd = self.form(action="photo_edit", model=None, edit_tier="speed", edit_preset="anime", prompt="")
         fd.add_field("images[]", b"\x89PNG\r\n\x1a\n" + b"0" * 64, filename="a.png", content_type="image/png")
         self.assertEqual((await self.post(fd)).status, 400)
         self.assertEqual((self.db.wallet["paid"], len(self.db.by_id)), (100, 0))

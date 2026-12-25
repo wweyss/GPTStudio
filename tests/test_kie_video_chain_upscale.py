@@ -56,40 +56,40 @@ class KieCatalogTests(unittest.IsolatedAsyncioTestCase):
 class EditChainTests(unittest.TestCase):
     def test_chain_rules(self):
         self.assertEqual(mc.parse_edit_chain("rmbg"), ["rmbg"])
-        self.assertEqual(mc.parse_edit_chain("rmbg,hd"), ["rmbg", "hd"])
+        self.assertEqual(mc.parse_edit_chain("rmbg,anime"), ["rmbg", "anime"])
         self.assertEqual(mc.parse_edit_chain("upscale"), ["upscale"])
-        for bad in ("", "rmbg,", "rmbg,rmbg", "rmbg,hd,erase,anime", "rmbg,upscale", "rmbg,clothes", "clothes,face", "nope", "rmbg,nope", None):
+        for bad in ("", "rmbg,", "rmbg,rmbg", "rmbg,hd,erase,anime", "rmbg,hd", "hd,anime", "rmbg,upscale", "rmbg,clothes", "clothes,face", "nope", "rmbg,nope", None):
             self.assertIsNone(mc.parse_edit_chain(bad), bad)
-        self.assertIsNone(mc.parse_edit_chain("rmbg,hd", browser=False))   # the Telegram flows keep one scenario
+        self.assertIsNone(mc.parse_edit_chain("rmbg,anime", browser=False))   # the Telegram flows keep one scenario
         self.assertIsNone(mc.parse_edit_chain("upscale", browser=False))
 
     def test_units_and_label_of_a_chain(self):
         spec = mc.EDIT_TIERS["speed"]
-        form = {"action": "photo_edit", "edit_preset": "rmbg,hd", "count": 1}
+        form = {"action": "photo_edit", "edit_preset": "rmbg,anime", "count": 1}
         self.assertEqual(WebJobs.units(spec, form), 2)                       # one reservation = one unit per step
-        self.assertEqual(WebJobs.units(spec, {**form, "edit_preset": "rmbg,hd,erase"}), 3)
+        self.assertEqual(WebJobs.units(spec, {**form, "edit_preset": "rmbg,anime,erase"}), 3)
         self.assertIsNone(WebJobs.units(spec, {**form, "count": 2}))         # a chain is never combined with a batch
         self.assertIsNone(WebJobs.units(mc.EDIT_TIERS["upscale"], {**form, "edit_preset": "upscale", "count": 4}))
-        self.assertEqual(WebJobs.units(spec, {**form, "edit_preset": "hd"}), 1)
+        self.assertEqual(WebJobs.units(spec, {**form, "edit_preset": "anime"}), 1)
         self.assertIsNone(WebJobs.units(spec, {**form, "edit_preset": "rmbg,upscale"}))
         self.assertIn("Удалить фон", WebJobs.label(spec, form))
-        self.assertIn("Улучшить качество", WebJobs.label(spec, form))
+        self.assertIn("Аниме", WebJobs.label(spec, form))
 
     def _form(self, **extra):
-        base = {"action": "photo_edit", "request_id": "req-12345678", "prompt": "", "edit_tier": "speed", "edit_preset": "rmbg,hd"}
+        base = {"action": "photo_edit", "request_id": "req-12345678", "prompt": "", "edit_tier": "speed", "edit_preset": "rmbg,anime"}
         return mini_app.validate_form({**base, **extra}, [PNG], browser=True)
 
     def test_form_validation(self):
         with mock.patch("ai_provider.sniff_image_mime", return_value="image/png"):
-            self.assertEqual(self._form()["edit_preset"], "rmbg,hd")
+            self.assertEqual(self._form()["edit_preset"], "rmbg,anime")
             self.assertEqual(self._form(edit_tier="upscale", edit_preset="upscale")["edit_tier"], "upscale")
             for bad in ({"edit_preset": "rmbg,upscale"}, {"edit_preset": "upscale"}, {"edit_tier": "upscale"}, {"edit_preset": "clothes,face"}, {"edit_preset": "rmbg,rmbg"}):
                 with self.assertRaises(mini_app.FormError, msg=str(bad)):
                     self._form(**bad)
             with self.assertRaises(mini_app.FormError):   # a chain edits ONE photo
-                mini_app.validate_form({"action": "photo_edit", "request_id": "req-12345678", "prompt": "", "edit_tier": "speed", "edit_preset": "rmbg,hd"}, [PNG, PNG], browser=True)
+                mini_app.validate_form({"action": "photo_edit", "request_id": "req-12345678", "prompt": "", "edit_tier": "speed", "edit_preset": "rmbg,anime"}, [PNG, PNG], browser=True)
             with self.assertRaises(mini_app.FormError):   # Telegram Mini App: a single scenario only
-                mini_app.validate_form({"action": "photo_edit", "request_id": "req-12345678", "prompt": "", "edit_tier": "speed", "edit_preset": "rmbg,hd"}, [PNG], browser=False)
+                mini_app.validate_form({"action": "photo_edit", "request_id": "req-12345678", "prompt": "", "edit_tier": "speed", "edit_preset": "rmbg,anime"}, [PNG], browser=False)
 
 
 class _Out:
@@ -108,6 +108,11 @@ class _Backend:
         self.inputs.append(photos[0][0])
         return _Out(PNG + bytes([len(self.systems)]))
 
+    async def vmodel(self, model, links, prompt="", **kw):   # VModel serves the `rmbg` / `erase` steps of a chain
+        self.vmodel_calls = getattr(self, "vmodel_calls", []) + [(model, links)]
+        self.inputs.append(b"vmodel")
+        return _Out(PNG + b"v")
+
     async def upscale(self, link):
         self.links.append(link)
         return _Out(PNG + b"u")
@@ -117,8 +122,16 @@ class _Storage:
     def save(self, data, mime):
         return "key"
 
+    def delete(self, key):
+        pass
+
 
 class ChainExecutionTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        env = mock.patch.dict(os.environ, {"WEB_SESSION_SECRET": "s" * 40, "WEB_BASE_URL": "https://example.test"})
+        env.start()
+        self.addCleanup(env.stop)
+
     def jobs(self, backend):
         import asyncio
         obj = WebJobs.__new__(WebJobs)
@@ -128,18 +141,18 @@ class ChainExecutionTests(unittest.IsolatedAsyncioTestCase):
     async def test_steps_run_one_after_another_and_are_charged_once_per_step(self):
         backend = _Backend()
         q = mock.Mock(credits=7, api_usd=Decimal("0.025"), model="m")
-        out = await self.jobs(backend)._edit_chain({"prompt": ""}, q, ["rmbg", "hd"], [(PNG, "image/png")])
+        out = await self.jobs(backend)._edit_chain({"prompt": ""}, q, ["anime", "rmbg"], [(PNG, "image/png")])
         self.assertEqual(out["stored"]["final"], 14)                       # never more than the reservation: 7 x 2 steps
         self.assertEqual(out["usd"], Decimal("0.050"))
-        self.assertEqual(len(backend.systems), 2)
-        self.assertIn("Remove the background", backend.systems[0])
-        self.assertEqual(backend.inputs[1], PNG + b"\x01")                 # step 2 edits the RESULT of step 1
+        self.assertEqual(len(backend.systems), 1)                          # `anime` runs on the LLM ...
+        self.assertEqual([m for m, _ in backend.vmodel_calls], [mc.BG_REMOVE_MODEL])   # ... `rmbg` on VModel, on the RESULT of step 1
+        self.assertTrue(backend.vmodel_calls[0][1]["ref_image"].startswith("https://example.test/api/public/job-input/"))
 
     async def test_a_failing_step_fails_the_whole_job_so_nothing_is_charged(self):
-        backend = _Backend(fail_at=1)
+        backend = _Backend(fail_at=0)
         q = mock.Mock(credits=7, api_usd=Decimal("0.025"), model="m")
         with self.assertRaises(RuntimeError):
-            await self.jobs(backend)._edit_chain({"prompt": ""}, q, ["rmbg", "hd"], [(PNG, "image/png")])
+            await self.jobs(backend)._edit_chain({"prompt": ""}, q, ["anime", "rmbg"], [(PNG, "image/png")])
 
     async def test_upscale_needs_a_signed_link(self):
         backend = _Backend()

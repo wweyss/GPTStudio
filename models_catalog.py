@@ -491,34 +491,41 @@ BG_REMOVE_MODEL = "vmodel/background-remover"
 UPSCALE_4K_MODEL = "vmodel/image-upscaler"
 TRY_ON_MODEL = "vmodel/try-on"
 CLOTHING_MODEL = "vmodel/ai-clothing-changer"
+HAIRSTYLE_MODEL = "vmodel/hairstyle-changer"
+WATERMARK_MODEL = "vmodel/image-watermark-remove"
 VMODEL_INPUTS = {FACESWAP_PHOTO_MODEL: ("ref_image", "ref_target"), FACESWAP_VIDEO_MODEL: ("ref_image", "ref_video"), TALKING_MODEL: ("ref_image", "ref_audio"),
-                 BG_REMOVE_MODEL: ("ref_image",), UPSCALE_4K_MODEL: ("ref_image",), TRY_ON_MODEL: ("ref_image", "ref_target"), CLOTHING_MODEL: ("ref_image",)}
+                 BG_REMOVE_MODEL: ("ref_image",), UPSCALE_4K_MODEL: ("ref_image",), TRY_ON_MODEL: ("ref_image", "ref_target"), CLOTHING_MODEL: ("ref_image",),
+                 HAIRSTYLE_MODEL: ("ref_image",), WATERMARK_MODEL: ("ref_image",)}
 VMODEL_PROMPT_REQUIRED = frozenset({"clothing_change"})   # the outfit description is the whole request; every other VModel prompt is optional
-VMODEL_DEFAULT_PROMPT = {"try_on": "studio outfit"}       # an empty optional prompt becomes this (else the model's title keeps the history readable)
+VMODEL_DEFAULT_PROMPT = {"try_on": "studio outfit", "hairstyle": "natural trendy hairstyle"}       # an empty optional prompt becomes this (else the model's title keeps the history readable)
 FACESWAP_SECONDS = (2, 30)   # target clip length (the price is its whole seconds); the provider's own limit is unverified, so the product cap is conservative
 TALKING_SECONDS = (2, 30)    # speech length of Talking Photo (flat price)
 FACESWAP_VIDEO_RATE = Decimal("0.008")
 DRIVE_MODELS = (MOTION_MODEL, FACESWAP_VIDEO_MODEL)   # a Trend card of these models carries a preloaded clip («Видео движения») and asks the user for the photo only
 IMAGE_WEB = (*IMAGE_WEB,
-    ModelSpec("faceswap_photo", "image", FACESWAP_PHOTO_MODEL, "Замена лица (Фото)", "image",
+    ModelSpec("faceswap_photo", "image", FACESWAP_PHOTO_MODEL, "Замена лица (Фото)", "vmodel_micro",
               "Замена лица (Фото) — перенесите лицо с одного фото на другое", "F", brand="face", hint="лицо с фото на фото",
-              fallback_usd=Decimal("0.004"), provider="vmodel", web_only=True, is_new=True),
+              fallback_usd=Decimal("0.004"), provider="vmodel", web_only=True, hidden=True, is_new=True),
 )
 IMAGE_WEB = (*IMAGE_WEB,
-    ModelSpec("bg_remove", "image", BG_REMOVE_MODEL, "Удаление фона (PNG)", "image", "Удаление фона (PNG) — чистый вырез товара или человека на прозрачном фоне",
-              "B", brand="face", hint="вырез на прозрачном фоне", fallback_usd=Decimal("0.002"), provider="vmodel", web_only=True, is_new=True),
-    ModelSpec("upscale_4k", "image", UPSCALE_4K_MODEL, "Улучшение качества 4K", "image", "Улучшение качества 4K — увеличение в 4 раза с восстановлением лиц",
-              "U", brand="face", hint="x4 и чёткие лица", fallback_usd=Decimal("0.005"), provider="vmodel", web_only=True, is_new=True),
-    ModelSpec("try_on", "image", TRY_ON_MODEL, "Примерка товара (Try-On)", "image", "Примерка товара — наденьте одежду с фото товара на фото модели",
-              "T", brand="face", hint="одежда с товара на модель", fallback_usd=Decimal("0.025"), provider="vmodel", web_only=True, is_new=True),
-    ModelSpec("clothing_change", "image", CLOTHING_MODEL, "Смена одежды (по промпту)", "image", "Смена одежды — опишите наряд, и человек на фото переоденется",
-              "C", brand="face", hint="новый наряд по описанию", fallback_usd=Decimal("0.020"), provider="vmodel", web_only=True, is_new=True),
+    ModelSpec("bg_remove", "image", BG_REMOVE_MODEL, "Удаление фона (PNG)", "vmodel_micro", "Удаление фона (PNG) — чистый вырез товара или человека на прозрачном фоне",
+              "B", brand="face", hint="вырез на прозрачном фоне", fallback_usd=Decimal("0.002"), provider="vmodel", web_only=True, hidden=True, is_new=True),
+    ModelSpec("upscale_4k", "image", UPSCALE_4K_MODEL, "Улучшение качества 4K", "vmodel_micro", "Улучшение качества 4K — увеличение в 4 раза с восстановлением лиц",
+              "U", brand="face", hint="x4 и чёткие лица", fallback_usd=Decimal("0.005"), provider="vmodel", web_only=True, hidden=True, is_new=True),
+    ModelSpec("try_on", "image", TRY_ON_MODEL, "Примерка товара (Try-On)", "vmodel_heavy", "Примерка товара — наденьте одежду с фото товара на фото модели",
+              "T", brand="face", hint="одежда с товара на модель", fallback_usd=Decimal("0.025"), provider="vmodel", web_only=True, hidden=True, is_new=True),
+    ModelSpec("clothing_change", "image", CLOTHING_MODEL, "Смена одежды (по промпту)", "vmodel_heavy", "Смена одежды — опишите наряд, и человек на фото переоденется",
+              "C", brand="face", hint="новый наряд по описанию", fallback_usd=Decimal("0.020"), provider="vmodel", web_only=True, hidden=True, is_new=True),
+    ModelSpec("hairstyle", "image", HAIRSTYLE_MODEL, "Примерка причёски", "vmodel_heavy", "Примерка причёски — новая причёска по описанию на вашем фото",
+              "H", brand="face", hint="новая причёска по описанию", fallback_usd=Decimal("0.0150"), provider="vmodel", web_only=True, hidden=True, is_new=True),
+    ModelSpec("watermark_remove", "image", WATERMARK_MODEL, "Удаление водяных знаков", "vmodel_micro", "Удаление водяных знаков — чистое фото без надписей и штампов",
+              "W", brand="face", hint="без водяных знаков", fallback_usd=Decimal("0.0050"), provider="vmodel", web_only=True, hidden=True, is_new=True),
 )
 VIDEO_WEB = (*VIDEO_WEB,
-    ModelSpec("faceswap_video", "video", FACESWAP_VIDEO_MODEL, "Замена лица (Видео)", "video",
+    ModelSpec("faceswap_video", "video", FACESWAP_VIDEO_MODEL, "Замена лица (Видео)", "vmodel_heavy",
               "Замена лица (Видео) — подставьте своё лицо в видео, звук сохраняется", "F", brand="face", hint="лицо в видео, звук сохраняется",
               fallback_usd=FACESWAP_VIDEO_RATE * 5, duration=5, provider="vmodel", group="faceswap", web_only=True, is_new=True),
-    ModelSpec("talking_photo", "video", TALKING_MODEL, "Говорящее фото (Lip Sync)", "video",
+    ModelSpec("talking_photo", "video", TALKING_MODEL, "Говорящее фото (Lip Sync)", "vmodel_heavy",
               "Говорящее фото — оживите портрет: персонаж говорит вашим голосом или речью", "T", brand="face", hint="фото говорит по аудио, 720p",
               fallback_usd=Decimal("0.025"), duration=5, resolution="720p", provider="vmodel", group="talking", web_only=True, is_new=True),
 )
@@ -863,11 +870,27 @@ EDIT_ACTIONS = {
 }
 MAX_EDIT_IMAGES = 2
 # Browser-only scenario of the photo editor that is not a prompt: a one-click Kie.ai upscale, sold as the `upscale` tier (flat price, see UPSCALE).
-UPSCALE_ACTION = ("🔍 Апскейл фото", "", False)
-BROWSER_EDIT_ACTIONS = {**EDIT_ACTIONS, "upscale": UPSCALE_ACTION}
+UPSCALE_ACTION = ("✨ Улучшить качество", "", False)
+# VModel-only scenarios of the browser editor (no LLM twin): photo-slot roles are the upload order (first photo = ref_image, second = ref_target).
+VMODEL_ONLY_ACTIONS = {"faceswap": ("🎭 Замена лица", "", False), "tryon": ("👗 Примерка одежды", "", False), "hairstyle": ("💇 Причёска", "", False)}
+BROWSER_EDIT_ACTIONS = {**EDIT_ACTIONS, "erase": ("🧹 Водяные знаки", EDIT_ACTIONS["erase"][1], False), "upscale": UPSCALE_ACTION, **VMODEL_ONLY_ACTIONS}
+VMODEL_ONLY_SLOTS = {"faceswap": "faceswap_photo", "tryon": "try_on", "hairstyle": "hairstyle"}
+VMODEL_PHOTOS = {"faceswap": 2, "tryon": 2, "hairstyle": 1, "rmbg": 1, "erase": 1, "clothes": 1, "hd": 1, "upscale": 1}   # exact photo count of a single VModel scenario
+VMODEL_EDIT_SLOTS = {"rmbg": "bg_remove", "upscale": "upscale_4k", "hd": "upscale_4k", "clothes": "clothing_change", "erase": "watermark_remove",
+                     **VMODEL_ONLY_SLOTS}   # scenario -> VModel slot: the ONLY path of these scenarios (a Kie x2 fallback exists for the upscale alone)
+
+
+def vmodel_edit_slot(form):
+    """VModel slot key of a single-scenario photo-editor request (None for a chain / a batch / the LLM scenarios `anime`, `bg`, `face`, `custom`)."""
+    steps = parse_edit_chain(form.get("edit_preset"))
+    if not steps or len(steps) != 1 or (form.get("count") or 1) > 1 or form.get("edit_tier") == "local":   # `local` = the internal in-browser cutout (no UI)
+        return None
+    return VMODEL_EDIT_SLOTS.get(steps[0])
+
+
 # Scenarios that may be combined in ONE job (multi-select in the browser): they need no text from the user and keep the subject, so they run one after
 # another on the previous result. Each step is one priced unit of the chosen tier (one reservation for all steps, one capture).
-CHAIN_PRESETS = ("erase", "rmbg", "hd", "anime")
+CHAIN_PRESETS = ("erase", "rmbg", "anime")   # `erase` and `rmbg` run on VModel inside a chain; `hd` is the upscale scenario and works alone
 MAX_CHAIN_STEPS = 3
 
 

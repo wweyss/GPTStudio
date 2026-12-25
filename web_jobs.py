@@ -332,7 +332,8 @@ class WebJobs:
     def resolve(self, form):
         action = form["action"]
         if action == "photo_edit":
-            return mc.edit_spec(form["edit_tier"]), True
+            slot = mc.vmodel_edit_slot(form)   # VModel is the only path of its scenarios; the tier spec serves anime / bg / face / custom and chains
+            return (mc.ALL[slot] if slot else mc.edit_spec(form["edit_tier"])), True
         if action == "generate":
             return mc.ALL[form["model"]], True
         return mc.TEXT_BY_KEY[form["model"]], mc.TEXT_BY_KEY[form["model"]].paid_only
@@ -374,7 +375,7 @@ class WebJobs:
                 return 400, {"ok": False, "error": "Для этого разрешения фото-референс не поддерживается: уберите фото или выберите другое разрешение."}
         if mc.needs_fal(spec) and not fal_client.enabled():
             return 503, {"ok": False, "error": fal_client.UNAVAILABLE}
-        if form["action"] == "photo_edit" and form.get("edit_tier") == "upscale" and not signed_input.sign("probe"):
+        if form["action"] == "photo_edit" and (form.get("edit_tier") == "upscale" or getattr(spec, "provider", "") == "vmodel") and not signed_input.sign("probe"):
             return 503, {"ok": False, "error": "Апскейл временно недоступен."}   # Kie fetches the photo by a signed link: no WEB_SESSION_SECRET, no link
         if getattr(spec, "provider", "") == "suno" and not mc.suno_enabled():
             return 503, {"ok": False, "error": "Suno временно недоступна. Выберите другую модель."}
@@ -847,10 +848,11 @@ class WebJobs:
         usd, estimated = Decimal(0), False
         for key in steps:
             system = mc.EDIT_ACTIONS[key][1]
-            if job["prompt"] and key == "erase":
-                system += "\n\nUser instruction: " + job["prompt"]   # only «Убрать лишнее» takes the user's words (which objects)
             async with self._api_slots:
-                out = await self.backend.edit(q.model, system, current)
+                if key in ("rmbg", "erase"):
+                    out = await self._vmodel_step(mc.VMODEL_EDIT_SLOTS[key], current[0])   # VModel: a true transparent cutout / watermark removal
+                else:
+                    out = await self.backend.edit(q.model, system, current)
             reported = getattr(out, "api_usd", None)
             usd += reported or q.api_usd   # actual cost of the step when the provider reports it
             estimated = estimated or not reported
@@ -862,6 +864,8 @@ class WebJobs:
     async def _provide_photo_edit(self, job, spec, q, params):
         if spec.provider == "local":
             return self._provide_local_cutout(q, params)
+        if spec.provider == "vmodel":
+            return await self._provide_vmodel_edit(job, spec, q, params)
         steps = mc.parse_edit_chain(params["edit_preset"]) or []
         if steps == ["upscale"]:
             return await self._provide_upscale(job, spec, q, params)
@@ -879,6 +883,45 @@ class WebJobs:
         async with self._api_slots:
             out = await self.backend.edit(q.model, system, photos)
         return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
+
+    async def _provide_vmodel_edit(self, job, spec, q, params):
+        """A single-scenario photo-editor job served by VModel: the stored photos (upload order = spec.inputs) go out as signed 15-minute links. A one-click
+        upscale falls back to Kie.ai when VModel failed BEFORE the task was created (nothing was paid); after that a lost task is reconciliation."""
+        inputs = params.get("inputs") or []
+        links = {}
+        for role, item in zip(spec.inputs, inputs):
+            link = signed_input.url(item["key"])
+            if not link:
+                raise AIError("Сервис временно недоступен.")
+            links[role] = link
+        if len(inputs) != len(spec.inputs):
+            raise AIError("Исходное фото недоступно.")
+        created = []
+
+        async def remember(task_id):
+            created.append(task_id)
+            await self._remember(job)(task_id)
+        try:
+            out = await self._call(self.backend.vmodel, spec.model, links, job["prompt"], on_request=remember, resume=job.get("provider_task_id") or None)
+        except (AIError, TransientError) as error:
+            if params.get("edit_preset") != "upscale" or created or isinstance(error, UnknownOutcome) or not signed_input.sign("probe"):
+                raise
+            log.warning("vmodel upscale failed before a task existed (%s): Kie upscale fallback", type(error).__name__)
+            return await self._provide_upscale(job, mc.UPSCALE, q, params)
+        reported = getattr(out, "api_usd", None)
+        return self._media(out.data, self._sniff(out.data, "image/png"), "gpt-studio.png", q, reported, await self.actual_credits(spec, q, reported))
+
+    async def _vmodel_step(self, slot, photo):
+        """One VModel scenario inside a chain: the previous result is stored for a signed link, processed, and the temporary file removed."""
+        spec = mc.ALL[slot]
+        key = self.storage.save(photo[0], photo[1])
+        try:
+            link = signed_input.url(key)
+            if not link:
+                raise AIError("Сервис временно недоступен.")
+            return await self.backend.vmodel(spec.model, {"ref_image": link}, "")
+        finally:
+            self.storage.delete(key)
 
     def _provide_local_cutout(self, q, params):
         """The browser already cut the photo out: check it really is a transparent PNG and keep it. No provider call, actual cost 0."""

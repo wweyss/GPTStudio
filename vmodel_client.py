@@ -47,6 +47,8 @@ VERSIONS = {
     "vmodel/image-upscaler": "42fed1c4974146d4d2414e2be2c5277c7fcf05fcc3a73abf41610695738c1d7b",
     "vmodel/try-on": "0513734a452173b8173e907e3a59d19a36266e55b48528559432bd95c7d730d9",
     "vmodel/ai-clothing-changer": "5a29c18a8f4c49c2a421e28d542d414a7b517f0f5c417b096127c85c51b93079",
+    "vmodel/hairstyle-changer": "b95bfa1314b6f87be8b5a88775be934b2cbb6d8d577425910eb09ba3fbd22588",
+    "vmodel/image-watermark-remove": "e384b26f8f50e2b99b66b60932f963783b5d6945f2c525c16a468c8971a932d6",
 }
 # catalog slot role -> VModel input field. NOTE the provider's own naming of the video swap: `target` is the donor face, `source` the video.
 INPUT_FIELDS = {
@@ -57,9 +59,12 @@ INPUT_FIELDS = {
     "vmodel/image-upscaler": {"ref_image": "image"},
     "vmodel/try-on": {"ref_image": "human_img", "ref_target": "garm_img"},
     "vmodel/ai-clothing-changer": {"ref_image": "image"},
+    "vmodel/hairstyle-changer": {"ref_image": "image"},
+    "vmodel/image-watermark-remove": {"ref_image": "image"},
 }
 # model -> (input field, default when the prompt is empty; None = the prompt is required)
-PROMPT_FIELDS = {"vmodel/try-on": ("garment_des", "studio outfit"), "vmodel/ai-clothing-changer": ("prompt", None)}
+PROMPT_FIELDS = {"vmodel/try-on": ("garment_des", "studio outfit"), "vmodel/ai-clothing-changer": ("prompt", None),
+                 "vmodel/hairstyle-changer": ("hairstyle", "natural trendy hairstyle")}
 FIXED_INPUT = {
     "vmodel/video-face-swap-pro": {"disable_safety_checker": True},
     "vmodel/talking-photo": {"resolution": "720"},
@@ -156,11 +161,12 @@ async def _create(session, model, body):
         raise TransientError("Не удалось запустить генерацию. Попробуйте позже.") from None
     except (aiohttp.ClientError, TimeoutError):
         raise UnknownOutcome("Сервис генерации не подтвердил запуск.") from None
+    code = reply.get("code") if isinstance(reply, dict) else None
     task = _result_dict(reply)
     task_id = task.get("task_id") or task.get("id")
-    if not isinstance(task_id, str) or not TASK_ID.fullmatch(task_id):
-        code = reply.get("code") if isinstance(reply, dict) else None
-        raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"vmodel create without task id (code {code}): {str(reply)[:200]}")
+    if (code is not None and code != 200) or not isinstance(task_id, str) or not TASK_ID.fullmatch(task_id):
+        message = reply.get("message") if isinstance(reply, dict) else ""
+        raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"vmodel create failed (code {code}): {message or str(reply)[:200]}")
     return task_id
 
 
@@ -187,7 +193,10 @@ async def _wait(session, task_id, deadline, interval):
                 if response.status != 200:
                     log.warning("vmodel status HTTP %s", response.status)
                     raise AIError("Не удалось получить статус генерации.")
-                task = _result_dict(await response.json())
+                reply = await response.json()
+                if isinstance(reply, dict) and reply.get("code") not in (None, 200):
+                    raise _raw_error(FAILED, f"vmodel status code {reply.get('code')}: {reply.get('message') or ''}")
+                task = _result_dict(reply)
             errors, failing_since = 0, None
         except (TransientError, aiohttp.ClientError, TimeoutError, ValueError):
             errors += 1

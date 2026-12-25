@@ -75,7 +75,7 @@ class PublicCatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         body = await response.json()
         self.assertEqual((body["ok"], body["items"], body["c"][0][:2]), (True, items, ["flux", 5]))
-        self.assertEqual(len(body["edit_presets"]), 9)   # + the browser-only «Апскейл» scenario
+        self.assertEqual(len(body["edit_presets"]), 12)   # + the browser-only «Апскейл» and VModel «Замена лица» / «Примерка одежды» / «Причёска» scenarios
         self.assertEqual(body["max_edit_images"], 2)
         self.assertNotIn("balance", str(body))
         self.assertEqual((await client.post("/api/miniapp/catalog")).status, 405)

@@ -31,7 +31,10 @@ VERSIONS = {mc.FACESWAP_PHOTO_MODEL: "a3c8d261fd14126eececf9812b52b40811e9ed557c
             mc.BG_REMOVE_MODEL: "95fcc2a26d3899cd6c2691c900465aaeff466285a65c14638cc5f36f34befaf1",
             mc.UPSCALE_4K_MODEL: "42fed1c4974146d4d2414e2be2c5277c7fcf05fcc3a73abf41610695738c1d7b",
             mc.TRY_ON_MODEL: "0513734a452173b8173e907e3a59d19a36266e55b48528559432bd95c7d730d9",
-            mc.CLOTHING_MODEL: "5a29c18a8f4c49c2a421e28d542d414a7b517f0f5c417b096127c85c51b93079"}
+            mc.CLOTHING_MODEL: "5a29c18a8f4c49c2a421e28d542d414a7b517f0f5c417b096127c85c51b93079",
+            mc.HAIRSTYLE_MODEL: "b95bfa1314b6f87be8b5a88775be934b2cbb6d8d577425910eb09ba3fbd22588",
+            mc.WATERMARK_MODEL: "e384b26f8f50e2b99b66b60932f963783b5d6945f2c525c16a468c8971a932d6"}
+HAIR, WM = "hairstyle", "watermark_remove"
 BG, UP, TRY, CLOTH = "bg_remove", "upscale_4k", "try_on", "clothing_change"
 
 
@@ -146,6 +149,30 @@ class Client(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kw["proxy"], "http://xray:1080")
         self.assertEqual(kw["headers"], {"Authorization": "Bearer tok-secret-value"})
 
+    async def test_create_rejects_a_non_200_code_or_a_missing_task_id_with_the_message(self):
+        for reply in ({"code": 401, "result": {"task_id": "task-12345"}, "message": "bad token"}, {"code": 200, "result": {}}, {"code": 200, "message": "x"}):
+            with self.assertRaises(ai_provider.AIError) as ctx:
+                await vmodel_client._create(FakeSession(posts=[FakeResponse(200, reply)]), mc.TALKING_MODEL, {})
+            self.assertTrue(ctx.exception.raw.startswith("vmodel create failed"), reply)
+        with self.assertRaises(ai_provider.AIError) as ctx:
+            await vmodel_client._create(FakeSession(posts=[FakeResponse(200, {"code": 402, "message": "insufficient balance"})]), mc.TALKING_MODEL, {})
+        self.assertTrue(vmodel_client.is_funds_error(ctx.exception))
+
+    async def test_status_output_may_be_a_string_or_a_list_and_a_bad_code_fails(self):
+        for output in ("https://cdn.example.com/a.png", ["https://cdn.example.com/a.png"]):
+            task = await vmodel_client._wait(FakeSession(gets=[FakeResponse(200, {"code": 200, "result": {"task_id": "t-123456", "status": "succeeded", "output": output}})]), "t-123456", 5, 0)
+            self.assertEqual(vmodel_client._output_url(task), "https://cdn.example.com/a.png")
+        with self.assertRaises(ai_provider.AIError):
+            await vmodel_client._wait(FakeSession(gets=[FakeResponse(200, {"code": 500, "message": "boom"})]), "t-123456", 5, 0)
+        for state in ("failed", "canceled"):
+            with self.assertRaises(ai_provider.AIError):
+                await vmodel_client._wait(FakeSession(gets=[FakeResponse(200, {"code": 200, "result": {"status": state, "error": "x"}})]), "t-123456", 5, 0)
+
+    def test_hairstyle_and_watermark_inputs(self):
+        self.assertEqual(vmodel_client.build_input(mc.HAIRSTYLE_MODEL, {"ref_image": "https://a/p.png"}), {"image": "https://a/p.png", "hairstyle": "natural trendy hairstyle"})
+        self.assertEqual(vmodel_client.build_input(mc.HAIRSTYLE_MODEL, {"ref_image": "https://a/p.png"}, "каре")["hairstyle"], "каре")
+        self.assertEqual(vmodel_client.build_input(mc.WATERMARK_MODEL, {"ref_image": "https://a/p.png"}, "ignored"), {"image": "https://a/p.png"})
+
     async def test_create_outcomes(self):
         for status, error in ((429, ai_provider.TransientError), (503, ai_provider.TransientError), (500, ai_provider.UnknownOutcome), (502, ai_provider.UnknownOutcome)):
             with self.assertRaises(error, msg=status):
@@ -218,6 +245,33 @@ class Catalog(unittest.TestCase):
         self.assertEqual({k: cat_spec(k).fallback_usd for k in (BG, UP, TRY, CLOTH)}, {BG: Decimal("0.002"), UP: Decimal("0.005"), TRY: Decimal("0.025"), CLOTH: Decimal("0.020")})
         self.assertEqual(mc.VMODEL_PROMPT_REQUIRED, {CLOTH})
 
+    def test_utility_slots_are_hidden_from_the_picker_but_stay_in_the_registry(self):
+        for key in (BG, UP, TRY, CLOTH, PHOTO, HAIR, WM):
+            self.assertTrue(cat_spec(key).hidden, key)
+            self.assertIn(key, mc.ALL)
+        for key in (VIDEO, TALK):
+            self.assertFalse(cat_spec(key).hidden, key)
+        self.assertEqual((cat_spec(HAIR).title, cat_spec(HAIR).model, cat_spec(HAIR).fallback_usd), ("Примерка причёски", mc.HAIRSTYLE_MODEL, Decimal("0.0150")))
+        self.assertEqual((cat_spec(WM).title, cat_spec(WM).model, cat_spec(WM).fallback_usd), ("Удаление водяных знаков", mc.WATERMARK_MODEL, Decimal("0.0050")))
+
+    def test_scenarios_route_to_vmodel_slots(self):
+        one = [("x", "image/png")]
+        for preset, prompt, slot in (("rmbg", "", BG), ("upscale", "", UP), ("hd", "", UP), ("clothes", "рубашка", CLOTH), ("erase", "", WM), ("erase", "убери человека", WM), ("hairstyle", "", HAIR)):
+            self.assertEqual(mc.vmodel_edit_slot({"edit_preset": preset, "prompt": prompt, "images": one}), slot, preset)
+        two = one * 2
+        self.assertEqual(mc.vmodel_edit_slot({"edit_preset": "faceswap", "images": two}), PHOTO)
+        self.assertEqual(mc.vmodel_edit_slot({"edit_preset": "tryon", "images": two}), TRY)
+        for form in ({"edit_preset": "anime", "images": one}, {"edit_preset": "bg", "images": one, "prompt": "лес"}, {"edit_preset": "rmbg,erase", "images": one}, {"edit_preset": "rmbg", "images": one, "count": 2}):
+            self.assertIsNone(mc.vmodel_edit_slot(form), form)
+        self.assertEqual(mc.CHAIN_PRESETS, ("erase", "rmbg", "anime"))
+
+    def test_editor_ribbon_has_the_new_scenarios(self):
+        for key in ("faceswap", "tryon", "hairstyle", "upscale"):
+            self.assertIn(key, mc.BROWSER_EDIT_ACTIONS)
+        self.assertNotIn("faceswap", mc.EDIT_ACTIONS)   # the Telegram bot never offers them
+        self.assertEqual(mc.parse_edit_chain("faceswap"), ["faceswap"])
+        self.assertIsNone(mc.parse_edit_chain("faceswap,rmbg"))
+
     def test_three_vmodel_slots_with_exactly_their_inputs(self):
         for key, model, kind, inputs in ((PHOTO, mc.FACESWAP_PHOTO_MODEL, "image", ("ref_image", "ref_target")),
                                          (VIDEO, mc.FACESWAP_VIDEO_MODEL, "video", ("ref_image", "ref_video")),
@@ -237,7 +291,7 @@ class Catalog(unittest.TestCase):
         prices = {s.key: {} for s in mc.CATALOG}
         with mock.patch.object(main, "telegram_jobs", object()):
             for kind in ("image", "video"):
-                self.assertFalse({s.key for s in main.telegram_models(kind, prices)} & {PHOTO, VIDEO, TALK, BG, UP, TRY, CLOTH}, kind)
+                self.assertFalse({s.key for s in main.telegram_models(kind, prices)} & {PHOTO, VIDEO, TALK, BG, UP, TRY, CLOTH, HAIR, WM}, kind)
 
 
 class Pricing(unittest.IsolatedAsyncioTestCase):
@@ -251,25 +305,35 @@ class Pricing(unittest.IsolatedAsyncioTestCase):
 
     async def test_coins_come_from_the_standard_margin_formula(self):
         photo, talk = await self.quote(PHOTO), await self.quote(TALK)
-        self.assertEqual((photo.api_usd, photo.credits), (Decimal("0.004"), pricing.fixed_price(Decimal("0.004"), Decimal(90), "image")))
-        self.assertEqual((talk.api_usd, talk.credits), (Decimal("0.025"), pricing.fixed_price(Decimal("0.025"), Decimal(90), "video")))
+        self.assertEqual((photo.api_usd, photo.credits), (Decimal("0.004"), pricing.fixed_price(Decimal("0.004"), Decimal(90), "vmodel_micro")))
+        self.assertEqual((talk.api_usd, talk.credits), (Decimal("0.025"), pricing.fixed_price(Decimal("0.025"), Decimal(90), "vmodel_heavy")))
         self.assertTrue(photo.available and talk.available)
-        for key, usd in ((BG, "0.002"), (UP, "0.005"), (TRY, "0.025"), (CLOTH, "0.020")):
+        for key, usd in ((BG, "0.002"), (UP, "0.005"), (TRY, "0.025"), (CLOTH, "0.020"), (HAIR, "0.0150"), (WM, "0.0050")):
             q = await self.quote(key)
-            self.assertEqual((q.api_usd, q.credits), (Decimal(usd), pricing.fixed_price(Decimal(usd), Decimal(90), "image")), key)
+            self.assertEqual((q.api_usd, q.credits), (Decimal(usd), pricing.fixed_price(Decimal(usd), Decimal(90), cat_spec(key).category)), key)
 
     async def test_video_is_billed_per_whole_second_of_the_target_clip(self):
         for seconds, billed in ((10, 10), (4.2, 5), (0, 2), (1, 2), (99, 30)):
             q = await self.quote(VIDEO, seconds)
             self.assertEqual(q.api_usd, Decimal("0.008") * billed, seconds)
-            self.assertEqual(q.credits, pricing.fixed_price(Decimal("0.008") * billed, Decimal(90), "video"))
+            self.assertEqual(q.credits, pricing.fixed_price(Decimal("0.008") * billed, Decimal(90), "vmodel_heavy"))
         self.assertLess((await self.quote(VIDEO, 5)).credits, (await self.quote(VIDEO, 20)).credits)
 
     async def test_every_price_keeps_the_margin_watchdog_green(self):
-        for key, seconds in ((PHOTO, 0), (TALK, 0), (VIDEO, 2), (VIDEO, 30), (BG, 0), (UP, 0), (TRY, 0), (CLOTH, 0)):
+        for key, seconds in ((PHOTO, 0), (TALK, 0), (VIDEO, 2), (VIDEO, 30), (BG, 0), (UP, 0), (TRY, 0), (CLOTH, 0), (HAIR, 0), (WM, 0)):
             q = await self.quote(key, seconds)
             row = margin_watchdog.evaluate({"credits_charged": q.credits, "api_usd": q.api_usd}, Decimal(90))
             self.assertEqual(row["anomalies"], [], (key, seconds, row["gross_margin_pct"]))
+
+    async def test_net_margin_bands(self):
+        """Net margin = watchdog formula with the 12.5 % top-up fee: micro-utilities 90-95 %, heavier models 70-85 %."""
+        def net(q):
+            revenue = Decimal(q.credits) * pricing.NET_RUB_PER_CREDIT * margin_watchdog.TOPUP_NET_FACTOR
+            return (revenue - q.api_usd * 90) / revenue * 100
+        for key in (BG, WM, UP, PHOTO):
+            self.assertTrue(90 <= net(await self.quote(key)) <= 95, key)
+        for key, seconds in ((VIDEO, 2), (VIDEO, 30), (TALK, 0), (TRY, 0), (CLOTH, 0), (HAIR, 0)):
+            self.assertTrue(70 <= net(await self.quote(key, seconds)) <= 85, (key, seconds))
 
     async def test_unavailable_without_a_token(self):
         with mock.patch.dict(os.environ, {"VMODEL_API_TOKEN": ""}):
@@ -322,6 +386,20 @@ class Form(unittest.TestCase):
     def test_other_models_reject_the_target_slot(self):
         with self.assertRaises(mini_app.FormError):
             mini_app.validate_form(fields("seedance_flash", prompt="p"), [], browser=True, refs={"ref_target": PNG})
+
+
+class EditorForms(unittest.TestCase):
+    def form(self, preset, n, prompt="", **extra):
+        return mini_app.validate_form({"action": "photo_edit", "edit_tier": "upscale" if preset == "upscale" else "speed", "edit_preset": preset, "prompt": prompt,
+                                       "request_id": "req-12345678", **extra}, [PNG] * n, browser=True)
+
+    def test_exact_photo_counts_of_the_vmodel_scenarios(self):
+        for preset, n in (("faceswap", 2), ("tryon", 2), ("hairstyle", 1), ("rmbg", 1), ("erase", 1), ("clothes", 1), ("upscale", 1)):
+            self.assertEqual(self.form(preset, n, "платье" if preset == "clothes" else "")["edit_preset"], preset)
+            with self.assertRaises(mini_app.FormError, msg=preset):
+                self.form(preset, 1 if n == 2 else 2, "платье" if preset == "clothes" else "")
+        with self.assertRaises(mini_app.FormError):
+            self.form("hairstyle", 1, count="2")
 
 
 class ImageUtilityForms(unittest.TestCase):
@@ -409,6 +487,56 @@ class Jobs(JobCase):
             self.quotes.append(kw)
             return SimpleNamespace(available=True, credits=7, model=spec.model, api_usd=Decimal("0.01"), live_rates=False)
         self.backend.vmodel, self.backend.quote = vmodel, quote
+
+    def edit_form(self, preset, n=1, prompt="", tier="speed"):
+        fd = self.form(action="photo_edit", model=None, edit_tier="upscale" if preset == "upscale" else tier, edit_preset=preset, prompt=prompt)
+        for i in range(n):
+            fd.add_field("images[]", PNG, filename=f"{i}.png", content_type="image/png")
+        return fd
+
+    async def run_edit(self, *args, **kw):
+        r = await self.post(self.edit_form(*args, **kw))
+        self.assertEqual(r.status, 202, await r.text())
+        gid = (await r.json())["generation_id"]
+        await self.settle()
+        return self.db.by_id[gid]
+
+    async def test_single_scenarios_run_on_vmodel_only(self):
+        self.backend.edit = mock.AsyncMock(side_effect=AssertionError("no LLM path"))
+        for preset, prompt, n, model, slot, roles in (("rmbg", "", 1, mc.BG_REMOVE_MODEL, BG, ["ref_image"]), ("erase", "убери человека", 1, mc.WATERMARK_MODEL, WM, ["ref_image"]),
+                                                      ("clothes", "чёрный костюм", 1, mc.CLOTHING_MODEL, CLOTH, ["ref_image"]), ("hairstyle", "каре", 1, mc.HAIRSTYLE_MODEL, HAIR, ["ref_image"]),
+                                                      ("faceswap", "", 2, mc.FACESWAP_PHOTO_MODEL, PHOTO, ["ref_image", "ref_target"]), ("tryon", "", 2, mc.TRY_ON_MODEL, TRY, ["ref_image", "ref_target"]),
+                                                      ("upscale", "", 1, mc.UPSCALE_4K_MODEL, UP, ["ref_image"])):
+            row = await self.run_edit(preset, n, prompt)
+            self.assertEqual((row["status"], row["model_slot"], self.seen["model"], sorted(self.seen["links"])), ("succeeded", slot, model, roles), preset)
+            self.assertTrue(all(v.startswith("https://example.test/api/public/job-input/") for v in self.seen["links"].values()))
+        self.assertEqual(self.seen["prompt"], "")
+
+    async def test_upscale_falls_back_to_kie_only_before_a_task_exists(self):
+        async def kie(link):
+            return SimpleNamespace(data=PNG, filename="k.png", api_usd=None)
+        self.backend.upscale = kie
+
+        async def broken(model, links, prompt="", on_request=None, resume=None):
+            raise ai_provider.TransientError("down")
+        self.backend.vmodel = broken
+        self.assertEqual((await self.run_edit("upscale"))["status"], "succeeded")
+
+        async def after_task(model, links, prompt="", on_request=None, resume=None):
+            await on_request("vmodel:task-12345")
+            raise ai_provider.AIError("failed after creation")
+        self.backend.vmodel = after_task
+        self.assertEqual((await self.run_edit("upscale"))["status"], "failed")
+
+    async def test_a_chain_runs_rmbg_and_erase_on_vmodel_and_anime_on_the_llm(self):
+        calls = []
+
+        async def edit(model, system, photos):
+            calls.append("llm")
+            return SimpleNamespace(data=PNG, filename="e.png", api_usd=None)
+        self.backend.edit = edit
+        row = await self.run_edit("erase,rmbg,anime")
+        self.assertEqual((row["status"], calls, self.seen["model"]), ("succeeded", ["llm"], mc.BG_REMOVE_MODEL))
 
     def swap_form(self, model, **parts):
         fd = self.form(model=model, prompt="")

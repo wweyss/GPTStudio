@@ -41,13 +41,16 @@ MARGINS = {
     "video": Decimal("0.48"),
     "music": Decimal("0.68"),
     "voice": Decimal("0.68"),
+    # VModel.ai: micro-utilities ($0.002-$0.005 per run) keep ~90 % NET margin (watchdog formula: top-up fee 12.5 %), heavier models ~75 %.
+    "vmodel_micro": Decimal("0.89"),
+    "vmodel_heavy": Decimal("0.73"),
 }
 # Category minimum charge in credits (mass text 1.00 RUB, flagship text 2.00 RUB). A flagship ANSWER is floored by its length preset instead (LENGTH_MIN).
 CATEGORY_MIN = {"mass_text": 10, "flagship_text": 20}
 # Flagship answer floor per length preset: Short 2 RUB, Standard 3 RUB, Long 4 RUB.
 LENGTH_MIN = {"short": 20, "medium": 30, "long": 40}
 # Categories that may only be paid from paid_credits.
-PAID_ONLY_CATEGORIES = {"flagship_text", "image", "image_pro", "image_value", "video", "music", "voice"}
+PAID_ONLY_CATEGORIES = {"flagship_text", "image", "image_pro", "image_value", "video", "music", "voice", "vmodel_micro", "vmodel_heavy"}
 # Any billable operation costs at least one credit (a rounding floor, not a price list).
 MIN_CHARGE = 1
 # Token volumes used to derive the "from X" start price of a text request.
