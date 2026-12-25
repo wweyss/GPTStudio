@@ -2001,7 +2001,9 @@ html body .mppanel.famp,html body .famsub,html body .mpick:not(.fam) .mppanel{ba
 @media (min-width:900px){.reel-stage+.reel-stage::before{content:'›';position:absolute;left:-12px;top:50%;transform:translate(-50%,-50%);color:var(--copper2);font-size:22px;line-height:1}}
 @media (max-width:899px){.reel-vert{height:280px}}
 .reel-scene-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
-.reel.tl{max-width:1040px}.reel-badge{align-self:flex-start;margin:0;padding:6px 14px;border-radius:999px;border:1px solid rgba(var(--ac),.35);background:rgba(var(--ac),.12);color:var(--copper2);font-size:13px;font-weight:600;box-shadow:0 0 18px rgba(var(--ac),.25)}.reel-badge[hidden]{display:none}
+.reel.tl{max-width:1040px}
+.tl-start{cursor:pointer}.tl-start input{display:none}
+@media (min-width:1024px){.reel.reel-wide,.mkt.reel-wide{width:100%;max-width:1400px;padding-left:24px;padding-right:24px}}.reel-badge{align-self:flex-start;margin:0;padding:6px 14px;border-radius:999px;border:1px solid rgba(var(--ac),.35);background:rgba(var(--ac),.12);color:var(--copper2);font-size:13px;font-weight:600;box-shadow:0 0 18px rgba(var(--ac),.25)}.reel-badge[hidden]{display:none}
 .tl{display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:20px;background:rgba(255,255,255,.03)}
 .tl-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}.tl-head h2{margin:0;font-size:17px}.tl-tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .tl-fade{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}.tl-fade input{min-height:0}
@@ -3503,7 +3505,7 @@ const MKT_NICHE=[['Одежда / Обувь','Стильная новинка',
 const MKT_THEME=[['glass','Тёмное стекло',{box:'rgba(14,16,22,.72)',line:'rgba(255,255,255,.24)',text:'#f4efe9',bd:'#ff923f',bdt:'#1a0f05'}],['wb','Яркий WB',{box:'#8f1ec7',line:'#cb11ab',text:'#ffffff',bd:'#ff3d71',bdt:'#ffffff'}],['ozon','Стиль Ozon',{box:'#005bff',line:'#4d8aff',text:'#ffffff',bd:'#f91155',bdt:'#ffffff'}]];
 const MKT_GEN=['banana_pro','banana3','gpt_image'];
 const MKT_VISION='Ты копирайтер маркетплейсов Wildberries и Ozon. По фото товара верни ТОЛЬКО JSON без пояснений: {"headline":"заголовок до 30 символов","badge":"бейдж капсом до 14 символов","usp":["выгода до 28 символов","выгода до 28 символов","выгода до 28 символов"]}. Не выдумывай характеристики, которых не видно на фото: пиши общие понятные выгоды.';
-function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],root=el('div',{className:'mkt'}),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],root=el('div',{className:'mkt reel-wide'}),sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const st={photo:null,blob:null,gen:false,img:null,url:'',on:true,theme:'glass',bg:'minimal',niche:'',gm:'',tm:'',busy:false,text:{head:'',badge:'',u0:'',u1:'',u2:''},pos:{head:[.5,.92],badge:[.24,.06],u0:[.25,.22],u1:[.75,.5],u2:[.25,.76]}};
  const cv=el('canvas',{className:'mkt-cv',width:W,height:H,'aria-label':'Предпросмотр карточки 3:4. Плашки можно перетаскивать'}),ctx=cv.getContext('2d'),rects={},lock=[],inp={};
  const msg=el('div',{className:'mkt-msg err',role:'status'}),say=t=>{msg.textContent=t||''},cat=k=>state.catalog.find(m=>m.key===k&&!m.unavailable&&!m.soon);
@@ -3585,7 +3587,7 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge'],
   el('h2',{textContent:'3. Инфографика и УТП'}),tsel,fb,head,badge,el('div',{className:'mkt-usp'},...u),pl,go,msg,
   el('p',{className:'muted',textContent:'Фото и тексты обрабатываются сторонними нейросетевыми сервисами. Загружайте только изображения, на которые у вас есть права.'})));
  root.append(el('h1',{textContent:'Карточки WB / Ozon'}),el('p',{className:'muted',textContent:'Продающая карточка 3:4 (900×1200 px): фон и подиум, инфографика и УТП.'}),el('div',{className:'mkt-grid'},left,right));v.append(root);price();draw()}
-function reelView(v){const st=reelLoad(),root=el('div',{className:'reel'}),nav=el('ol',{className:'reel-steps','aria-label':'Шаги'}),body=el('div',{className:'reel-body'});let run=0;
+function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wide'}),nav=el('ol',{className:'reel-steps','aria-label':'Шаги'}),body=el('div',{className:'reel-body'});let run=0;
  const title=el('h1'),badge=el('p',{className:'reel-badge',textContent:'Интерактивный монтаж · Склейка сцен · Смена моделей на ходу'}),lead=el('p',{className:'muted reel-lead',textContent:'Готовый ролик с озвучкой, музыкой и субтитрами из одной идеи: нейросеть напишет сценарий, нарисует кадры, оживит сцены и смонтирует видео.'});
  root.append(title,badge,lead,nav,body);v.append(root);
  const keep=()=>reelSave(st),alive=my=>my===run&&root.isConnected;
@@ -3652,9 +3654,9 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel'}),nav=e
  // === Таймлайн сцен (reel_scene / reel_stitch): every scene is its own job on a model chosen for it; the next scene starts from the last frame of the previous clip ===
  const tlStore=()=>st.tl||(st.tl={ratio:st.ratio||'9:16',fade:false,scenes:[]});
  const modeSwitch=()=>{const seg=el('div',{className:'mseg',role:'radiogroup','aria-label':'Режим'});[['idea','Сценарий из идеи'],['tl','Таймлайн сцен (Ручная сборка)']].forEach(([k,t])=>{const on=(st.tab==='tl')===(k==='tl');seg.append(el('button',{type:'button',role:'radio',className:'mseg-b',textContent:t,'aria-checked':String(on),onclick:()=>{if(on)return;st.tab=k;keep();draw()}}))});return seg};
- async function gen(f,id){const fd=new FormData();Object.entries(f).forEach(([k,x])=>fd.append(k,x));fd.append('request_id',id);let r=null,j={};try{r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});j=await r.json()}catch(e){}
+ async function gen(f,id,file){const fd=new FormData();Object.entries(f).forEach(([k,x])=>fd.append(k,x));if(file)fd.append('images[]',file,file.name||'start.png');fd.append('request_id',id);let r=null,j={};try{r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});j=await r.json()}catch(e){}
   return{ok:!!r&&r.status===202&&!!j.generation_id,status:r?r.status:0,id:j.generation_id&&String(j.generation_id),error:j.error||'Нет связи с сервисом. Повторите тот же запрос.'}}
- function tlView(){steps(0);const T=tlStore(),ms=state.catalog.filter(m=>m.kind==='video'&&!m.unavailable&&!m.soon&&!m.hidden&&(m.inputs||[]).includes('start_frame')),qc={},live=new Set(),my=run;
+ function tlView(){steps(0);const T=tlStore(),starts=new Map(),ms=state.catalog.filter(m=>m.kind==='video'&&!m.unavailable&&!m.soon&&!m.hidden&&(m.inputs||[]).includes('start_frame')),qc={},live=new Set(),my=run;
   const box=el('div',{className:'tl'}),sec=s=>s.secs||(ms.find(x=>x.key===s.model)||{}).seconds||5,when=()=>alive(my)&&box.isConnected;
   const fresh=p=>({id:rid(),prompt:'',model:(p&&p.model)||(ms[0]||{}).key||'',cont:!!p,state:'idle'});
   if(!T.scenes.length)T.scenes.push(fresh());T.scenes.forEach(s=>{if(!s.model||!ms.some(m=>m.key===s.model))s.model=(ms[0]||{}).key||''});
@@ -3669,9 +3671,9 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel'}),nav=e
   const launch=async(s,i)=>{const prev=i>0&&s.cont?T.scenes[i-1]:null;
    if(!s.prompt.trim()){s.err='Опишите, что происходит в сцене.';paint();return}
    if(prev&&!prev.clip){s.err='Сначала создайте предыдущую сцену: её последний кадр станет началом этой.';paint();return}
-   const f={action:'reel_scene',prompt:s.prompt.trim(),model:s.model,ratio:T.ratio};if(prev)f.prev=String(prev.clip);else if(s.src)Object.assign(f,{draft:String(s.src.draft),scene:String(s.src.scene)});
-   const sig=JSON.stringify(f);if(s.sig!==sig||!s.rid){s.sig=sig;s.rid=rid()}s.state='run';s.err='';paint();
-   const r=await gen(f,s.rid);if(!when())return;
+   const f={action:'reel_scene',prompt:s.prompt.trim(),model:s.model,ratio:T.ratio};const own=!prev&&!s.src&&i===0?starts.get(s.id):null;if(prev)f.prev=String(prev.clip);else if(s.src)Object.assign(f,{draft:String(s.src.draft),scene:String(s.src.scene)});
+   const sig=JSON.stringify(f)+(own?own.name+own.size+own.lastModified:'');if(s.sig!==sig||!s.rid){s.sig=sig;s.rid=rid()}s.state='run';s.err='';paint();
+   const r=await gen(f,s.rid,own);if(!when())return;
    if(r.status===401){s.state='idle';paint();openAuth();return}
    if(!r.ok){s.state='idle';s.err=r.error;paint();return}
    delete s.rid;delete s.sig;s.job=r.id;s.clip=null;s.stale=false;keep();refresh();track(s);for(let n=i+1;n<T.scenes.length;n++)stale(n)};
@@ -3687,6 +3689,7 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel'}),nav=e
   function card(s,i){const wide=T.ratio==='16:9',run=s.state==='run',prev=el('div',{className:'tl-prev'});
    if(s.clip)prev.append(el('video',{src:dlUrl({id:s.clip},1,0),controls:true,playsInline:true,preload:'metadata'}));
    else if(run)prev.append(el('span',{className:'muted',textContent:'Сцена создаётся…'}));
+   else if(starts.has(s.id)&&i===0)prev.append(el('img',{src:URL.createObjectURL(starts.get(s.id)),alt:'Стартовый кадр'}));
    else if(s.src)prev.append(el('img',{src:dlUrl({id:s.src.draft},1,s.src.scene-1),alt:'Кадр раскадровки',loading:'lazy'}));
    else prev.append(el('span',{className:'muted',textContent:i&&s.cont?'Начнётся с последнего кадра предыдущей сцены':'Опишите сцену ниже'}));
    const head=el('div',{className:'tl-sh'},el('b',{textContent:'Сцена '+(i+1)+' · '+sec(s)+' сек'}),
@@ -3697,7 +3700,8 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel'}),nav=e
    const q=quote(s.model+'|'+T.ratio,{action:'reel_scene',prompt:'quote',model:s.model,ratio:T.ratio});
    const go=el('button',{type:'button',className:'btn'+(s.clip?'':' main'),disabled:run||!q&&q!==0||!ms.length,onclick:()=>s.clip?redo(s,i):launch(s,i)});
    go.append(run?'Создаётся…':(s.clip?'Пересоздать на этой модели':'Создать сцену'),...(run||!q?[]:[' · ',String(q),' ',coin()]));
-   return el('div',{className:'card tl-scene'},head,prev,sel,ta,go,...(s.stale?[el('p',{className:'tl-stale',textContent:'Предыдущая сцена изменилась — пересоздайте эту, чтобы она продолжила новый кадр.'})]:[]),...(s.err?[el('p',{className:'err',role:'status',textContent:s.err})]:[]))}
+   const sf=i===0&&!s.src&&!s.clip&&!run?[starts.has(s.id)?el('button',{type:'button',className:'btn sm',textContent:'× Убрать стартовый кадр',onclick:()=>{starts.delete(s.id);paint()}}):el('label',{className:'btn sm tl-start'},'+ Стартовый кадр',el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',hidden:true,'aria-label':'Стартовый кадр сцены 1',onchange:e=>{const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>10*1048576){s.err='Фото PNG, JPG или WEBP до 10 МБ.';paint();return}s.err='';starts.set(s.id,f);paint()}}))]:[];
+   return el('div',{className:'card tl-scene'},head,prev,...sf,sel,ta,go,...(s.stale?[el('p',{className:'tl-stale',textContent:'Предыдущая сцена изменилась — пересоздайте эту, чтобы она продолжила новый кадр.'})]:[]),...(s.err?[el('p',{className:'err',role:'status',textContent:s.err})]:[]))}
   function paint(){const total=T.scenes.reduce((a,s)=>a+sec(s),0),ready=T.scenes.length>1&&T.scenes.every(s=>s.clip),busy=T.scenes.some(s=>s.state==='run')||(T.out&&T.out.state==='run');
    const lock=T.scenes.some(s=>s.clip||s.state==='run');
    const seg=el('div',{className:'mseg',role:'radiogroup','aria-label':'Формат'});[['9:16','9:16 Рилс / Shorts'],['16:9','16:9 Мини-фильм']].forEach(([k,t])=>seg.append(el('button',{type:'button',role:'radio',className:'mseg-b',textContent:t,disabled:lock&&T.ratio!==k,'aria-checked':String(T.ratio===k),onclick:()=>{if(lock||T.ratio===k)return;T.ratio=k;st.ratio=k;keep();paint()}})));

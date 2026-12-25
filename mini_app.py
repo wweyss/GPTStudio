@@ -602,11 +602,19 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     IMAGE_ALL = (*IMAGE, *IMAGE_WEB) if browser else IMAGE  # fal.ai image models exist in the browser studio only
     action = fields.get("action")
     if browser and action in reel.ACTIONS:   # «Рилсо- и фильмомейкер»: its own strict schema, no files
-        if images or docs or samples or refs:
+        if docs or samples or refs or len(images) > (action == reel.SCENE):   # only a scene takes ONE optional start frame
             raise FormError("Неподдерживаемый параметр.")
         if not REQUEST_ID.fullmatch(fields.get("request_id", "")):
             raise FormError("Некорректный идентификатор запроса.")
-        return reel.validate_form(fields, FormError)
+        out = reel.validate_form(fields, FormError)
+        if images:
+            if out.get("prev") or out.get("draft"):
+                raise FormError("Выберите одно: свой кадр, продолжение сцены или кадр раскадровки.")
+            mime = sniff_image_mime(images[0])
+            if mime is None:
+                raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
+            out["start"] = (images[0], mime)
+        return out
     if action not in ((*WEB_ACTIONS[:2], "text_request") if browser else WEB_ACTIONS):
         raise FormError("Неподдерживаемое действие.")
     rid = fields.get("request_id", "")

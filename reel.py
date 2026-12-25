@@ -312,6 +312,11 @@ async def _submit_timeline(jobs, uid, form):
             if draft[2] != form["ratio"]:
                 return 400, {"ok": False, "error": "Формат сцены должен совпадать с раскадровкой."}
             frames = [draft[3][form["scene"] - 1]]
+        elif form.get("start"):   # the user's own optional start frame (scene 1): same checks and downscale as any photo
+            try:
+                frames = [await asyncio.to_thread(aa.shrink_image, form["start"][0])]
+            except aa.ImageRejected as error:
+                return 400, {"ok": False, "error": str(error)}
         try:
             steps, total, usd = await quote_scene(jobs, uid, form)
         except LookupError:
