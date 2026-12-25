@@ -16,7 +16,8 @@ import pricing
 import reel
 import signed_input
 import vmodel_client as vm
-from ai_provider import AIError
+import video_stitch
+from ai_provider import AIError, note_provider
 from video_presets import digest, enqueue, error
 
 MULTI = "faceswap_multi"
@@ -194,7 +195,7 @@ async def handle(platform, uid, fields, images, tid, prior, admin):
     except aa.ImageRejected as exc:
         return error(str(exc))
     recipe = dict(id=card, signature=signature, variant=dict(prompt=prompt), operation=operation, drive=drive, config=cfg)
-    return await enqueue(jobs, uid, rid, tid, photos, [] if cfg else [(data, mime, sec)],
+    return await enqueue(jobs, uid, rid, tid, photos, [(data, mime, sec)],
                          {"video": price}, total, signature, recipe)
 
 
@@ -211,7 +212,7 @@ async def run(jobs, job, params):
 
         body = {}
         if not resume:
-            urls = [signed_input.url(i["key"]) for i in params["inputs"] + params["refs"]]
+            urls = [signed_input.url(i["key"]) for i in params["inputs"] + ([] if cfg else params["refs"])]
             if not all(urls):
                 raise AIError(vm.FAILED)
             if scan:
@@ -224,9 +225,12 @@ async def run(jobs, job, params):
         async with jobs._api_slots:
             raw = await vm.run(op, body, "результат", on_request=accepted,
                                resume=resume.removeprefix(vm.TASK_PREFIX) if resume else None)
+        note_provider("vmodel")
         extra = {}
         if scan:
             extra["detection"], raw = raw
+        else:
+            raw = await video_stitch.restore_swap_audio(raw, jobs.storage, params.get("refs", []))
         key = jobs._store(raw, mime)
         if not scan:
             await jobs._check_segment(key)

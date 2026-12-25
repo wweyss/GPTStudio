@@ -823,8 +823,8 @@ class WebJobs:
 
     async def _provide_vmodel(self, job, spec, q, params):
         """VModel.ai suite (face swap photo / video, talking photo), generic from the slot's `inputs`: every stored input goes to the provider as a
-        signed 15-minute link (deleted with the job's files in execute's `finally`), the output is stored privately. The clip's own sound is kept
-        by the provider; nothing is stripped or muxed. One provider: a lost task is reconciliation, never another provider."""
+        signed 15-minute link (deleted with the job's files in execute's `finally`), the output is stored privately. Restore missing swap audio from the private reference.
+        One provider: a lost task is reconciliation, never another provider."""
         links = {}
         for item in params.get("refs") or []:
             link = signed_input.url(item["key"])
@@ -836,7 +836,10 @@ class WebJobs:
         out = await self._call(self.backend.vmodel, spec.model, links, job["prompt"], on_request=self._remember(job), resume=job.get("provider_task_id") or None)
         reported = getattr(out, "api_usd", None)
         mime, name = ("image/png", "gpt-studio.png") if spec.kind == "image" else ("video/mp4", "gpt-studio.mp4")
-        return self._media(out.data, mime, name, q, reported, await self.actual_credits(spec, q, reported))
+        data = out.data
+        if spec.model == mc.FACESWAP_VIDEO_MODEL:
+            data = await video_stitch.restore_swap_audio(data, self.storage, params["refs"])
+        return self._media(data, mime, name, q, reported, await self.actual_credits(spec, q, reported))
 
     async def _provide_image(self, job, spec, q, params):
         refs = self._read_inputs(params, "Фото-референс недоступно.")
@@ -1425,6 +1428,8 @@ class WebJobs:
         try:
             stored = result.get("stored")
             if isinstance(stored, dict) and stored.get("files") and getattr(spec, "kind", None) == "video":
+                if (params.get("preset") or {}).get("operation") == vmodel_client.MULTIPLE:
+                    return  # Local audio source only. Never retain the admin clip with a user result.
                 # a video made from a reference clip (motion / v2v): keep a private copy so «Использовать со своим фото» can restore it; public only once approved
                 clip = next((r for r in (params.get("refs") or []) if r.get("role") == "ref_video" and r.get("key")), None)
                 data = self.storage.read(clip["key"]) if clip else None

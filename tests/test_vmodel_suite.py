@@ -99,7 +99,7 @@ class Client(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(vmodel_client.build_input(mc.FACESWAP_PHOTO_MODEL, {"ref_image": "https://a/d.png", "ref_target": "https://a/t.png"}),
                          {"swap_image": "https://a/d.png", "target_image": "https://a/t.png"})
         self.assertEqual(vmodel_client.build_input(mc.FACESWAP_VIDEO_MODEL, {"ref_image": "https://a/d.png", "ref_video": "https://a/v.mp4"}),
-                         {"target": "https://a/d.png", "source": "https://a/v.mp4", "disable_safety_checker": True})
+                         {"target": "https://a/d.png", "source": "https://a/v.mp4", "disable_safety_checker": False})
         self.assertEqual(vmodel_client.build_input(mc.TALKING_MODEL, {"ref_image": "https://a/p.png", "ref_audio": "https://a/s.mp3"}),
                          {"avatar": "https://a/p.png", "speech": "https://a/s.mp3", "resolution": "720"})
         img = {"ref_image": "https://a/i.png"}
@@ -174,7 +174,7 @@ class Client(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(vmodel_client.build_input(mc.WATERMARK_MODEL, {"ref_image": "https://a/p.png"}, "ignored"), {"image": "https://a/p.png"})
 
     async def test_create_outcomes(self):
-        for status, error in ((429, ai_provider.TransientError), (503, ai_provider.TransientError), (500, ai_provider.UnknownOutcome), (502, ai_provider.UnknownOutcome)):
+        for status, error in ((429, ai_provider.TransientError), (503, ai_provider.UnknownOutcome), (500, ai_provider.UnknownOutcome), (502, ai_provider.UnknownOutcome)):
             with self.assertRaises(error, msg=status):
                 await vmodel_client._create(FakeSession(posts=[FakeResponse(status)]), mc.FACESWAP_PHOTO_MODEL, {})
         with self.assertRaises(ai_provider.AIError) as ctx:   # 4xx: refused, the reason stays in .raw and is never shown to users
