@@ -486,6 +486,26 @@ def mp4_seconds(data, mov=False):
     return None
 
 
+def mp4_dimensions(data):
+    """(width, height) of the first video track of an MP4 / MOV from `moov/trak/tkhd` (16.16 fixed point; audio tracks declare 0 x 0) or None."""
+    import struct
+    for kind, begin, finish in _boxes(data, 0, len(data)):
+        if kind != b"moov":
+            continue
+        for sub, b2, e2 in _boxes(data, begin, finish):
+            if sub != b"trak":
+                continue
+            for leaf, b3, e3 in _boxes(data, b2, e2):
+                if leaf == b"tkhd" and e3 - b3 >= 84:
+                    w, h = struct.unpack(">II", data[e3 - 8:e3])
+                    if w >> 16 and h >> 16:
+                        return w >> 16, h >> 16
+    return None
+
+
+V2V_MIN_SIDE = 700   # fal rejects a source clip below 700 px (video_too_small)
+
+
 VIDEO_CODECS = {b"vide": (b"avc1", b"avc3"), b"soun": (b"mp4a",)}   # H.264 / AAC
 HEIF_BRANDS = (b"heic", b"heix", b"hevc", b"heif", b"mif1", b"msf1")
 
@@ -810,6 +830,10 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
             span = (V2V_SECONDS if vs and vs.model == V2V_MODEL else MOTION_SECONDS if vs and vs.model == MOTION_MODEL
                     else FACESWAP_SECONDS if vs and vs.model == FACESWAP_VIDEO_MODEL else TALKING_SECONDS if vs and vs.model == TALKING_MODEL else REF_VIDEO_SECONDS)
             out["refs"] = {name: check_reference_media(name, data, *span, mov=bool(vs) and vs.model == MOTION_MODEL) for name, data in refs.items()}
+            if vs and vs.model == V2V_MODEL and "ref_video" in refs:   # before any reserve: fal refuses a source clip smaller than 700 px
+                dims = mp4_dimensions(refs["ref_video"])
+                if dims and min(dims) < V2V_MIN_SIDE:
+                    raise FormError("Для режима «видео в видео» нужно исходное видео качеством от 720p (минимум 700 px по высоте/ширине).")
         if video_frame:
             mimes = [sniff_image_mime(data) for data in images]
             if not all(mimes):
