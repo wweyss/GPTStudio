@@ -188,3 +188,25 @@ class Jobs(JobCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SourceSize(unittest.TestCase):
+    @staticmethod
+    def clip(width, height):
+        import struct
+        base = mp4(5)
+        tkhd = struct.pack(">I4s", 92, b"tkhd") + b"\x00" * 76 + struct.pack(">II", width << 16, height << 16)
+        trak = struct.pack(">I4s", 8 + len(tkhd), b"trak") + tkhd
+        moov_len = struct.unpack(">I", base[16:20])[0]
+        moov = base[16:16 + moov_len]
+        moov = struct.pack(">I", len(moov) + len(trak)) + moov[4:] + trak
+        return base[:16] + moov + base[16 + moov_len:]
+
+    def test_small_source_rejected_before_reserve_and_hd_accepted(self):
+        self.assertEqual(mini_app.mp4_dimensions(self.clip(854, 480)), (854, 480))
+        with self.assertRaisesRegex(mini_app.FormError, "от 720p"):
+            mini_app.validate_form(fields(), [], browser=True, refs={"ref_video": self.clip(854, 480)})
+        with self.assertRaisesRegex(mini_app.FormError, "от 720p"):
+            mini_app.validate_form(fields(), [], browser=True, refs={"ref_video": self.clip(480, 854)})
+        out = mini_app.validate_form(fields(), [], browser=True, refs={"ref_video": self.clip(1280, 720)})
+        self.assertEqual(list(out["refs"]), ["ref_video"])

@@ -102,9 +102,11 @@ class AudioTests(unittest.TestCase):
     def test_mute_is_accepted_only_for_free_sound_models(self):
         self.assertIs(mini_app.validate_form({**FORM, "audio": "0"}, [], browser=True)["audio"], False)
         self.assertNotIn("audio", mini_app.validate_form({**FORM, "audio": "1"}, [], browser=True))
-        for model in ("grok_video15", "kling45p_5", "veo31", "kling4_5", "wan"):
+        for model in ("grok_video15", "kling45p_5", "veo31", "kling4_5"):
             with self.assertRaises(mini_app.FormError):
                 mini_app.validate_form({**FORM, "model": model, "audio": "0"}, [], browser=True)
+        for model in ("wan", "seedance"):  # free-sound toggle: mute is accepted
+            self.assertIs(mini_app.validate_form({**FORM, "model": model, "audio": "0"}, [], browser=True)["audio"], False)
         with self.assertRaises(mini_app.FormError):
             mini_app.validate_form({**FORM, "audio": "0"}, [], browser=False)
 

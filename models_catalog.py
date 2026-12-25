@@ -441,7 +441,7 @@ VIDEO_WEB = (*VIDEO_WEB,
               fallback_usd=Decimal("0.315"), duration=5, resolution="720p", provider="fal", group="kling4v2v", web_only=True, is_new=True, max_prompt=2500))
 # Kling 2.6 Motion Control (Kie `kling-2.6/motion-control`, kie.ai/kling-2-6, checked 2026-12-21): `input_urls` = [one character photo], `video_urls` = [one
 # driving clip, MP4, 3-30 s], optional `prompt`, `character_orientation` video|image, `mode` 720p|1080p. Billed ONLY by the driving clip's seconds:
-# $0.03/s at 720p, $0.045/s at 1080p. The slot's `fallback_usd` is the price of its nominal `duration` (5 s), so the per-second rate is fallback_usd / duration.
+# Production 2026-12-25 (a 17-30 s run cost $1.0143, not $0.5): real rate ~$0.06/s 720p (12 Kie credits), $0.09/s 1080p. The slot's `fallback_usd` is the price of its nominal `duration` (5 s), so the per-second rate is fallback_usd / duration.
 MOTION_MODEL = "kling-2.6/motion-control"
 MOTION_INPUTS = ("ref_image", "ref_video")
 MOTION_SECONDS = (3, 30)
@@ -450,7 +450,7 @@ VIDEO_WEB = (*VIDEO_WEB,
     *(ModelSpec(key, "video", MOTION_MODEL, "Kling 2.6 Motion Control", "video",
                 "Kling 2.6 Motion Control — перенесите движение из видео на своего персонажа по фото", "K", brand="kling", hint=f"движение с видео на фото, {res}",
                 fallback_usd=Decimal(rate) * 5, duration=5, resolution=res, provider="kie", group="kling26mc", web_only=True, is_new=True)
-      for key, res, rate in (("kling26mc_720", "720p", "0.03"), ("kling26mc_1080", "1080p", "0.045"))))
+      for key, res, rate in (("kling26mc_720", "720p", "0.06"), ("kling26mc_1080", "1080p", "0.09"))))
 
 # Kling 4.0 Omni Reference (Kie `kling-4.0/reference-to-video`, docs.kie.ai + kie.ai/kling-4-0, checked 2026-12-22; OpenRouter lists no Kling, fal
 # `kling/v4/reference-to-video` is dearer: $0.157 / $0.094). USD per second: (no input video, with input video). With a reference clip the input is billed
