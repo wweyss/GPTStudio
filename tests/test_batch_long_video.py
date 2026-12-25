@@ -228,3 +228,26 @@ class StitchCommandTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TimelineJoinTests(unittest.IsolatedAsyncioTestCase):
+    """The long-video chain and the reel timeline share one rule: the next clip starts from the last frame of the previous one."""
+
+    async def test_last_frame_command_reads_the_end_of_the_clip(self):
+        import video_stitch
+        seen = []
+
+        async def fake(*args, **kw):
+            seen.append(args)
+            open(args[-1], "wb").write(b"png")
+
+        with mock.patch.object(video_stitch, "_ffmpeg", fake):
+            data, mime = await video_stitch.last_frame_file("clip.mp4")
+        self.assertEqual((data, mime), (b"png", "image/png"))
+        self.assertIn("-sseof", seen[0])
+        self.assertIn("clip.mp4", seen[0])
+
+    async def test_join_clips_needs_two_known_format_clips(self):
+        import video_stitch
+        with self.assertRaises(video_stitch.StitchError):
+            await video_stitch.join_clips(["a.mp4", "b.mp4"], "out.mp4", "1:1")

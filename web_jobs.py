@@ -685,7 +685,7 @@ class WebJobs:
         params = job["params"] if isinstance(job["params"], dict) else {}
         form = {"action": job["action"], "edit_preset": params.get("edit_preset"), "edit_tier": params.get("edit_tier"),
                 "count": params.get("count"), "duration": params.get("duration")}
-        label = self.label(spec, form) if spec else "AI"
+        label = self.label(spec, form) if spec or job["action"] in reel.ACTIONS else "AI"   # reel_stitch has no model slot of its own
         unknown_kind = getattr(spec, "kind", None) in ("video", "music", "voice")
         try:
             if params.get("preset"):
@@ -1485,7 +1485,7 @@ class WebJobs:
     async def _settle(self, job, stored, api=None):
         """Persist the outcome, then capture + 'succeeded' atomically. A failure here leaves a reconciliation job whose
         stored result is settled again later; the provider is never called twice."""
-        label = self.label(mc.ALL.get(job["model_slot"]) or mc.TEXT_BY_KEY.get(job["model_slot"]) or mc.EDIT_TIERS[job["model_slot"]],
+        label = self.label(mc.ALL.get(job["model_slot"]) or mc.TEXT_BY_KEY.get(job["model_slot"]) or mc.EDIT_TIERS.get(job["model_slot"]),
                            {"action": job["action"], "edit_preset": (job["params"] or {}).get("edit_preset"),
                             "count": (job["params"] or {}).get("count"), "duration": (job["params"] or {}).get("duration")})
         paid_only = True if job["action"] != "text_request" else mc.TEXT_BY_KEY[job["model_slot"]].paid_only
