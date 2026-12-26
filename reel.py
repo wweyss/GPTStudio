@@ -38,6 +38,8 @@ MAX_CLIPS = 12
 STITCH_SLOT, STITCH_MODEL, STITCH_CREDITS = "stitch", "local/stitch", 5   # ffmpeg on our own server: a flat fee, no provider cost (a known zero)
 MAX_IDEA = 2000
 MAX_VISUAL, MAX_NARRATION = 900, 300
+MAX_SHOT, MAX_BIBLE = 300, 160   # a scene's camera plan / one line of the story card (hero, outfit, world, light)
+BIBLE_KEYS = ("hero", "outfit", "world", "light")
 SCRIPT_SLOT, IMAGE_SLOT, VIDEO_SLOT = "primary", "flux", "wan"
 HERO_SLOT = "flux31_fast"   # the default keyframe model when a main-character photo is attached: it takes up to 4 references (flux_dev takes one)
 NO_VOICE = "none"           # voice="none": no narration is synthesised; music and subtitles stay
@@ -46,8 +48,12 @@ STEP_TIMEOUT = 1800                                # one provider call (web_jobs
 MUSIC_PROMPT = "instrumental cinematic background music, soft, no vocals"
 
 SYSTEM = ("Ты сценарист коротких видео. Ответь ТОЛЬКО JSON без пояснений и без markdown: "
-          '{"scenes":[{"visual":"...","narration":"..."}]}. Ровно %d сцен, формат кадра %s. '
-          "Одна сцена — одно простое действие в одном кадре: не смешивай два разных действия и не растягивай короткую идею, лучше меньше сцен, чем пустые. "
+          '{"bible":{"hero":"...","outfit":"...","world":"...","light":"..."},"scenes":[{"visual":"...","shot":"...","narration":"..."}]}. '
+          "Ровно %d сцен, формат кадра %s. "
+          "bible — карточка истории, одинаковая для всех сцен, по-английски, каждое поле до 150 символов: hero — внешность главного героя "
+          "(возраст, волосы, черты, особые приметы), outfit — его одежда, world — место и время действия, light — свет и палитра. "
+          "Одна сцена — одна цельная идея, но показанная 2–3 сменами плана за 5 секунд: не смешивай два разных действия и не растягивай короткую идею, лучше меньше сцен, чем пустые. "
+          "shot — по-английски порядок смены плана: «1) wide establishing, 2) close-up on face, 3) dramatic low angle» (2–3 плана, до 250 символов). "
           "visual — что видно в кадре (до 600 символов): повторяй в каждой сцене одинаковое описание героев, стиля и места, "
           "без надписей в кадре. narration — одна фраза диктора на русском, не длиннее 90 символов: короткие живые разговорные фразы, запятые и точки, без тире (— и –).")
 
@@ -69,6 +75,55 @@ GENRES = {
 }
 
 
+# Ready-made one-tap stories. Server-side: the browser shows them and sends the usual fields back, nothing here is trusted from it.
+# `genre` is a key of GENRES, `video` is the model for the second step (it must take a start frame).
+PRESETS = {
+    "coffee": {"title": "Реклама кофейни · 20 с", "hint": "Уютный рекламный ролик: утро, аромат, улыбка гостя",
+               "idea": "Рекламный ролик уютной кофейни: бариста готовит капучино, гости улыбаются, утренний свет, призыв зайти за чашкой кофе",
+               "ratio": "9:16", "count": 4, "genre": "cinema", "video": "seedance"},
+    "cat3d": {"title": "3D-мультик про кота", "hint": "Добрая история про рыжего кота-путешественника",
+              "idea": "Добрый 3D-мультик: рыжий кот находит волшебный ключ и отправляется в путешествие по крышам ночного города",
+              "ratio": "9:16", "count": 4, "genre": "pixar", "video": "wan"},
+    "noir": {"title": "Трейлер нуар-фильма", "hint": "Дождь, неон, детектив и тайна",
+             "idea": "Трейлер нуар-фильма: дождливый ночной город, детектив в плаще получает загадочное письмо и идёт по следу",
+             "ratio": "16:9", "count": 3, "genre": "cinema", "video": "seedance"},
+    "product": {"title": "Вау-товар для WB/Ozon", "hint": "Короткий ролик, который хочется купить",
+                "idea": "Эффектный ролик о новом товаре для маркетплейса: товар крупным планом, им пользуются в жизни, главная выгода в конце",
+                "ratio": "9:16", "count": 3, "genre": "cinema", "video": "seedance"},
+    "space": {"title": "Факты о космосе", "hint": "Три удивительных факта для Shorts",
+              "idea": "Три удивительных факта о космосе для Shorts: размеры планет, чёрные дыры, тишина вакуума",
+              "ratio": "9:16", "count": 3, "genre": "cinema", "video": "wan"},
+}
+
+
+def preset_form(key):
+    """The validated DRAFT form of a preset (what the browser would send for its stage-1 price); None for an unknown key."""
+    item = PRESETS.get(key)
+    if item is None:
+        return None
+    return {"action": DRAFT, "request_id": "quote", "prompt": item["idea"], "ratio": item["ratio"], "count": item["count"],
+            "model": IMAGE_SLOT, "genre": item["genre"], "hero": False}
+
+
+def preset_card(key):
+    item = PRESETS[key]
+    return {"key": key, **{k: item[k] for k in ("title", "hint", "idea", "ratio", "count", "genre", "video")}}
+
+
+async def preset_quotes(jobs, uid):
+    """[{..preset.., credits}]: the live stage-1 price of every preset (credits None while a model cannot be sold, or without a user)."""
+    out = []
+    for key in PRESETS:
+        credits = None
+        if uid is not None:
+            try:
+                credits = (await quote_draft(jobs, uid, preset_form(key)))[1]
+            except LookupError:
+                pass
+        out.append({**preset_card(key), "credits": credits})
+    return out
+
+
 def script_system(count, ratio, genre=None):
     """The script instruction; a chosen genre locks the visual style and the same hero in every scene."""
     system = SYSTEM % (count, ratio)
@@ -78,9 +133,27 @@ def script_system(count, ratio, genre=None):
     return system
 
 
-def styled(visual, genre=None):
-    """The keyframe / clip prompt: the scene text plus the genre's style lock (the saved script text stays as written)."""
-    return f"{visual}. Style: {GENRES[genre]['style_en']}" if genre in GENRES else visual
+def bible_prefix(bible):
+    """One short line of the story card (same hero, outfit, place and light) put before every frame / clip prompt; '' without a card."""
+    if not isinstance(bible, dict):
+        return ""
+    parts = [str(bible[k]).strip() for k in BIBLE_KEYS if isinstance(bible.get(k), str) and bible[k].strip()]
+    return ("Consistent story: " + "; ".join(parts) + ". ") if parts else ""
+
+
+def styled(visual, genre=None, bible=None):
+    """The keyframe / clip prompt: the story card, the scene text and the genre's style lock (the saved script text stays as written)."""
+    text = f"{visual}. Style: {GENRES[genre]['style_en']}" if genre in GENRES else visual
+    return bible_prefix(bible) + text
+
+
+def motion_prompt(scene, bible=None, limit=MAX_VISUAL):
+    """The video-model prompt of a scene: story card + what is seen + the camera plan; the card and the plan survive the length cap."""
+    shot = scene.get("shot") or ""
+    prefix = bible_prefix(bible)
+    room = max(limit - len(prefix) - (len(shot) + 10 if shot else 0), 0)
+    text = scene["visual"][:room].rstrip()
+    return prefix + text + (f". Camera: {shot}" if shot else "")
 
 
 def speakable(text):
@@ -107,10 +180,25 @@ def parse_script(text, count):
             visual, narration = " ".join(visual.split()), speakable(narration)
             if not 1 <= len(visual) <= MAX_VISUAL or not 1 <= len(narration) <= MAX_NARRATION:
                 raise ValueError("length")
-            out.append({"visual": visual, "narration": narration})
+            scene = {"visual": visual, "narration": narration}
+            shot = item.get("shot")   # optional: drafts and models without a camera plan still work
+            if isinstance(shot, str) and shot.strip():
+                scene["shot"] = " ".join(shot.split())[:MAX_SHOT]
+            out.append(scene)
         return out
     except (AttributeError, KeyError, TypeError, ValueError):
         raise AIError("bad reel script") from None
+
+
+def parse_bible(text):
+    """The story card {hero, outfit, world, light} of the model's answer; {} when it is absent or malformed (older drafts, weak models)."""
+    try:
+        card = json.loads(text[text.index("{"):text.rindex("}") + 1]).get("bible")
+    except (AttributeError, ValueError, TypeError):
+        return {}
+    if not isinstance(card, dict):
+        return {}
+    return {k: " ".join(card[k].split())[:MAX_BIBLE] for k in BIBLE_KEYS if isinstance(card.get(k), str) and card[k].strip()}
 
 
 def scene_model_ok(spec):
@@ -235,6 +323,11 @@ async def _live(jobs, spec, uid, text="", refs=0):
     return q
 
 
+def uses_anchor(spec, form):
+    """Scene 1 becomes the look reference of scenes 2..N: on a reference model, with several scenes and no photo of the user's own hero."""
+    return bool(spec.ref_image) and not form.get("hero") and form.get("count", 1) > 1
+
+
 async def quote_draft(jobs, uid, form):
     """({'script': step, 'keyframe': step}, total coins, total USD). LookupError: a model cannot be sold right now."""
     text_spec = mc.TEXT_BY_KEY[SCRIPT_SLOT]
@@ -246,8 +339,12 @@ async def quote_draft(jobs, uid, form):
     image = mc.ALL[form["model"]]
     keyframe = _step(await _live(jobs, image, uid, refs=1 if form.get("hero") else 0), image.key)   # a hero photo is billed per reference by some providers
     n = form["count"]
-    return ({"script": script, "keyframe": keyframe}, script["credits"] + n * keyframe["credits"],
-            script["usd"] + n * keyframe["usd"])
+    steps = {"script": script, "keyframe": keyframe}
+    if uses_anchor(image, form) and getattr(image, "ref_input_usd", 0):   # scenes 2..N carry scene 1 as a reference: some providers bill it
+        steps["keyframe_ref"] = _step(await _live(jobs, image, uid, refs=1), image.key)
+    follow = steps.get("keyframe_ref", keyframe)
+    return (steps, script["credits"] + keyframe["credits"] + (n - 1) * follow["credits"],
+            script["usd"] + keyframe["usd"] + (n - 1) * follow["usd"])
 
 
 async def quote_render(jobs, uid, form, scenes):
@@ -399,6 +496,15 @@ async def _submit_timeline(jobs, uid, form):
     return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"], "credits": total}
 
 
+class Draft(tuple):
+    """(prompt, scenes, ratio, frames) of a draft; `.bible` is its story card ({} for drafts made before the card existed)."""
+
+    def __new__(cls, items, bible=None):
+        self = super().__new__(cls, items)
+        self.bible = bible or {}
+        return self
+
+
 async def load_draft(jobs, uid, draft_id, read=True):
     """(script, ratio, [(bytes, mime)] keyframes) of the caller's OWN finished draft, else None (no difference between
     missing and someone else's: ids are not probed)."""
@@ -416,7 +522,7 @@ async def load_draft(jobs, uid, draft_id, read=True):
         if not data:
             return None   # the retention period is over: nothing to animate
         frames.append((data, item["mime"]))
-    return job["prompt"], scenes, reel["format"], frames
+    return Draft((job["prompt"], scenes, reel["format"], frames), bible=reel.get("bible") if isinstance(reel.get("bible"), dict) else {})
 
 
 async def submit(jobs, uid, form):
@@ -432,7 +538,7 @@ async def submit(jobs, uid, form):
         return 503, {"ok": False, "error": "Сборка видео временно недоступна."}
     if jobs.guard is not None and await jobs.guard.heavy_paused():
         return 503, {"ok": False, "error": aa.ERR_OVERLOAD}
-    frames, draft = [], None
+    frames, draft, bible = [], None, {}
     if action == DRAFT:
         prompt, ratio = form["prompt"], form["ratio"]
         if not await moderation.is_allowed(prompt, visual=True):
@@ -447,6 +553,7 @@ async def submit(jobs, uid, form):
         if draft is None:
             return 404, {"ok": False, "error": "Черновик раскадровки не найден. Создайте его заново."}
         prompt, scenes, ratio, frames = draft
+        bible = draft.bible
         scenes = edited(scenes, form)
         if scenes is None:
             return 400, {"ok": False, "error": "Число сцен не совпадает с черновиком."}
@@ -468,7 +575,7 @@ async def submit(jobs, uid, form):
            "action": action, "model_slot": main["slot"], "actual_model": main["model"], "prompt": prompt,
            "params": {"inputs": keys, "ratio": ratio, "count": form.get("count") if action == DRAFT else len(frames),
                       "voice": form.get("voice"), "genre": form.get("genre"), "draft": form.get("draft"),
-                      "scenes": scenes if action == RENDER else None, "quote": {"steps": steps, "total": total}, "lane": "heavy"}}
+                      "scenes": scenes if action == RENDER else None, "bible": bible or None, "quote": {"steps": steps, "total": total}, "lane": "heavy"}}
     budget = jobs.guard.budget(total, Decimal(str(usd)), True) if jobs.guard is not None else None
     try:
         state, row = await jobs.db.create_job(uid, job, total, label(form), paid_only=True, budget=budget)
@@ -651,36 +758,41 @@ async def _draft(jobs, job, params, steps):
         spec = mc.TEXT_BY_KEY[price["slot"]]
         frozen = await _frozen(jobs, job, spec, price, resume)
         text, usd, estimated = await jobs.backend.reel_script(spec, frozen.q, script_system(count, ratio, genre), job["prompt"])
-        scenes = parse_script(text, count)
-        if not await moderation.is_allowed("\n".join(f"{s['visual']}\n{s['narration']}" for s in scenes), visual=True):
+        scenes, bible = parse_script(text, count), parse_bible(text)
+        if not await moderation.is_allowed("\n".join(f"{s['visual']}\n{s.get('shot', '')}\n{s['narration']}" for s in scenes) + "\n" + "\n".join(bible.values()), visual=True):
             raise AIError("reel script refused by the safety filter")
-        return {"key": None, "usd": float(usd), "est": bool(estimated), "credits": frozen.credits, "scenes": scenes}
+        return {"key": None, "usd": float(usd), "est": bool(estimated), "credits": frozen.credits, "scenes": scenes, "bible": bible}
 
     script = await steps.run("script", 0, prices["script"], write_script)
     if script is None:
         raise AIError("reel script failed")
-    frames = []
+    bible = script.get("bible") or {}
+    frames, anchor = [], None   # anchor: scene 1's picture, the look reference of the next scenes (not with the user's own hero photo)
     for number, scene in enumerate(script["scenes"], 1):
-        async def draw(on_request, resume, scene=scene):
-            price = prices["keyframe"]
+        async def draw(on_request, resume, scene=scene, number=number, anchor=anchor):
+            price = prices["keyframe_ref"] if anchor and "keyframe_ref" in prices else prices["keyframe"]
             spec = mc.ALL[price["slot"]]
             frozen = await _frozen(jobs, job, spec, price, resume)
+            refs = hero or ([anchor] if anchor and spec.ref_image else None)
             async with jobs._api_slots:
-                prompt = styled(scene["visual"][:mc.prompt_cap(spec) - 200], genre)[:mc.prompt_cap(spec)]
-                out = await (jobs.backend.image(frozen.model, prompt, ratio, refs=hero) if hero else jobs.backend.image(frozen.model, prompt, ratio))
+                prompt = styled(scene["visual"][:mc.prompt_cap(spec) - 200], genre, bible)[:mc.prompt_cap(spec)]
+                out = await (jobs.backend.image(frozen.model, prompt, ratio, refs=refs) if refs else jobs.backend.image(frozen.model, prompt, ratio))
             reported = getattr(out, "api_usd", None)
             mime = jobs._sniff(out.data, "image/png")
             key = jobs._store(out.data, mime)
             return _done(key, reported, frozen, await jobs.actual_credits(spec, frozen, reported), mime=mime)
 
-        entry = await steps.run("keyframe", number, prices["keyframe"], draw)
+        entry = await steps.run("keyframe", number, prices["keyframe_ref"] if anchor and "keyframe_ref" in prices else prices["keyframe"], draw)
         if entry is None:
             break
         frames.append((scene, entry))
+        if number == 1 and not hero and mc.ALL[prices["keyframe"]["slot"]].ref_image:
+            data = jobs.storage.read(entry["key"])
+            anchor = (data, entry["mime"]) if data else None
     if not frames:
         raise AIError("reel keyframes failed")
     files = [{"key": e["key"], "mime": e["mime"], "name": f"scene-{i}.{e['key'].rsplit('.', 1)[-1]}"} for i, (_, e) in enumerate(frames, 1)]
-    stored = {"files": files, "reel": {"format": ratio, "requested": count, "scenes": [scene for scene, _ in frames], "genre": genre, "hero": bool(hero)}}
+    stored = {"files": files, "reel": {"format": ratio, "requested": count, "scenes": [scene for scene, _ in frames], "genre": genre, "hero": bool(hero), "bible": bible, "anchor": bool(anchor)}}
     return _result([script, *(e for _, e in frames)], stored, job.get("actual_model"))
 
 
@@ -688,6 +800,7 @@ async def _render(jobs, job, params, steps):
     prices, scenes, ratio = params["quote"]["steps"], params["scenes"], params["ratio"]
     inputs = params.get("inputs") or []
     video_spec = mc.ALL[prices["video"]["slot"]]
+    bible = params.get("bible") or {}
     clips = []   # (scene, video entry, tts entry | None)
     for number, scene in enumerate(scenes, 1):
         async def animate(on_request, resume, number=number, scene=scene):
@@ -697,7 +810,7 @@ async def _render(jobs, job, params, steps):
             if data is None:
                 raise AIError("reel keyframe is gone")
             sound = {"audio": not video_spec.audio_toggle} if video_spec.audio else {}   # the clip's sound is dropped by the assembly
-            out = await jobs._call(jobs.backend.video, frozen.model, scene["visual"][:mc.prompt_cap(video_spec)], video_spec.duration,
+            out = await jobs._call(jobs.backend.video, frozen.model, motion_prompt(scene, bible, mc.prompt_cap(video_spec)), video_spec.duration,
                                    video_spec.resolution, first_frame=(data, inputs[number - 1]["mime"]), ratio=ratio,
                                    on_request=on_request, resume=resume, **sound)
             reported = getattr(out, "api_usd", None)
