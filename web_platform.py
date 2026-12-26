@@ -3134,8 +3134,10 @@ class WebPlatform(AdminMixin):
             return reply(503, {"ok": False, "error": "Генерация в браузере пока не включена."})
         try:
             body = await request.json()
-            if not isinstance(body, dict) or body.get("action") not in (*reel.ACTIONS, reel.ESTIMATE) or not all(isinstance(v, str) for v in body.values()):
+            if not isinstance(body, dict) or body.get("action") not in (*reel.ACTIONS, reel.ESTIMATE, reel.FRAME) or not all(isinstance(v, str) for v in body.values()):
                 raise ValueError("schema")
+            if body["action"] == reel.FRAME:
+                return reply(*await reel.quote_frame(self.jobs, uid, reel.validate_frame(body, FormError)))
             if body["action"] == reel.ESTIMATE:
                 return reply(*await reel.estimate(self.jobs, uid, reel.validate_estimate({**body, "request_id": "quote"}, FormError)))
             fields = {**({"prompt": "quote"} if body["action"] == reel.DRAFT else {}), **body, "request_id": "quote"}
