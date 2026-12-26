@@ -3134,8 +3134,10 @@ class WebPlatform(AdminMixin):
             return reply(503, {"ok": False, "error": "Генерация в браузере пока не включена."})
         try:
             body = await request.json()
-            if not isinstance(body, dict) or body.get("action") not in reel.ACTIONS or not all(isinstance(v, str) for v in body.values()):
+            if not isinstance(body, dict) or body.get("action") not in (*reel.ACTIONS, reel.ESTIMATE) or not all(isinstance(v, str) for v in body.values()):
                 raise ValueError("schema")
+            if body["action"] == reel.ESTIMATE:
+                return reply(*await reel.estimate(self.jobs, uid, reel.validate_estimate({**body, "request_id": "quote"}, FormError)))
             fields = {**({"prompt": "quote"} if body["action"] == reel.DRAFT else {}), **body, "request_id": "quote"}
             form = reel.validate_form(fields, FormError)
         except FormError as error:
@@ -3149,7 +3151,7 @@ class WebPlatform(AdminMixin):
         uid, _ = await self.session(request)
         if self.jobs is None:
             uid = None
-        return reply(200, {"ok": True, "presets": await reel.preset_quotes(self.jobs, uid)})
+        return reply(200, {"ok": True, "presets": await reel.preset_quotes(self.jobs, uid), "models": reel.video_choices()})
 
     # ----------------------------------------------------------------- «Голос»: exact price of a voice-over by its length
     VOICE_QUOTE_MAX = 6  # characters of the `chars` query value
