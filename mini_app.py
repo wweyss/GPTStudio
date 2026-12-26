@@ -290,7 +290,7 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"confirmation": 64, "delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192, "prev": 36, "scene": 1, "clips": 600, "crossfade": 1, "genre": 12, "hero": 1}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192, "prev": 36, "scene": 1, "clips": 600, "crossfade": 1, "genre": 12, "hero": 1, "variants": 1, "picks": 32}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
 COVER_SECONDS = (3.0, 120.0)

@@ -125,7 +125,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
         body["resolution"] = form["resolution"]
     if form.get("voice"):
         body["voice"] = form["voice"]
-    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "keep_ref_audio", "trend", "draft", "narrations", "genre"):
+    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "keep_ref_audio", "trend", "draft", "narrations", "genre", "variants", "picks"):
         if form.get(extra) or (extra == "audio" and form.get(extra) is False):   # a muted request must not share a fingerprint with an unmuted one
             body[extra] = form[extra]
     body["images"] = list(image_hashes)

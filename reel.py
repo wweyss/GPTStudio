@@ -33,6 +33,7 @@ SCENE, STITCH = "reel_scene", "reel_stitch"   # interactive timeline: one scene 
 ACTIONS = (DRAFT, RENDER, SCENE, STITCH)
 CLIP_ACTIONS = (SCENE, STITCH)
 FORMATS = ("9:16", "16:9")
+VARIANT_HINT = ". Alternative composition: a different camera angle and framing of the same moment."
 MAX_SCENES, DEFAULT_SCENES = 6, 4
 MAX_CLIPS = 12
 STITCH_SLOT, STITCH_MODEL, STITCH_CREDITS = "stitch", "local/stitch", 5   # ffmpeg on our own server: a flat fee, no provider cost (a known zero)
@@ -253,8 +254,8 @@ def validate_form(fields, form_error, hero=False):
     """Strict schema of the browser actions (mini_app.validate_form delegates here); `form_error` is mini_app.FormError."""
     action, prompt = fields["action"], fields.get("prompt", "").strip()
     allowed = {"initData", "token", "action", "request_id", "prompt", "model"}
-    allowed |= ({"ratio", "count", "genre", "hero"} if action == DRAFT else {"ratio", "prev", "draft", "scene"} if action == SCENE
-                else {"clips", "crossfade"} if action == STITCH else {"draft", "voice", "narrations"})
+    allowed |= ({"ratio", "count", "genre", "hero", "variants"} if action == DRAFT else {"ratio", "prev", "draft", "scene"} if action == SCENE
+                else {"clips", "crossfade"} if action == STITCH else {"draft", "voice", "narrations", "picks"})
     if set(fields) - allowed:
         raise form_error("Неподдерживаемый параметр.")
     if action in CLIP_ACTIONS:
@@ -278,7 +279,11 @@ def validate_form(fields, form_error, hero=False):
         genre = fields.get("genre") or ""
         if genre and genre not in GENRES:
             raise form_error("Выберите жанр из списка.")
-        return {**out, "prompt": prompt, "ratio": fields["ratio"], "count": int(count), "model": model, "genre": genre or None, "hero": hero}
+        variants = fields.get("variants", "1")
+        if variants not in ("1", "2"):
+            raise form_error("Вариантов кадра может быть 1 или 2.")
+        return {**out, "prompt": prompt, "ratio": fields["ratio"], "count": int(count), "model": model, "genre": genre or None, "hero": hero,
+                "variants": int(variants)}
     if spec is None or spec.kind != "video" or "start_frame" not in spec.inputs:
         raise form_error("Эта модель не умеет оживлять кадр.")
     voice = fields.get("voice") or mc.DEFAULT_VOICE
@@ -298,7 +303,23 @@ def validate_form(fields, form_error, hero=False):
         if not 1 <= len(lines) <= MAX_SCENES or not all(1 <= len(line) <= MAX_NARRATION for line in lines):
             raise form_error(f"Текст каждой сцены — от 1 до {MAX_NARRATION} символов.")
         out["narrations"] = lines
+    if fields.get("picks"):   # which variant of every scene to animate; the range is checked against the draft on submit
+        try:
+            picks = json.loads(fields["picks"])
+        except (ValueError, TypeError):
+            picks = None
+        if not isinstance(picks, list) or not 1 <= len(picks) <= MAX_SCENES or not all(type(p) is int and p in (1, 2) for p in picks):
+            raise form_error("Некорректный выбор кадров.")
+        out["picks"] = picks
     return out
+
+
+def chosen(frames, scenes, variants, picks):
+    """The frames to animate, one per scene: `picks[i]` (1..variants) of scene i; None on a wrong list. Frames are stored scene by scene."""
+    picks = picks or [1] * len(scenes)
+    if len(picks) != len(scenes) or not all(type(p) is int and 1 <= p <= variants for p in picks):
+        return None
+    return [frames[i * variants + p - 1] for i, p in enumerate(picks)]
 
 
 def edited(scenes, form):
@@ -343,8 +364,9 @@ async def quote_draft(jobs, uid, form):
     if uses_anchor(image, form) and getattr(image, "ref_input_usd", 0):   # scenes 2..N carry scene 1 as a reference: some providers bill it
         steps["keyframe_ref"] = _step(await _live(jobs, image, uid, refs=1), image.key)
     follow = steps.get("keyframe_ref", keyframe)
-    return (steps, script["credits"] + keyframe["credits"] + (n - 1) * follow["credits"],
-            script["usd"] + keyframe["usd"] + (n - 1) * follow["usd"])
+    v = form.get("variants", 1)   # every scene is drawn `v` times; the user later picks one per scene
+    return (steps, script["credits"] + v * (keyframe["credits"] + (n - 1) * follow["credits"]),
+            script["usd"] + v * (keyframe["usd"] + (n - 1) * follow["usd"]))
 
 
 async def quote_render(jobs, uid, form, scenes):
@@ -444,11 +466,11 @@ async def _submit_timeline(jobs, uid, form):
                 return 503, {"ok": False, "error": "Не удалось взять последний кадр предыдущей сцены."}
         elif form.get("draft"):
             draft = await load_draft(jobs, uid, form["draft"])
-            if draft is None or form["scene"] > len(draft[3]):
+            if draft is None or form["scene"] > len(draft[1]):
                 return 404, {"ok": False, "error": "Кадр раскадровки не найден."}
             if draft[2] != form["ratio"]:
                 return 400, {"ok": False, "error": "Формат сцены должен совпадать с раскадровкой."}
-            frames = [draft[3][form["scene"] - 1]]
+            frames = [draft[3][(form["scene"] - 1) * draft.variants]]
         elif form.get("start"):   # the user's own optional start frame (scene 1): same checks and downscale as any photo
             try:
                 frames = [await asyncio.to_thread(aa.shrink_image, form["start"][0])]
@@ -499,9 +521,10 @@ async def _submit_timeline(jobs, uid, form):
 class Draft(tuple):
     """(prompt, scenes, ratio, frames) of a draft; `.bible` is its story card ({} for drafts made before the card existed)."""
 
-    def __new__(cls, items, bible=None):
+    def __new__(cls, items, bible=None, variants=1):
         self = super().__new__(cls, items)
         self.bible = bible or {}
+        self.variants = variants
         return self
 
 
@@ -514,7 +537,8 @@ async def load_draft(jobs, uid, draft_id, read=True):
     result = job.get("result") if isinstance(job.get("result"), dict) else {}
     reel, files = result.get("reel") or {}, result.get("files") or []
     scenes = reel.get("scenes") or []
-    if not scenes or len(files) != len(scenes) or reel.get("format") not in FORMATS:
+    variants = reel.get("variants") if reel.get("variants") in (1, 2) else 1   # drafts made before the choice hold one frame per scene
+    if not scenes or len(files) != len(scenes) * variants or reel.get("format") not in FORMATS:
         return None
     frames = []
     for item in files if read else ():
@@ -522,7 +546,7 @@ async def load_draft(jobs, uid, draft_id, read=True):
         if not data:
             return None   # the retention period is over: nothing to animate
         frames.append((data, item["mime"]))
-    return Draft((job["prompt"], scenes, reel["format"], frames), bible=reel.get("bible") if isinstance(reel.get("bible"), dict) else {})
+    return Draft((job["prompt"], scenes, reel["format"], frames), bible=reel.get("bible") if isinstance(reel.get("bible"), dict) else {}, variants=variants)
 
 
 async def submit(jobs, uid, form):
@@ -554,6 +578,9 @@ async def submit(jobs, uid, form):
             return 404, {"ok": False, "error": "Черновик раскадровки не найден. Создайте его заново."}
         prompt, scenes, ratio, frames = draft
         bible = draft.bible
+        frames = chosen(frames, scenes, draft.variants, form.get("picks"))
+        if frames is None:
+            return 400, {"ok": False, "error": "Выбор кадров не совпадает с раскадровкой."}
         scenes = edited(scenes, form)
         if scenes is None:
             return 400, {"ok": False, "error": "Число сцен не совпадает с черновиком."}
@@ -573,7 +600,7 @@ async def submit(jobs, uid, form):
     hashes = [hashlib.sha256(data).hexdigest() for data, _ in frames]
     job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint({**form, "prompt": prompt if action == DRAFT else ""}, hashes),
            "action": action, "model_slot": main["slot"], "actual_model": main["model"], "prompt": prompt,
-           "params": {"inputs": keys, "ratio": ratio, "count": form.get("count") if action == DRAFT else len(frames),
+           "params": {"inputs": keys, "ratio": ratio, "count": form.get("count") if action == DRAFT else len(frames), "variants": form.get("variants", 1) if action == DRAFT else None,
                       "voice": form.get("voice"), "genre": form.get("genre"), "draft": form.get("draft"),
                       "scenes": scenes if action == RENDER else None, "bible": bible or None, "quote": {"steps": steps, "total": total}, "lane": "heavy"}}
     budget = jobs.guard.budget(total, Decimal(str(usd)), True) if jobs.guard is not None else None
@@ -596,7 +623,7 @@ async def submit(jobs, uid, form):
 def timeout(job):
     n = (job.get("params") or {}).get("count") or MAX_SCENES
     if job["action"] == DRAFT:
-        return STEP_TIMEOUT * (n + 1)
+        return STEP_TIMEOUT * (n * ((job.get("params") or {}).get("variants") or 1) + 1)
     if job["action"] == SCENE:
         return STEP_TIMEOUT + video_stitch.FFMPEG_TIMEOUT
     if job["action"] == STITCH:
@@ -767,32 +794,42 @@ async def _draft(jobs, job, params, steps):
     if script is None:
         raise AIError("reel script failed")
     bible = script.get("bible") or {}
+    variants = params.get("variants") or 1
     frames, anchor = [], None   # anchor: scene 1's picture, the look reference of the next scenes (not with the user's own hero photo)
     for number, scene in enumerate(script["scenes"], 1):
-        async def draw(on_request, resume, scene=scene, number=number, anchor=anchor):
-            price = prices["keyframe_ref"] if anchor and "keyframe_ref" in prices else prices["keyframe"]
-            spec = mc.ALL[price["slot"]]
-            frozen = await _frozen(jobs, job, spec, price, resume)
-            refs = hero or ([anchor] if anchor and spec.ref_image else None)
-            async with jobs._api_slots:
-                prompt = styled(scene["visual"][:mc.prompt_cap(spec) - 200], genre, bible)[:mc.prompt_cap(spec)]
-                out = await (jobs.backend.image(frozen.model, prompt, ratio, refs=refs) if refs else jobs.backend.image(frozen.model, prompt, ratio))
-            reported = getattr(out, "api_usd", None)
-            mime = jobs._sniff(out.data, "image/png")
-            key = jobs._store(out.data, mime)
-            return _done(key, reported, frozen, await jobs.actual_credits(spec, frozen, reported), mime=mime)
+        row = []
+        for variant in range(1, variants + 1):
+            async def draw(on_request, resume, scene=scene, anchor=anchor, variant=variant):
+                price = prices["keyframe_ref"] if anchor and "keyframe_ref" in prices else prices["keyframe"]
+                spec = mc.ALL[price["slot"]]
+                frozen = await _frozen(jobs, job, spec, price, resume)
+                refs = hero or ([anchor] if anchor and spec.ref_image else None)
+                async with jobs._api_slots:
+                    text = styled(scene["visual"][:mc.prompt_cap(spec) - 200], genre, bible)
+                    if variant == 2:   # same story card and anchor, another framing
+                        text = (text + VARIANT_HINT)
+                    prompt = text[:mc.prompt_cap(spec)]
+                    out = await (jobs.backend.image(frozen.model, prompt, ratio, refs=refs) if refs else jobs.backend.image(frozen.model, prompt, ratio))
+                reported = getattr(out, "api_usd", None)
+                mime = jobs._sniff(out.data, "image/png")
+                key = jobs._store(out.data, mime)
+                return _done(key, reported, frozen, await jobs.actual_credits(spec, frozen, reported), mime=mime)
 
-        entry = await steps.run("keyframe", number, prices["keyframe_ref"] if anchor and "keyframe_ref" in prices else prices["keyframe"], draw)
-        if entry is None:
+            entry = await steps.run("keyframe", number + (variant - 1) * MAX_SCENES, prices["keyframe_ref"] if anchor and "keyframe_ref" in prices else prices["keyframe"], draw)
+            if entry is None:
+                break
+            row.append(entry)
+        if len(row) < variants:
             break
-        frames.append((scene, entry))
+        frames.extend((scene, e) for e in row)
         if number == 1 and not hero and mc.ALL[prices["keyframe"]["slot"]].ref_image:
-            data = jobs.storage.read(entry["key"])
-            anchor = (data, entry["mime"]) if data else None
+            data = jobs.storage.read(row[0]["key"])
+            anchor = (data, row[0]["mime"]) if data else None
     if not frames:
         raise AIError("reel keyframes failed")
-    files = [{"key": e["key"], "mime": e["mime"], "name": f"scene-{i}.{e['key'].rsplit('.', 1)[-1]}"} for i, (_, e) in enumerate(frames, 1)]
-    stored = {"files": files, "reel": {"format": ratio, "requested": count, "scenes": [scene for scene, _ in frames], "genre": genre, "hero": bool(hero), "bible": bible, "anchor": bool(anchor)}}
+    shown = [scene for scene, _ in frames[::variants]]
+    files = [{"key": e["key"], "mime": e["mime"], "name": f"scene-{i // variants + 1}-{i % variants + 1}.{e['key'].rsplit('.', 1)[-1]}"} for i, (_, e) in enumerate(frames)]
+    stored = {"files": files, "reel": {"format": ratio, "requested": count, "scenes": shown, "genre": genre, "hero": bool(hero), "bible": bible, "anchor": bool(anchor), "variants": variants}}
     return _result([script, *(e for _, e in frames)], stored, job.get("actual_model"))
 
 
