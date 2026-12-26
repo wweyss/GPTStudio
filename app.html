@@ -2018,7 +2018,7 @@ html body .mppanel.famp,html body .famsub,html body .mpick:not(.fam) .mppanel{ba
 .tl-stale{font-size:12px;color:var(--copper2);margin:0}.tl-out{display:flex;flex-direction:column;gap:10px;align-items:flex-start}.tl-out video{width:100%;max-width:360px;max-height:60dvh;border-radius:16px;background:#000}
 /* «Карточки WB / Ozon» (#marketplace): 3:4 canvas preview + controls, only tokens / existing components */
 .mkt{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:12px;min-width:0;box-sizing:border-box}.mkt h1{margin:0}
-.mkt-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;align-items:start}.mkt-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.mkt .mkt-col[hidden]{display:none}.mkt-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;align-items:start}.mkt-col{display:flex;flex-direction:column;gap:12px;min-width:0}
 .mkt-cv{width:100%;max-width:420px;aspect-ratio:3/4;height:auto;align-self:center;border-radius:16px;border:1px solid var(--line);background:var(--panel);touch-action:none;cursor:grab}.mkt-cv.drag{cursor:grabbing}
 .mkt-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.mkt h2{font-size:15px;margin:4px 0 0}
 .mkt textarea,.mkt input[type=text],.mkt select{width:100%;max-width:100%;box-sizing:border-box;margin:0;min-height:44px;font-size:16px}
@@ -3527,7 +3527,7 @@ const MKT_VISION='Ты топ-копирайтер маркетплейсов Wi
 function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','brand'],root=el('div',{className:'mkt reel-wide'}),sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const POS={head:[.5,.92],badge:[.24,.06],brand:[.78,.06],logo:[.8,.17],u0:[.25,.22],u1:[.75,.5],u2:[.25,.76]},newSlide=p=>({photo:null,blob:null,gen:false,img:null,url:'',theme:p?p.theme:'glass',state:'',msg:'',text:p?{...p.text}:{head:'',badge:'',brand:'',u0:'',u1:'',u2:''},pos:JSON.parse(JSON.stringify(p?p.pos:POS))});
  const slides=[newSlide()],MAXS=8;let cur=0;const S=()=>slides[cur];
- const st={on:false,native:true,bg:'minimal',bgText:'',product:'',niche:'',gm:'',tm:'',busy:false,variants:1};
+ const st={on:false,native:true,bg:'minimal',bgText:'',product:'',niche:'',gm:'',tm:'',busy:false,variants:1,mode:1,wish:'',dims:'',kit:'',safe:false};
  ['photo','blob','gen','img','url','theme','text','pos'].forEach(k=>Object.defineProperty(st,k,{get:()=>S()[k],set:v=>{S()[k]=v}}));
  const cv=el('canvas',{className:'mkt-cv',width:W,height:H,'aria-label':'Предпросмотр карточки 3:4. Плашки можно перетаскивать'}),ctx=cv.getContext('2d'),rects={},lock=[],inp={};
  const msg=el('div',{className:'mkt-msg err',role:'status'}),say=t=>{msg.textContent=t||''},cat=k=>state.catalog.find(m=>m.key===k&&!m.unavailable&&!m.soon);
@@ -3539,7 +3539,8 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
  function draw(){const cs=getComputedStyle(root),th=MKT_THEME.find(t=>t[0]===st.theme)[2];ctx.clearRect(0,0,W,H);ctx.fillStyle=cs.getPropertyValue('--panel').trim()||'#151518';ctx.fillRect(0,0,W,H);
   if(st.img){const iw=st.img.naturalWidth,ih=st.img.naturalHeight,sc=st.gen?Math.max(W/iw,H/ih):Math.min(W/iw,H/ih)*.8,w=iw*sc,h=ih*sc;ctx.drawImage(st.img,(W-w)/2,(H-h)/2,w,h)}
   else{ctx.fillStyle=cs.getPropertyValue('--muted').trim()||'#a39a90';ctx.font='600 36px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Загрузите фото товара',W/2,H/2)}
-  Object.keys(rects).forEach(k=>delete rects[k]);drawLogo();if(!st.on)return;
+  Object.keys(rects).forEach(k=>delete rects[k]);drawLogo();if(st.safe){ctx.save();ctx.fillStyle='rgba(255,255,255,.16)';ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=3;ctx.setLineDash([14,10]);ctx.font='600 24px '+FONT;ctx.fillStyle='rgba(255,255,255,.16)';[[0,H*.8,W*.34,H*.2],[W*.66,0,W*.34,H*.16]].forEach(([x,y,w,h])=>{ctx.fillRect(x,y,w,h);ctx.strokeRect(x+2,y+2,w-4,h-4);ctx.fillStyle='rgba(255,255,255,.9)';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Зона стикеров',x+w/2,y+h/2);ctx.fillStyle='rgba(255,255,255,.16)'});ctx.restore()}
+  if(!st.on)return;
   ORDER.forEach(k=>{const t=st.text[k].trim();if(!t)return;const [fs,mw]=FS[k],usp=k[0]==='u',f=(usp?'700 ':'800 ')+fs+'px '+FONT,ic=usp?fs*1.15:0,lines=wrap(t,f,W*mw-ic),lh=fs*1.2,pad=fs*.5;ctx.font=f;
    const bw=Math.max(...lines.map(l=>ctx.measureText(l).width))+pad*2+ic,bh=lines.length*lh+pad*2,x=Math.min(W-bw-10,Math.max(10,st.pos[k][0]*W-bw/2)),y=Math.min(H-bh-10,Math.max(10,st.pos[k][1]*H-bh/2));
    ctx.save();ctx.shadowColor=th.sh;ctx.shadowBlur=fs*.7;ctx.shadowOffsetY=fs*.2;rr(x,y,bw,bh,fs*.5);ctx.fillStyle=(k==='badge'?th.bd:th.box)(ctx,x,y,bw,bh);ctx.fill();ctx.restore();
@@ -3568,7 +3569,7 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
     if(it.status==='failed'){refresh();note((it.error||'Не получилось создать.')+' Монетки возвращены.');return null}}
    note('Дольше обычного. Результат появится в Библиотеке.');return null}
   finally{if(!bulk)setBusy(false)}}
- async function takeImage(it,gen,sl){const r=await fetch(dlUrl(it,0,0),{credentials:'same-origin'}).catch(()=>null);if(!r||!r.ok){say('Не удалось загрузить результат. Он есть в Библиотеке.');return}setImage(await r.blob(),gen,sl)}
+ async function takeImage(it,gen,sl){const r=await fetch(dlUrl(it,0,0),{credentials:'same-origin'}).catch(()=>null);if(!r||!r.ok){say('Не удалось загрузить результат. Он есть в Библиотеке.');return null}const b=await r.blob();setImage(b,gen,sl);return b}
  async function tool(key){if(!st.blob){say('Сначала загрузите фото товара.');return}const m=cat(key);if(!m){say('Инструмент сейчас недоступен.');return}const it=await job({action:'generate',model:key,prompt:m.name},[['ref_image',curFile()]]);if(it)await takeImage(it,st.gen)}
  function tryOn(){if(!st.blob){say('Сначала загрузите фото товара.');return}const m=cat('try_on');if(!m){say('Примерка сейчас недоступна.');return}
   const dlg=el('dialog',{className:'mdlg glassdlg mktdlg','aria-label':'Примерка на модель'}),acc='image/png,image/jpeg,image/webp',mi=el('input',{type:'file',accept:acc,'aria-label':'Фото модели'}),gi=el('input',{type:'file',accept:acc,'aria-label':'Фото одежды'}),err=el('div',{className:'err',role:'status'});
@@ -3579,10 +3580,33 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
    el('label',{},'Фото модели (человек в полный рост или по пояс)',mi),el('label',{},'Одежда (по умолчанию — текущее фото товара)',gi),err,go);
   dlg.onclose=()=>dlg.remove();dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});document.body.append(dlg);dlg.showModal()}
  const q0=x=>String(x||'').replace(/["\n]/g,' ').trim(),bgOf=i=>st.bg==='custom'&&q0(st.bgText)?q0(st.bgText).slice(0,120):MKT_BG[((i%MKT_BG.length)+MKT_BG.length)%MKT_BG.length][2];
- const PROMPT=(bg,t)=>{const q=q0,h=q(t&&t.head),b=q(t&&t.badge),br=q(t&&t.brand).slice(0,24),pr=q(st.product).slice(0,60),us=t?[t.u0,t.u1,t.u2].map(q).filter(Boolean):[],info=[];if(h)info.push('main product title: "'+h+'"');if(b)info.push('top corner sales badge: "'+b+'"');if(br)info.push('brand name: "'+br+'"');us.forEach((x,i)=>info.push('benefit callout '+(i+1)+': "'+x+'"'));
+ const SET_ROLES=['Обложка','Размеры и комплектация','Детали и выноски','В использовании'],SAFE=' Safe zones: keep the bottom-left and top-right corners free of important text, logos and small details, because marketplace stickers cover them.',wishTxt=()=>q0(st.wish)?' Customer wishes for the background and details: "'+q0(st.wish).slice(0,200)+'".':'';
+ const PROMPT=(bg,t)=>PROMPT0(bg,t)+wishTxt()+SAFE;
+ const SETP=(r,bg,t)=>{if(r===1)return PROMPT(bg,t);const q=q0,pr=q(st.product).slice(0,60),d=q(st.dims).slice(0,80),k=q(st.kit).slice(0,80),us=[t.u0,t.u1,t.u2].map(q).filter(Boolean),h=q(t.head);
+  const head='Professional e-commerce product card for a Wildberries / Ozon listing, vertical 3:4. Photo 1 is the exact product: keep its shape, proportions, colors, materials, label and logo unchanged, do not redesign it or invent parts'+(pr?' (the product is: '+pr+')':'')+'. Photo 2 is the finished cover of this same card set: reuse only its color palette, lighting, typography and badge style so the set looks like one collection, do not copy its layout or product pose. ';
+  const body=r===2?'Dimensions and package slide: show the product large and clean on '+bg+'. '+(d?'Add clean dimension arrows with this exact label: "'+d+'". ':'Add simple dimension arrows WITHOUT any numbers or units. ')+(k?'Add a "Что в комплекте" panel with small icons listing: "'+k+'".':'Do not add a package contents panel.')
+   :r===3?'Details slide: close-up macro view of the key features and materials of the product, with thin pointer arrows and callouts. '+(us.length?'Callout labels: '+us.map(x=>'"'+x+'"').join('; ')+'.':'Use pointer arrows without any text.')
+   :'Lifestyle slide: show exactly this product in real use in a natural, tasteful interior or outdoor scene that fits its purpose, realistic scale and light, product clearly visible. '+(h?'Add the headline "'+h+'" in a clean zone.':'No text on the image.');
+  return head+body+' Render any Russian text EXACTLY as written, letter by letter, in a bold geometric sans-serif (Montserrat style) on clean rounded badges, high contrast, no extra words, no typos. Never write numbers, measurements or claims that are not given above. No watermarks.'+wishTxt()+SAFE};
+ const PROMPT0=(bg,t)=>{const q=q0,h=q(t&&t.head),b=q(t&&t.badge),br=q(t&&t.brand).slice(0,24),pr=q(st.product).slice(0,60),us=t?[t.u0,t.u1,t.u2].map(q).filter(Boolean):[],info=[];if(h)info.push('main product title: "'+h+'"');if(b)info.push('top corner sales badge: "'+b+'"');if(br)info.push('brand name: "'+br+'"');us.forEach((x,i)=>info.push('benefit callout '+(i+1)+': "'+x+'"'));
   return 'Professional e-commerce product photo for a marketplace card, vertical 3:4. Use the attached photo as the product reference'+(pr?' (the product is: '+pr+')':'')+' and keep the product exactly as is: same shape, colors, materials, logos and details, do not redesign it. Place the product centered, filling about 55% of the frame, on '+bg+'. '+(info.length?'Design it as a high-converting Wildberries / Ozon infographic card: add crisp, well-lit, modern Russian commercial typography integrated into the scene: '+info.join('; ')+'. Render every Russian text EXACTLY as written, letter by letter, in a bold geometric sans-serif (Montserrat style) on clean rounded badges with a subtle shadow and small check icons for the benefits, high contrast, no extra words, no typos. Keep text in clean composition zones at the top, bottom and sides and never cover the product. No watermarks.':'Keep clean empty margin zones at the top, bottom and both sides for text badges. No text, no letters, no watermarks.')};
- const base=()=>slides.filter(x=>x.photo&&!x.clone),count=()=>Math.max(1,base().length)*st.variants;
+ const base=()=>slides.filter(x=>x.photo&&!x.clone),count=()=>st.mode>1?st.mode:Math.max(1,base().length)*st.variants;
+ const fileOf=b=>new File([b],'cover.png',{type:b.type||'image/png'});
+ async function runSlide(sl,anchor){const m=cat(st.gm),bg=bgOf(Math.max(0,MKT_BG.findIndex(b=>b[0]===st.bg))),files=[['images[]',sl.photo]];if(sl.role>1)files.push(['images[]',anchor]);
+  sl.state='run';sl.msg='';strip();
+  const it=await job({action:'generate',model:m.key,prompt:SETP(sl.role,bg,sl.text),ratio:'3:4',count:'1'},files,t=>{sl.msg=t},true),b=it?await takeImage(it,true,sl):null;
+  sl.state=b?'done':'fail';strip();return b}
+ async function genSet(p){for(let i=slides.length;i--;)if(slides[i].clone)slides.splice(i,1);p.role=1;
+  for(let r=2;r<=st.mode;r++)slides.push(Object.assign(newSlide(p),{photo:p.photo,blob:p.photo,role:r,clone:true,state:''}));
+  cur=slides.indexOf(p);setBusy(true);say('Создаём набор: сначала обложка…');strip();
+  try{const b=await runSlide(p,null);if(!b){say('Обложка не получилась — остальные слайды не запускались, монеты за них не списаны. '+(p.msg||''));return}
+   say('Обложка готова, создаём остальные слайды…');const a=fileOf(b);await Promise.all(slides.filter(x=>x.role>1).map(x=>runSlide(x,a)));
+   const bad=slides.filter(x=>x.role&&x.state==='fail');say(bad.length?'Не получилось слайдов: '+bad.length+'. Монетки за них возвращены, выберите слайд и нажмите «Повторить».':'')}
+  finally{setBusy(false);price()}}
+ async function retry(){const sl=S();if(!sl.role||st.busy)return;const c=slides.find(x=>x.role===1);if(sl.role>1&&!(c&&c.gen&&c.blob)){say('Сначала создайте обложку (слайд 1).');return}
+  setBusy(true);say('Повторяем слайд '+sl.role+'…');try{await runSlide(sl,sl.role>1?fileOf(c.blob):null);say(sl.state==='fail'?'Не получилось: '+(sl.msg||'попробуйте ещё раз')+'. Монетки возвращены.':'')}finally{setBusy(false)}}
  async function gen(){const bs=base();if(!bs.length){say('Загрузите фото товара.');return}const m=cat(st.gm);if(!m){say('Выберите нейросеть.');return}if(!state.user){openAuth();return}if(st.busy)return;
+  if(st.mode>1)return genSet(S().photo&&!S().clone?S():bs[0]);bs.forEach(x=>{delete x.role});
   for(let i=slides.length;i--;)if(slides[i].clone)slides.splice(i,1);cur=Math.min(cur,slides.length-1);
   const b0=Math.max(0,MKT_BG.findIndex(b=>b[0]===st.bg)),jobs=[];
   bs.forEach(p=>{for(let v=0;v<st.variants;v++){let sl=p;if(v){sl=Object.assign(newSlide(p),{photo:p.photo,blob:p.photo,img:p.img,url:p.url,clone:true});slides.push(sl)}jobs.push([sl,bgOf(b0+v)])}});
@@ -3606,10 +3630,17 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
    sl.photo=f;sl.state='';sl.gen=false;if(first<0)first=slides.indexOf(sl);setImage(f,false,sl)}
   if(first>=0){show(first);const n=base().length;fname.textContent=n+(n===1?' фото · ':' фото · карточек: '+count()+' · ')+'PNG, JPG или WEBP до 10 МБ';price()}}
  upl.onchange=()=>{const fs=[...upl.files];upl.value='';addFiles(fs)};
- const stripBox=el('div',{className:'mkt-strip',role:'group','aria-label':'Слайды'}),thEl=(x,i)=>el('button',{type:'button',className:'mkt-th'+(x.state?' '+x.state:''),'aria-pressed':String(i===cur),'aria-label':'Слайд '+(i+1),title:x.msg||'',onclick:()=>show(i)},x.url?el('img',{src:x.url,alt:''}):el('span',{textContent:String(i+1)}));
- function strip(){stripBox.hidden=slides.length<2;stripBox.replaceChildren(...slides.map(thEl))}
+ const stripBox=el('div',{className:'mkt-strip',role:'group','aria-label':'Слайды'}),thEl=(x,i)=>el('button',{type:'button',className:'mkt-th'+(x.state?' '+x.state:''),'aria-pressed':String(i===cur),'aria-label':'Слайд '+(i+1)+(x.role?' · '+SET_ROLES[x.role-1]:''),title:(x.role?SET_ROLES[x.role-1]+(x.msg?' · ':''):'')+(x.msg||''),onclick:()=>show(i)},x.url?el('img',{src:x.url,alt:''}):el('span',{textContent:String(i+1)}));
+ const cap=el('p',{className:'muted','aria-live':'polite'}),rt=el('button',{type:'button',className:'btn',hidden:true,onclick:retry});lock.push(rt);
+ function strip(){stripBox.hidden=slides.length<2;stripBox.replaceChildren(...slides.map(thEl));const s=S(),m=cat(st.gm);cap.hidden=!s.role;cap.textContent=s.role?'Слайд '+s.role+' · '+SET_ROLES[s.role-1]+(s.state==='run'?' · создаётся…':s.state==='fail'?' · не получился':''):'';
+  rt.hidden=!(s.role&&s.state==='fail');rt.replaceChildren(...['Повторить слайд '+s.role,...(m&&m.price>0?[' · '+(m.price)+' ',coin()]:[])])}
  function show(i){cur=Math.max(0,Math.min(i,slides.length-1));ORDER.forEach(k=>{inp[k].value=st.text[k]});themeC.sync();strip();draw()}
  const varC=chips([1,2,3,4].map(n=>[n,String(n)]),()=>st.variants,k=>{st.variants=k;price()},'Вариантов фона',it=>[it[1]]);
+ const varBox=el('div',{className:'mkt-col'},el('h2',{textContent:'Вариантов фона (A/B для обложки)'}),varC.box);
+ const txIn=(k,ph,max)=>{const i=el('input',{type:'text',maxLength:max,placeholder:ph,'aria-label':ph});i.oninput=()=>{st[k]=i.value};return i};
+ const wishIn=txIn('wish','Например: осенние листья, тёплый свет, без людей',200),dimsIn=txIn('dims','Размеры: например, 20 × 10 см, 350 мл',80),kitIn=txIn('kit','Комплектация: например, кружка, крышка, коробка',80);
+ const setBox=el('div',{className:'mkt-col',hidden:true},el('p',{className:'muted',textContent:'Набор: 1 — обложка, 2 — размеры и комплектация, 3 — детали, 4 — в использовании. Сначала создаётся обложка, остальные слайды повторяют её стиль. Цифры на слайде 2 только ваши — без них нейросеть их не выдумывает.'}),dimsIn,kitIn);
+ const modeC=chips([[1,'1 слайд'],[3,'Набор 3'],[4,'Набор 4']],()=>st.mode,k=>{st.mode=k;setBox.hidden=k<2;varBox.hidden=k>1;price()},'Режим: один слайд или набор',it=>[it[1]]);
  const nicheC=chips(MKT_NICHE.map(n=>[n[0],n[0]]),()=>st.niche,k=>{const o=MKT_NICHE.find(x=>x[0]===st.niche);st.niche=k;if(!k){if(o&&st.bg===o[4]){st.bg=null;bgIn.hidden=true;bgC.sync()}const e=(v,p)=>v===p?'':v,t=st.text;setText(o?{head:e(t.head,o[1]),badge:e(t.badge,o[2]),u0:e(t.u0,o[3][0]),u1:e(t.u1,o[3][1]),u2:e(t.u2,o[3][2])}:{});return}const n=MKT_NICHE.find(x=>x[0]===k);st.bg=n[4];bgIn.hidden=true;bgC.sync();setText({head:n[1],badge:n[2],u0:n[3][0],u1:n[3][1],u2:n[3][2]})},'Категория товара',it=>[it[1]],true);
  const bgIn=el('input',{type:'text',maxLength:120,placeholder:'Опишите фон: бетонный подиум, осенние листья…','aria-label':'Свой фон',hidden:true});bgIn.oninput=()=>{st.bgText=bgIn.value};
  const bgC=chips([...MKT_BG.map(b=>[b[0],b[1]]),['custom','Свой фон']],()=>st.bg,k=>{st.bg=k;bgIn.hidden=k!=='custom'},'Стиль фона и подиума',it=>[it[1]],true);
@@ -3630,16 +3661,27 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
  const nat=el('input',{type:'checkbox',checked:true,'aria-label':'Текст и инфографику рисует нейросеть'});nat.onchange=()=>{st.native=nat.checked;if(!nat.checked){tog.checked=true;st.on=true}else{tog.checked=false;st.on=false}draw()};
  const themeC=chips(MKT_THEME.map(t=>[t[0],t[1]]),()=>st.theme,k=>{st.theme=k;draw()},'Стиль ручных плашек',it=>[it[1]]);
  const save=(b,n)=>{const a=el('a',{href:URL.createObjectURL(b),download:n});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
- const png=()=>new Promise(r=>cv.toBlob(r,'image/png'));
+ const png=()=>{const s=st.safe;st.safe=false;draw();const p=new Promise(r=>cv.toBlob(r,'image/png'));st.safe=s;draw();return p};   // the sticker-zone hint is never baked into the export
+ const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})(),crc32=u=>{let c=-1;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(c^-1)>>>0};
+ async function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;   // store-only ZIP, no dependency
+  for(const f of files){const nm=enc.encode(f.name),d=new Uint8Array(await f.blob.arrayBuffer()),c=crc32(d),h=new DataView(new ArrayBuffer(30)),e=new DataView(new ArrayBuffer(46));
+   h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);parts.push(h.buffer,nm,d);
+   e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint16(14,0x21,true);e.setUint32(16,c,true);e.setUint32(20,d.length,true);e.setUint32(24,d.length,true);e.setUint16(28,nm.length,true);e.setUint32(42,off,true);cen.push(e.buffer,nm);off+=30+nm.length+d.length}
+  let cl=0;cen.forEach(x=>{cl+=x.byteLength});const z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);z.setUint32(12,cl,true);z.setUint32(16,off,true);
+  return new Blob([...parts,...cen,z.buffer],{type:'application/zip'})}
+ const dlZip=el('button',{type:'button',className:'btn',textContent:'Скачать набор (ZIP)',onclick:async()=>{const k=cur,fs=[];for(let i=0;i<slides.length;i++){if(!slides[i].img)continue;show(i);const b=await png();if(b)fs.push({name:'card-'+(i+1)+(slides[i].role?'-'+['cover','sizes','details','lifestyle'][slides[i].role-1]:'')+'-900x1200.png',blob:b})}show(k);if(fs.length)save(await zip(fs),'wb-ozon-set.zip')}});
+ const safeT=el('input',{type:'checkbox','aria-label':'Показать безопасные зоны WB / Ozon'});safeT.onchange=()=>{st.safe=safeT.checked;draw()};
  const dl=el('button',{type:'button',className:'btn',textContent:'Скачать карточку (PNG)',onclick:async()=>{const b=await png();if(b)save(b,'card-'+(cur+1)+'-900x1200.png')}});
  const dlAll=el('button',{type:'button',className:'btn',textContent:'Скачать все (PNG)',onclick:async()=>{const k=cur,sleep2=ms=>new Promise(r=>setTimeout(r,ms));for(let i=0;i<slides.length;i++){if(!slides[i].img)continue;show(i);const b=await png();if(b)save(b,'card-'+(i+1)+'-900x1200.png');await sleep2(300)}show(k)}});
  const rm=el('button',{type:'button',className:'btn',textContent:'Убрать слайд',onclick:()=>{if(slides.length<2)return;slides.splice(cur,1);show(cur);price()}});lock.push(rm);
  const tb=(t,k,fn)=>{const b=el('button',{type:'button',className:'btn',onclick:fn},...priced(t,k));lock.push(b);return b};
- const price=()=>{const guest=!state.user,m=cat(st.gm),n=count(),tot=m&&m.price>0?m.price*n:0;go.replaceChildren(...(guest?['Войти, чтобы продолжить']:n>1?['Сгенерировать все ('+n+')',...(tot?[' · '+tot+' ',coin()]:[])]:priced('Сгенерировать карточку (3:4)',st.gm)));pl.replaceChildren(...(tot?['Стоимость: ',el('b',{className:'mkt-price',textContent:String(tot)}),' ',coin()]:[]));rm.hidden=slides.length<2;dlAll.hidden=slides.length<2};
+ const price=()=>{const guest=!state.user,m=cat(st.gm),n=count(),set=st.mode>1,rp=m&&m.refprices,per=m&&m.price>0?m.price:0,one=set&&rp&&rp[1]>0?rp[1]:per,nxt=set&&rp&&rp[2]>0?rp[2]:per,tot=set?(one?one+(n-1)*nxt:0):per*n,ap=set&&rp?'~':'';   // a model with a per-reference fee prices slides 2..N with two references: the total is shown as an estimate (~)
+  go.replaceChildren(...(guest?['Войти, чтобы продолжить']:set?['Создать набор ('+n+')',...(tot?[' · '+ap+tot+' ',coin()]:[])]:n>1?['Сгенерировать все ('+n+')',...(tot?[' · '+tot+' ',coin()]:[])]:priced('Сгенерировать карточку (3:4)',st.gm)));
+  pl.replaceChildren(...(tot?['Стоимость: ',el('b',{className:'mkt-price',textContent:ap+tot}),' ',coin(),...(set?[' · '+SET_ROLES.slice(0,n).map((r,i)=>(i+1)+'. '+r+' '+(i?nxt:one)).join(' · ')+' ',coin()]:[])]:[]));rm.hidden=slides.length<2;dlAll.hidden=slides.length<2;dlZip.hidden=slides.length<2;strip()};
  const go=el('button',{type:'button',className:'btn main',onclick:()=>{if(!state.user){openAuth();return}gen()}}),pl=el('p',{className:'muted','aria-live':'polite'});lock.push(go);
- const left=el('div',{className:'mkt-col'},cv,stripBox,el('label',{className:'mkt-tog'},nat,'Текст и инфографику рисует нейросеть (рекомендуется)'),el('label',{className:'mkt-tog'},tog,'Ручные плашки поверх фото'),themeC.box,el('div',{className:'mkt-acts'},dl,dlAll,rm,tb('Убрать фон PNG','bg_remove',()=>tool('bg_remove')),tb('4K Апскейл','upscale_4k',()=>tool('upscale_4k')),tb('Примерка на модель (Try-On)','try_on',tryOn)));
+ const left=el('div',{className:'mkt-col'},cv,stripBox,cap,rt,el('label',{className:'mkt-tog'},safeT,'Показать безопасные зоны WB / Ozon (на экспорт не попадают)'),el('label',{className:'mkt-tog'},nat,'Текст и инфографику рисует нейросеть (рекомендуется)'),el('label',{className:'mkt-tog'},tog,'Ручные плашки поверх фото'),themeC.box,el('div',{className:'mkt-acts'},dl,dlAll,dlZip,rm,tb('Убрать фон PNG','bg_remove',()=>tool('bg_remove')),tb('4K Апскейл','upscale_4k',()=>tool('upscale_4k')),tb('Примерка на модель (Try-On)','try_on',tryOn)));
  const right=el('div',{className:'mkt-col'},el('div',{className:'card mkt-col'},el('h2',{textContent:'1. Фото товара и ниша'}),el('div',{className:'mkt-acts'},pick,fname),upl,nicheC.box,prodIn,el('h2',{textContent:'Ваш бренд'}),brandIn,el('div',{className:'mkt-acts'},logoBtn,logoX),logoUp,
-  el('h2',{textContent:'2. Стиль фона и подиума'}),bgC.box,bgIn,el('h2',{textContent:'Вариантов фона (A/B для обложки)'}),varC.box,gens.length?genC.box:el('p',{className:'note',textContent:'Генераторы с фото-референсом сейчас недоступны.'}),
+  el('h2',{textContent:'2. Стиль фона и подиума'}),bgC.box,bgIn,el('h2',{textContent:'Что создать'}),modeC.box,setBox,varBox,el('h2',{textContent:'Пожелания к фону и деталям'}),wishIn,gens.length?genC.box:el('p',{className:'note',textContent:'Генераторы с фото-референсом сейчас недоступны.'}),
   el('h2',{textContent:'3. Преимущества товара'}),tsel,fb,head,badge,el('div',{className:'mkt-usp'},...u),pl,go,msg,
   el('p',{className:'muted',textContent:'Фото и тексты обрабатываются сторонними нейросетевыми сервисами. Загружайте только изображения, на которые у вас есть права.'})));
  const hasF=e=>!!e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
