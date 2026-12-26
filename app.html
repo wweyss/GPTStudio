@@ -1994,7 +1994,7 @@ html body .mppanel.famp,html body .famsub,html body .mpick:not(.fam) .mppanel{ba
 @media (max-width:899px){.reel{padding:0 16px 24px}}
 @media (max-width:420px){.reel-scene{flex-direction:column}.reel-scene label{width:100%}}
 .reel.intro{max-width:1040px}.reel-lead{margin:0;max-width:680px}.reel h2{margin:8px 0 0;font-size:16px}
-.reel-get{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.reel-get li{display:flex;gap:12px;align-items:flex-start;margin:0;min-width:0}.reel-get li>span:last-child{display:flex;flex-direction:column;gap:4px;min-width:0}.reel-get small{color:var(--muted);font-size:13px}
+.reel-showcase{display:flex;flex-direction:column;gap:12px}.reel-get{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.reel-get li{display:flex;gap:12px;align-items:flex-start;margin:0;min-width:0}.reel-get li>span:last-child{display:flex;flex-direction:column;gap:4px;min-width:0}.reel-get small{color:var(--muted);font-size:13px}
 .reel-ic{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:rgba(var(--cu),.16);color:var(--copper2)}.reel-ic svg{width:24px;height:24px}
 .reel-opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}.reel .reel-opts select{width:auto}.reel .chips{margin:0}.reel .chips button{min-height:36px}
 .reel.intro .reel-go{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}.reel.intro .reel-price{flex:1 1 320px;font-weight:400;color:var(--muted)}.reel-price b{color:var(--copper2)}.reel.intro .reel-go .err{flex-basis:100%}.reel.intro .reel-go .err:empty{display:none}
@@ -2649,8 +2649,9 @@ function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
   if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,15,20,30,60].map(n=>[String(n),n+' сек','нет для этой модели',true])],'5',()=>{});return}
   if(k==='video'){const ten=stitchBase(m),cur=d.long||(m&&m.seconds)||5,refd=Object.keys(d.refs||{}).length>0;
-   const single=sib.some(x=>x.seconds>15),ex=sec=>sib.find(x=>x.seconds===sec),stitch=sec=>!ex(sec)&&!single&&!!ten&&[10,15,20,30,60].includes(sec)&&sec>ten.seconds;   // Seedance 2.6: 20/25/30 s are single-pass slots, not chained 10 s segments
-   const rows=[5,10,15,20,25,30,60].filter(sec=>sec!==25||single).map(sec=>{const t=stitch(sec)?ten:ex(sec);return [String(sec),sec+' сек',t?t.price*(stitch(sec)?Math.ceil(sec/ten.seconds):1):(sec===5?'':'нет для этой модели'),!t||(stitch(sec)&&(!ten||refd))]});
+   const veo=!!m&&/^veo(31|31fast|lite)$/.test(m.group||''),LONG=veo?[16,24,32]:[10,15,20,30,60];   // Veo renders 4/6/8 s natively; longer = 2/3/4 chained 8 s clips (no overshoot)
+   const single=sib.some(x=>x.seconds>15),ex=sec=>sib.find(x=>x.seconds===sec),stitch=sec=>!ex(sec)&&!single&&!!ten&&LONG.includes(sec)&&sec>ten.seconds;   // Seedance 2.6: 20/25/30 s are single-pass slots, not chained 10 s segments
+   const rows=(veo?[4,6,8,...LONG]:[5,10,15,20,25,30,60]).filter(sec=>sec!==25||single).map(sec=>{const t=stitch(sec)?ten:ex(sec);return [String(sec),sec+' сек',t?t.price*(stitch(sec)?Math.ceil(sec/ten.seconds):1):(sec===5?'':'нет для этой модели'),!t||(stitch(sec)&&(!ten||refd))]});
    optList(panel,close,rows,String(cur),v=>{const sec=+v;if(stitch(sec)){d.long=sec;d.model=ten.key}else{d.long=0;d.model=ex(sec).key}d.rid=null;onPick()},'clock');return}
   optList(panel,close,sib.length?sib.map(x=>[x.key,x.seconds+' сек',x.price,false]):[['5','5 сек','',false],['10','10 сек','скоро',true]],sib.length?m.key:'5',v=>{if(sib.length){d.model=v;onPick()}},'clock')});
  p.refresh=()=>{const m=currentModel(k);p.hidden=!!(m&&(m.v2v||m.motion||m.vmodel));p.setLabel(ico('clock'),(k==='video'&&d.long&&m&&isBase(m)?d.long:((m&&m.seconds)||5))+' сек')};p.refresh();p.title='Длительность';p.heading='Длительность';return p}
@@ -3483,20 +3484,24 @@ function beforeAfter(before,after){const w=el('div',{className:'ba-view',role:'s
 const REEL_SHOWCASE_DEMOS={frames:['cyberpunk.webp','neon.webp','cinema.webp'].map(n=>'/static/styles/'+n),
  lines:['Сцена 1: Неоновое кафе, дождь за окном…','Сцена 2: Бариста готовит кофе…','Сцена 3: Первый глоток на рассвете…'],
  motion:{poster:'/static/styles/neon.webp',video:''},cut:{poster:'/static/styles/cinema.webp',video:'',subtitle:'«Этот кофе меняет всё…»',meta:'15 сек · 9:16'},idea:'Рекламный ролик кофейни за 20 сек'};
+const REEL_TOON_DEMOS={frames:['anim3d.webp','render3d.webp','anime.webp'].map(n=>'/static/styles/'+n),
+ lines:['Сцена 1: Лисёнок открывает кофейню на рассвете…','Сцена 2: Варит волшебный кофе с узорами из пара…','Сцена 3: Гости улыбаются, в кафе праздник…'],
+ motion:{poster:'/static/styles/anim3d.webp',video:''},cut:{poster:'/static/styles/render3d.webp',video:'',subtitle:'«Кофе с характером!»',meta:'15 сек · 9:16'},idea:'Мультяшный ролик про лисёнка-бариста за 20 сек'};
 let reelDemoLoad=null;
-// manifest values are plain file names inside static/reel-demos; anything else is ignored and the built-in set stays
-function reelDemos(){if(!reelDemoLoad)reelDemoLoad=fetch('/static/reel-demos/index.json',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).catch(()=>null).then(m=>{const D=JSON.parse(JSON.stringify(REEL_SHOWCASE_DEMOS));if(!m||typeof m!=='object')return D;
+// manifest values are plain file names inside static/reel-demos; anything else is ignored and the built-in set stays. The «Мультик» set lives under m.toon (same shape)
+function reelMerge(D,m){if(!m||typeof m!=='object')return D;
   const f=n=>typeof n==='string'&&/^[a-z0-9_-]{1,40}\.(webp|jpg|png|mp4)$/.test(n)?'/static/reel-demos/'+n:'',t=(x,n)=>typeof x==='string'&&x.trim()?x.trim().slice(0,n):'';
   if(Array.isArray(m.frames)){const fr=m.frames.map(f).filter(Boolean).slice(0,3);if(fr.length===3)D.frames=fr}
   if(Array.isArray(m.lines)){const ln=m.lines.map(x=>t(x,60)).filter(Boolean).slice(0,3);if(ln.length)D.lines=ln}
   [['motion','poster'],['motion','video'],['cut','poster'],['cut','video']].forEach(([a,b])=>{const v=f((m[a]||{})[b]);if(v)D[a][b]=v});
-  [['cut','subtitle',60],['cut','meta',30]].forEach(([a,b,n])=>{const v=t((m[a]||{})[b],n);if(v)D[a][b]=v});const idea=t(m.idea,200);if(idea)D.idea=idea;return D});return reelDemoLoad}
+  [['cut','subtitle',60],['cut','meta',30]].forEach(([a,b,n])=>{const v=t((m[a]||{})[b],n);if(v)D[a][b]=v});const idea=t(m.idea,200);if(idea)D.idea=idea;return D}
+function reelDemos(){if(!reelDemoLoad)reelDemoLoad=fetch('/static/reel-demos/index.json',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).catch(()=>null).then(m=>{const c=o=>JSON.parse(JSON.stringify(o));return{cine:reelMerge(c(REEL_SHOWCASE_DEMOS),m),toon:reelMerge(c(REEL_TOON_DEMOS),m&&m.toon)}});return reelDemoLoad}
 function reelClip(c,cls){const box=el('div',{className:'reel-m '+cls});if(c.poster)box.append(el('img',{src:c.poster,alt:'',loading:'lazy'}));if(!c.video)return box;
  const v=el('video',{muted:true,loop:true,playsInline:true,preload:'metadata',poster:c.poster||'','aria-hidden':'true',tabIndex:-1});v.muted=true;v.src=c.video;box.append(v);
  // plays only while visible; with reduced motion the poster stays
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&'IntersectionObserver'in window){const io=new IntersectionObserver(es=>{if(!box.isConnected){io.disconnect();return}es.forEach(e=>{if(e.isIntersecting)v.play().catch(()=>{});else v.pause()})},{threshold:.4});io.observe(box)}
  return box}
-function reelShowcase(onTry){const ul=el('ul',{className:'reel-get'});
+function reelShowcase(onTry){const ul=el('ul',{className:'reel-get'}),wrap=el('div',{className:'reel-showcase'}),seg=el('div',{className:'mseg',role:'radiogroup','aria-label':'Стиль примера'});let sets={cine:REEL_SHOWCASE_DEMOS,toon:REEL_TOON_DEMOS},cur='cine';
  const draw=D=>{const wave='<svg viewBox="0 0 120 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'+Array.from({length:30},(_,i)=>{const h=3+Math.abs(Math.sin(i*1.7)*7)+(i%4);return'<path d="M'+(i*4+2)+' '+(10-h)+'V'+(10+h)+'"/>'}).join('')+'</svg>';
   const film=el('div',{className:'reel-m reel-film'},...D.frames.map((u,i)=>el('img',{src:u,alt:'Кадр '+(i+1),loading:'lazy'})));
   const s1=el('li',{className:'card reel-stage'},el('b',{textContent:'Этап 1 · Сценарий и кадры'}),film,el('div',{className:'reel-lines'},...D.lines.map(x=>el('small',{textContent:x}))),el('div',{className:'reel-foot'},el('span',{className:'tag',textContent:'Раскадровка'})));
@@ -3504,7 +3509,8 @@ function reelShowcase(onTry){const ul=el('ul',{className:'reel-get'});
   const cut=reelClip(D.cut,'reel-vert');cut.append(el('span',{className:'reel-sub',textContent:D.cut.subtitle}),el('span',{className:'reel-wave',innerHTML:wave}));
   const s3=el('li',{className:'card reel-stage'},el('b',{textContent:'Этап 3 · Готовый монтаж'}),cut,el('div',{className:'reel-foot'},el('span',{className:'tag',textContent:D.cut.meta}),el('button',{type:'button',className:'btn sm',textContent:'Попробовать эту идею',onclick:()=>onTry(D.idea)})));
   ul.replaceChildren(s1,s2,s3)};
- draw(REEL_SHOWCASE_DEMOS);reelDemos().then(D=>{if(ul.isConnected)draw(D)});return ul}
+ [['cine','Кино'],['toon','Мультик']].forEach(([k,t])=>{const b=el('button',{type:'button',role:'radio',className:'mseg-b',textContent:t,'aria-checked':String(k===cur),onclick:()=>{cur=k;seg.querySelectorAll('.mseg-b').forEach(x=>x.setAttribute('aria-checked',String(x===b)));draw(sets[cur])}});seg.append(b)});
+ wrap.append(seg,ul);draw(sets[cur]);reelDemos().then(D=>{sets=D;if(ul.isConnected)draw(sets[cur])});return wrap}
 function reelLoad(){try{return JSON.parse(sessionStorage.getItem('gs.reel')||'null')||{}}catch(e){return{}}}
 function reelSave(x){try{sessionStorage.setItem('gs.reel',JSON.stringify(x))}catch(e){}}
 // === «Карточки WB / Ozon» (#marketplace): 3:4 canvas card, niche presets, vision copywriter, VModel one-click tools. Frontend only, over /api/miniapp/generate ===
@@ -3589,7 +3595,7 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
   if(!d||typeof d!=='object'){say('Не удалось разобрать ответ. Заполните поля вручную.');return}
   const c=(s,n)=>String(s||'').trim().slice(0,n),u=Array.isArray(d.usp)?d.usp:[];setText({head:c(d.headline,40),badge:c(d.badge,18).toUpperCase(),u0:c(u[0],36),u1:c(u[1],36),u2:c(u[2],36)})}
  // UI
- const chips=(items,get,set,label,mk)=>{const box=el('div',{className:'chips',role:'group','aria-label':label}),bs=items.map(it=>el('button',{type:'button',onclick:()=>{set(it[0]);sync()}},...mk(it)));const sync=()=>bs.forEach((b,i)=>b.setAttribute('aria-pressed',String(get()===items[i][0])));box.append(...bs);sync();return{box,sync}};
+ const chips=(items,get,set,label,mk,off)=>{const box=el('div',{className:'chips',role:'group','aria-label':label}),bs=items.map(it=>el('button',{type:'button',onclick:()=>{set(off&&get()===it[0]?null:it[0]);sync()}},...mk(it)));const sync=()=>bs.forEach((b,i)=>b.setAttribute('aria-pressed',String(get()===items[i][0])));box.append(...bs);sync();return{box,sync}};
  const upl=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',multiple:true,hidden:true,'aria-label':'Фото товара (до 8)'}),fname=el('span',{className:'muted',textContent:'До 8 фото: PNG, JPG или WEBP до 10 МБ'});
  const pick=el('button',{type:'button',className:'btn',textContent:'Загрузить фото товара (до 8)',onclick:()=>upl.click()});lock.push(pick);
  function addFiles(fs){say('');let first=-1;
@@ -3601,9 +3607,9 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
  function strip(){stripBox.hidden=slides.length<2;stripBox.replaceChildren(...slides.map(thEl))}
  function show(i){cur=Math.max(0,Math.min(i,slides.length-1));ORDER.forEach(k=>{inp[k].value=st.text[k]});themeC.sync();strip();draw()}
  const varC=chips([1,2,3,4].map(n=>[n,String(n)]),()=>st.variants,k=>{st.variants=k;price()},'Вариантов фона',it=>[it[1]]);
- const nicheC=chips(MKT_NICHE.map(n=>[n[0],n[0]]),()=>st.niche,k=>{st.niche=k;const n=MKT_NICHE.find(x=>x[0]===k);st.bg=n[4];bgC.sync();setText({head:n[1],badge:n[2],u0:n[3][0],u1:n[3][1],u2:n[3][2]})},'Категория товара',it=>[it[1]]);
+ const nicheC=chips(MKT_NICHE.map(n=>[n[0],n[0]]),()=>st.niche,k=>{const o=MKT_NICHE.find(x=>x[0]===st.niche);st.niche=k;if(!k){if(o&&st.bg===o[4]){st.bg=null;bgIn.hidden=true;bgC.sync()}const e=(v,p)=>v===p?'':v,t=st.text;setText(o?{head:e(t.head,o[1]),badge:e(t.badge,o[2]),u0:e(t.u0,o[3][0]),u1:e(t.u1,o[3][1]),u2:e(t.u2,o[3][2])}:{});return}const n=MKT_NICHE.find(x=>x[0]===k);st.bg=n[4];bgIn.hidden=true;bgC.sync();setText({head:n[1],badge:n[2],u0:n[3][0],u1:n[3][1],u2:n[3][2]})},'Категория товара',it=>[it[1]],true);
  const bgIn=el('input',{type:'text',maxLength:120,placeholder:'Опишите фон: бетонный подиум, осенние листья…','aria-label':'Свой фон',hidden:true});bgIn.oninput=()=>{st.bgText=bgIn.value};
- const bgC=chips([...MKT_BG.map(b=>[b[0],b[1]]),['custom','Свой фон']],()=>st.bg,k=>{st.bg=k;bgIn.hidden=k!=='custom'},'Стиль фона и подиума',it=>[it[1]]);
+ const bgC=chips([...MKT_BG.map(b=>[b[0],b[1]]),['custom','Свой фон']],()=>st.bg,k=>{st.bg=k;bgIn.hidden=k!=='custom'},'Стиль фона и подиума',it=>[it[1]],true);
  const gens=MKT_GEN.map(cat).filter(m=>m&&m.ref);st.gm=gens.length?gens[0].key:'';
  const genC=chips(gens.map(m=>[m.key,m.name]),()=>st.gm,k=>{st.gm=k;price()},'Нейросеть',it=>priced(it[1],it[0]));
  const tOk=state.catalog.filter(m=>m.kind==='text'&&m.vision&&!m.unavailable&&!m.soon),tCre=tOk.filter(m=>MKT_TEXT.includes(m.key)),tms=(tCre.length?tCre:tOk).sort((a,b)=>(a.price||0)-(b.price||0));st.tm=tms.length?tms[0].key:'';
@@ -4961,7 +4967,7 @@ async function restoreStudioHandoff(){
   const base=studioModels(k).find(m=>m.key===h.model);
   if(!base){await route();notice('Выбранная нейросеть сейчас недоступна. Черновик не запущен. Обнови каталог и открой ссылку снова.');return true}
   let model=base,long=0;
-  if(k==='video'&&[10,15,20,30,60].includes(h.duration)&&h.duration!==base.seconds){
+  if(k==='video'&&(/^veo(31|31fast|lite)$/.test(base.group||'')?[16,24,32]:[10,15,20,30,60]).includes(h.duration)&&h.duration!==base.seconds){
     model=stitchBase(base);
     if(!model){await route();notice('Выбранная длительность сейчас недоступна. Черновик не запущен.');return true}
     long=h.duration

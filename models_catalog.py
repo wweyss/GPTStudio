@@ -507,6 +507,18 @@ FACESWAP_SECONDS = (2, 30)   # target clip length (the price is its whole second
 TALKING_SECONDS = (2, 30)    # speech length of Talking Photo (the price is the audio's whole seconds)
 FACESWAP_VIDEO_RATE = Decimal("0.008")
 DRIVE_MODELS = (MOTION_MODEL, FACESWAP_VIDEO_MODEL)   # a Trend card of these models carries a preloaded clip («Видео движения») and asks the user for the photo only
+# Veo natively renders 4 / 6 / 8 s clips (OpenRouter supported_durations, checked 2026-12-26) at a flat USD per second, so every Veo tier also gets 6 s and 8 s slots
+# (same group / resolution / sound; priced from the same live per-second SKU x the slot's seconds). The 8 s slot is the unit of a chained long video (stitch_slot).
+VEO_SECONDS = (6, 8)
+VEO_STITCH = (16, 24, 32)   # sellable chained lengths of Veo = 2 / 3 / 4 clips of 8 s: no overshoot, fewer seams than 4 s segments
+
+
+def _veo_clone(spec, sec):
+    return dc_replace(spec, key=f"{spec.key}_{sec}", duration=sec, fallback_usd=spec.fallback_usd * sec / spec.duration, hint=spec.hint.replace(f"{spec.duration} сек", f"{sec} сек"),
+                      legacy_media=False, recommended=False, is_new=spec.is_new, web_only=True)
+
+
+VIDEO_WEB = (*VIDEO_WEB, *(_veo_clone(s, sec) for s in (*VIDEO, *VIDEO_WEB) if s.model.startswith("google/veo") and s.duration == 4 for sec in VEO_SECONDS))
 IMAGE_WEB = (*IMAGE_WEB,
     ModelSpec("faceswap_photo", "image", FACESWAP_PHOTO_MODEL, "Замена лица (Фото)", "vmodel_micro",
               "Замена лица (Фото) — перенесите лицо с одного фото на другое", "F", brand="face", hint="лицо с фото на фото",
@@ -594,7 +606,7 @@ VIDEO_WEB = (*VIDEO_WEB,
 
 LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")
 LONG_SEGMENT = 10
-VIDEO_DURATIONS = (5, 10, 15, 20, 30, 60)
+VIDEO_DURATIONS = (5, 10, 15, 16, 20, 24, 30, 32, 60)
 MAX_IMAGE_COUNT = 4
 
 
@@ -625,6 +637,13 @@ def video_units(spec, duration):
     (4 / 5 / 6 / 8 / 10 s alike) - the last frame of a segment starts the next one."""
     if duration is None or duration == spec.duration:
         return 1
+    if spec.model.startswith("google/veo"):
+        # new lengths are chained from the 8 s slot; the old 4 s-segment lengths stay valid only on the 4 s slot (drafts / jobs queued before the 6 and 8 s slots existed)
+        allowed = VEO_STITCH if spec.duration == 8 else STITCH_DURATIONS if spec.duration == 4 else ()
+        if duration in allowed and duration > spec.duration:
+            units = -(-duration // spec.duration)
+            return units if units <= MAX_STITCH_SEGMENTS else None
+        return None
     if duration in STITCH_DURATIONS and duration > spec.duration and _stitch_base(spec):
         units = -(-duration // spec.duration)
         return units if units <= MAX_STITCH_SEGMENTS else None
