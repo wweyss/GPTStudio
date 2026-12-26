@@ -3144,6 +3144,13 @@ class WebPlatform(AdminMixin):
             return reply(400, {"ok": False, "error": "Некорректный запрос стоимости."})
         return reply(*await reel.preview(self.jobs, uid, form))
 
+    async def reel_presets(self, request):
+        """GET /api/web/reel/presets -> the one-tap stories with their live stage-1 price (`credits` is null for a guest)."""
+        uid, _ = await self.session(request)
+        if self.jobs is None:
+            uid = None
+        return reply(200, {"ok": True, "presets": await reel.preset_quotes(self.jobs, uid)})
+
     # ----------------------------------------------------------------- «Голос»: exact price of a voice-over by its length
     VOICE_QUOTE_MAX = 6  # characters of the `chars` query value
 
@@ -3352,6 +3359,7 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/web/trends/{tid}/like", self.site_trend_like)
         add("POST", "/api/likes/toggle", self.likes_toggle)
         add("POST", "/api/web/reel/quote", self.reel_quote)
+        add("GET", "/api/web/reel/presets", self.reel_presets)
         add("GET", "/api/web/trend-export", self.trend_export)
         add("POST", "/api/web/trend-export", self.trend_export)
         add("GET", "/api/web/admin/theme-stats", self.admin_theme_stats)

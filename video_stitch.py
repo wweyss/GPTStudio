@@ -253,7 +253,25 @@ REEL_FONT = "DejaVu Sans"   # fonts-dejavu-core (Dockerfile): Cyrillic
 # libass lays SRT out on a 288-unit-high canvas, so these sizes scale with the frame. 9:16 keeps clear of the Reels UI at the bottom.
 REEL_STYLE = {"9:16": "FontSize=10,MarginV=48,MarginL=16,MarginR=16", "16:9": "FontSize=15,MarginV=18,MarginL=20,MarginR=20"}
 REEL_LINE = {"9:16": 42, "16:9": 70}   # characters of one subtitle cue
+REEL_MIN_SCENE = 1.5        # a scene is never cut shorter than this (or than its own clip)
+REEL_ZOOM = 0.08            # the slow push-in / pull-out: up to 8 % over the scene
 REEL_DUCK = "sidechaincompress=threshold=0.03:ratio=8:attack=20:release=300"
+
+
+def scene_seconds(clip: float, voice: float) -> float:
+    """Length of a scene in the montage: the narration plus a short tail (the clip is trimmed to it, no dragging); a longer
+    narration holds the last frame; no narration keeps the whole clip. Never below REEL_MIN_SCENE (capped by the clip)."""
+    if voice <= 0:
+        return clip
+    return max(voice + REEL_TAIL, min(clip, REEL_MIN_SCENE))
+
+
+def zoom_filter(index: int, width: int, height: int, seconds: float) -> str:
+    """A subtle zoom, alternating by scene: even scenes push in, odd scenes pull out (zoompan over the scaled frame, 30 fps)."""
+    frames = max(int(seconds * REEL_FPS), 1)
+    step = REEL_ZOOM / frames
+    z = f"min(zoom+{step:.6f},{1 + REEL_ZOOM})" if index % 2 == 0 else f"if(eq(on,1),{1 + REEL_ZOOM},max(zoom-{step:.6f},1))"
+    return f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={width}x{height}:fps={REEL_FPS}"
 
 
 def _cues(text: str, limit: int) -> list[str]:
@@ -290,7 +308,8 @@ async def render_reel(scenes: list[dict], music: str | None, out_path: str, rati
     """scenes: [{video, narration (path or None), text}] -> one MP4 at out_path; returns its length in seconds.
 
     Pass 1 (per scene, one at a time: bounded RAM): the clip is re-encoded to the common size / 30 fps, its own sound dropped, the
-    narration becomes the only audio and its text is burned in; a narration longer than the clip holds the last frame.
+    narration becomes the only audio and its text is burned in; the clip is trimmed to the narration plus a short tail (a longer narration holds the last frame) and gets a slow
+    alternating zoom.
     Pass 2: the uniform scenes are joined without another video encode and the music is mixed under them, ducked by the narration.
     Inputs are never modified, so a failed render can simply be repeated."""
     if not scenes:
@@ -304,14 +323,15 @@ async def render_reel(scenes: list[dict], music: str | None, out_path: str, rati
             narration = os.path.abspath(scene["narration"]) if scene.get("narration") else None
             clip = (await probe(video))["duration"]
             voice = (await probe(narration))["duration"] if narration else 0.0
-            seconds = math.ceil(max(clip, voice + REEL_TAIL if narration else 0.0) * REEL_FPS) / REEL_FPS
+            seconds = math.ceil(scene_seconds(clip, voice) * REEL_FPS) / REEL_FPS
             if seconds <= 0:
                 raise StitchError("empty scene")
             # without narration (its step failed) the text is still shown, for the length of the clip
             await asyncio.to_thread(_write, os.path.join(work, f"s{i}.srt"),
                                     srt(scene.get("text") or "", voice or seconds, REEL_LINE[ratio]).encode("utf-8"))
             vf = (f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps={REEL_FPS},"
-                  f"tpad=stop_mode=clone:stop_duration={seconds:.3f},trim=duration={seconds:.3f},setpts=PTS-STARTPTS")
+                  f"tpad=stop_mode=clone:stop_duration={seconds:.3f},trim=duration={seconds:.3f},setpts=PTS-STARTPTS,"
+                  f"{zoom_filter(i, width, height, seconds)}")
             if scene.get("text"):
                 vf += f",subtitles=s{i}.srt:force_style='FontName={REEL_FONT},Outline=1.2,Shadow=0,Alignment=2,{REEL_STYLE[ratio]}'"
             vf += ",format=yuv420p[v]"

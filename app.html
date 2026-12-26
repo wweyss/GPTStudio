@@ -1994,6 +1994,7 @@ html body .mppanel.famp,html body .famsub,html body .mpick:not(.fam) .mppanel{ba
 @media (max-width:899px){.reel{padding:0 16px 24px}}
 @media (max-width:420px){.reel-scene{flex-direction:column}.reel-scene label{width:100%}}
 .reel.intro{max-width:1040px}.reel-lead{margin:0;max-width:680px}.reel h2{margin:8px 0 0;font-size:16px}
+.reel-presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}.reel-preset{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;cursor:pointer;color:var(--text);font:inherit}.reel-preset small{color:var(--muted);font-size:13px}.reel-preset-p{color:var(--copper2);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}.reel-preset.on{border-color:var(--copper);background:rgba(var(--cu),.16)}@media (hover:hover){.reel-preset:hover{border-color:var(--copper)}}
 .reel-showcase{display:flex;flex-direction:column;gap:12px}.reel-get{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.reel-get li{display:flex;gap:12px;align-items:flex-start;margin:0;min-width:0}.reel-get li>span:last-child{display:flex;flex-direction:column;gap:4px;min-width:0}.reel-get small{color:var(--muted);font-size:13px}
 .reel-ic{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:rgba(var(--cu),.16);color:var(--copper2)}.reel-ic svg{width:24px;height:24px}
 .reel-opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}.reel .reel-opts select{width:auto}.reel .chips{margin:0}.reel .chips button{min-height:36px}
@@ -3650,7 +3651,7 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wid
  root.append(title,badge,lead,nav,body);v.append(root);
  const keep=()=>reelSave(st),alive=my=>my===run&&root.isConnected;
  const steps=n=>nav.replaceChildren(...['Идея и формат','Раскадровка','Готовый ролик'].map((t,i)=>el('li',{className:i===n?'on':'',textContent:(i+1)+'. '+t,...(i===n?{'aria-current':'step'}:{})})));
- const reset=()=>{['draft','render','lines','rid','sig'].forEach(x=>delete st[x]);keep();draw()};
+ const reset=()=>{['draft','render','lines','rid','sig','vmodel','preset'].forEach(x=>delete st[x]);keep();draw()};
  const again=()=>el('button',{type:'button',className:'btn',textContent:'Начать новый ролик',onclick:reset});
  // the price button: the server quote comes first, the same inputs keep the same request id (a retry never reserves twice)
  function launcher(label,quoteBody,send,done,line){const price=el('p',{className:'reel-price','aria-live':'polite'}),msg=el('div',{className:'err',role:'status'}),go=el('button',{type:'button',className:'btn main',textContent:label,disabled:true});let t=0,seq=0,guest=false;
@@ -3695,14 +3696,19 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wid
   idea.oninput=()=>{st.idea=idea.value;keep()};count.onchange=()=>{st.count=+count.value;keep();l.quote()};
   const chips=el('div',{className:'chips',role:'group','aria-label':'Готовые идеи'},...['Кот-путешественник в Петербурге','Рекламный ролик кофейни за 20 сек','3 факта о космосе для Shorts','Трейлер киберпанк-фильма'].map(t=>el('button',{type:'button',textContent:t,onclick:()=>{idea.value=t;idea.oninput();idea.focus()}})));
   const get=reelShowcase(t=>{idea.value=t;idea.oninput();idea.focus()});
-  body.replaceChildren(modeSwitch(),el('h2',{textContent:'Что вы получите'}),get,el('div',{className:'card reel-form'},el('div',{className:'reel-opts'},seg,count),gseg,hbox,chips,idea,l.box))}
+  // готовые истории: одно нажатие заполняет идею, стиль, число сцен, формат и модель оживления; цена этапа 1 приходит с сервера
+  const pre=el('div',{className:'reel-presets',role:'group','aria-label':'Готовые истории'});
+  api('/api/web/reel/presets').then(r=>{if(!pre.isConnected||!Array.isArray(r.presets))return;r.presets.forEach(p=>pre.append(el('button',{type:'button',className:'card reel-preset'+(st.preset===p.key?' on':''),'aria-pressed':String(st.preset===p.key),
+   onclick:()=>{Object.assign(st,{idea:p.idea,ratio:p.ratio,count:p.count,genre:p.genre,vmodel:p.video,preset:p.key});keep();stepIdea()}},
+   el('b',{textContent:p.title}),el('small',{textContent:p.hint}),...(p.credits?[el('span',{className:'reel-preset-p'},'от '+p.credits+' ',coin())]:[]))))});
+  body.replaceChildren(modeSwitch(),el('h2',{textContent:'Готовые истории в одно нажатие'}),pre,el('h2',{textContent:'Что вы получите'}),get,el('div',{className:'card reel-form'},el('div',{className:'reel-opts'},seg,count),gseg,hbox,chips,idea,l.box))}
  function stepScript(){steps(1);const rows=()=>[['Сценарий','script',0],...Array.from({length:n()},(_,i)=>['Кадр '+(i+1),'keyframe',i+1])];
   body.replaceChildren(el('p',{className:'muted',textContent:'Загрузка…'}));
   watch(st.draft,job=>body.replaceChildren(stepList(job,rows()),el('p',{className:'muted',textContent:'Можно уйти с этой страницы — раскадровка сохранится.'})),job=>{
    const scenes=(job.reel&&job.reel.scenes)||[];if(!scenes.length){body.replaceChildren(el('p',{className:'note',textContent:'Черновик недоступен.'}),again());return}
    const ratio=job.reel.format;if(!Array.isArray(st.lines)||st.lines.length!==scenes.length)st.lines=scenes.map(s=>s.narration);
    const voices=((state.catalog.find(m=>m.key==='voice_tts')||{}).voices)||[];const voice=el('select',{'aria-label':'Голос диктора'},...voices.map(x=>el('option',{value:x.id,textContent:'Голос: '+x.name})),el('option',{value:'none',textContent:'Без озвучки'}));voice.value=st.voice||(voices[0]||{}).id||'';
-   const form=()=>({action:'reel_render',draft:String(st.draft),narrations:JSON.stringify(st.lines),...(voice.value?{voice:voice.value}:{})});
+   const form=()=>({action:'reel_render',draft:String(st.draft),narrations:JSON.stringify(st.lines),...(voice.value?{voice:voice.value}:{}),...(st.vmodel?{model:st.vmodel}:{})});
    const l=launcher('Собрать видео',form,msg=>{if(st.lines.some(x=>!x.trim())){msg.textContent='Заполните текст каждой сцены.';return null}return form()},id=>{st.render=id;st.count=scenes.length});
    const list=el('div',{className:'reel-scenes'});
    scenes.forEach((s,i)=>{const ta=el('textarea',{rows:3,maxLength:300,value:st.lines[i],'aria-label':'Текст диктора и субтитры, сцена '+(i+1),oninput:()=>{st.lines[i]=ta.value;keep();l.quote()}});
