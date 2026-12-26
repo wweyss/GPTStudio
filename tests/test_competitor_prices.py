@@ -477,3 +477,22 @@ class ScrapeSourcesTests(unittest.TestCase):
         with mock.patch.object(cp, "scrape_proxy", return_value=None):
             got = asyncio.run(cp.scrape(db, Decimal(90), fetch=fetch))
         self.assertEqual(got["errors"], [])
+
+
+class SavePersistenceTests(unittest.TestCase):
+    def test_gptunnel_tier_titles_persist(self):
+        page = "<table><tbody>" + row("Nano Banana 2 [4K]", "30") + row("Nano Banana 2 [2K]", "20") + row("Nano Banana 3", "40") + "</tbody></table>"
+        parsed = cp.parse_prices(page)
+        self.assertEqual(len(parsed), 3)
+        items, miss = cp.plan_observations(parsed, cp.match_keys(None), {})
+        got = {i["model_key"]: i["price_rub"] for i in items}
+        self.assertEqual(got, {"gemini_image": Decimal("20"), "banana3": Decimal("40")})
+        self.assertEqual(miss, [])
+
+    def test_proxyapi_rows_persist(self):
+        page = "<article><h3>Veo 3.1</h3><p>0,5 \u20bd \u0437\u0430 1 \u0441\u0435\u043a\u0443\u043d\u0434\u0443</p></article>"
+        parsed = cp.parse_proxyapi(page)
+        self.assertEqual(len(parsed), 1)
+        items, _ = cp.plan_observations(parsed, cp.match_keys(None), {}, source="proxyapi")
+        self.assertEqual(len(items), 1)
+        self.assertTrue(items[0]["model_key"].startswith("veo31"))
