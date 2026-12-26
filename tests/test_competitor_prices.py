@@ -413,6 +413,16 @@ class ScrapeSourcesTests(unittest.TestCase):
         self.assertEqual(got["by_source"]["proxyapi"]["parsed"], 2)
         self.assertEqual(got["by_source"]["proxyapi"]["via"], "direct")
         self.assertEqual(got["errors"], [])
+        self.assertGreater(got["by_source"]["gptunnel"]["stored"], 0)
+        self.assertGreater(got["by_source"]["proxyapi"]["stored"], 0)
+
+    def test_new_aliases_resolve_to_active_keys(self):
+        import models_catalog as mc
+        keys, active = cp.match_keys(None), {s.key for s in mc.CATALOG}
+        for title, key in (("Gen-4.5", "runway45"), ("HappyWan", "wan"),
+                           ("Grok Imagine Video 1.5 Lite", "grok_video_lite"), ("Wan 3.0", "wan3"), ("Kling 4.0", "kling4_5")):
+            self.assertEqual(keys.get((cp.norm(title), "video")) or keys.get(cp.norm(title)), key)
+            self.assertIn(key, active)
 
     def test_one_failing_site_never_breaks_the_others(self):
         db = FakeDB()
