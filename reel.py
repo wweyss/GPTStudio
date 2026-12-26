@@ -29,6 +29,7 @@ from pricing import NET_RUB_PER_CREDIT, tokens_cost_usd
 log = logging.getLogger(__name__)
 
 DRAFT, RENDER = "reel_draft", "reel_render"
+ESTIMATE = "reel_estimate"   # a price preview only (never submitted): stage 2 before the script exists
 SCENE, STITCH = "reel_scene", "reel_stitch"   # interactive timeline: one scene clip on a chosen model / the ordered join of own clips
 ACTIONS = (DRAFT, RENDER, SCENE, STITCH)
 CLIP_ACTIONS = (SCENE, STITCH)
@@ -43,6 +44,12 @@ MAX_SHOT, MAX_BIBLE = 300, 160   # a scene's camera plan / one line of the story
 BIBLE_KEYS = ("hero", "outfit", "world", "light")
 SCRIPT_SLOT, IMAGE_SLOT, VIDEO_SLOT = "primary", "flux", "wan"
 HERO_SLOT = "flux31_fast"   # the default keyframe model when a main-character photo is attached: it takes up to 4 references (flux_dev takes one)
+# The video models offered on step 1 -> how the scriptwriter paces the scenes. Kling 4.5 Preview is not offered: its Kie route takes
+# text only (no start frame), and the reel animates the drawn keyframes.
+VIDEO_CHOICES = {"wan": "dynamic", "seedance": "dynamic", "seedance26_720p_5": "dynamic", "veo31_fast_720_m": "smooth"}
+PACE = {"dynamic": " Темп: динамичный, 2–3 быстрые смены плана в сцене, энергичное действие, без долгих статичных кадров.",
+        "smooth": " Темп: плавный и кинематографичный, один-два спокойных плана в сцене, медленное движение камеры."}
+NARRATION_ESTIMATE = 90   # characters of one narration line the script prompt asks for: the stage-2 estimate before the script exists
 NO_VOICE = "none"           # voice="none": no narration is synthesised; music and subtitles stay
 SCRIPT_TOKENS_IN, SCRIPT_TOKENS_OUT = 1500, 2500   # the script is one flat-priced step: the worst case of a six-scene answer
 STEP_TIMEOUT = 1800                                # one provider call (web_jobs.LIVE_WAIT)
@@ -111,6 +118,11 @@ def preset_card(key):
     return {"key": key, **{k: item[k] for k in ("title", "hint", "idea", "ratio", "count", "genre", "video")}}
 
 
+def video_choices():
+    """[{key, title, pace}] the step-1 video model selector offers (only models that are sold and take a start frame)."""
+    return [{"key": k, "title": mc.ALL[k].title, "pace": pace} for k, pace in VIDEO_CHOICES.items() if k in mc.ALL and not mc.ALL[k].hidden]
+
+
 async def preset_quotes(jobs, uid):
     """[{..preset.., credits}]: the live stage-1 price of every preset (credits None while a model cannot be sold, or without a user)."""
     out = []
@@ -125,9 +137,9 @@ async def preset_quotes(jobs, uid):
     return out
 
 
-def script_system(count, ratio, genre=None):
-    """The script instruction; a chosen genre locks the visual style and the same hero in every scene."""
-    system = SYSTEM % (count, ratio)
+def script_system(count, ratio, genre=None, pace=None):
+    """The script instruction; a chosen genre locks the visual style and the same hero in every scene; `pace` adapts the shots to the video model."""
+    system = SYSTEM % (count, ratio) + PACE.get(pace, "")
     if genre in GENRES:
         system += (f" Жанр и стиль: {GENRES[genre]['title']} ({GENRES[genre]['hint_ru']}). Выдерживай этот стиль во всех сценах; "
                    "в каждой сцене начинай visual с одного и того же краткого описания главного героя.")
@@ -254,8 +266,8 @@ def validate_form(fields, form_error, hero=False):
     """Strict schema of the browser actions (mini_app.validate_form delegates here); `form_error` is mini_app.FormError."""
     action, prompt = fields["action"], fields.get("prompt", "").strip()
     allowed = {"initData", "token", "action", "request_id", "prompt", "model"}
-    allowed |= ({"ratio", "count", "genre", "hero", "variants"} if action == DRAFT else {"ratio", "prev", "draft", "scene"} if action == SCENE
-                else {"clips", "crossfade"} if action == STITCH else {"draft", "voice", "narrations", "picks"})
+    allowed |= ({"ratio", "count", "genre", "hero", "variants", "vmodel"} if action == DRAFT else {"ratio", "prev", "draft", "scene"} if action == SCENE
+                else {"clips", "crossfade"} if action == STITCH else {"draft", "voice", "narrations", "picks", "subs"})
     if set(fields) - allowed:
         raise form_error("Неподдерживаемый параметр.")
     if action in CLIP_ACTIONS:
@@ -282,18 +294,26 @@ def validate_form(fields, form_error, hero=False):
         variants = fields.get("variants", "1")
         if variants not in ("1", "2"):
             raise form_error("Вариантов кадра может быть 1 или 2.")
+        vmodel = fields.get("vmodel") or ""
+        if vmodel and vmodel not in VIDEO_CHOICES:
+            raise form_error("Выберите модель видео из списка.")
         return {**out, "prompt": prompt, "ratio": fields["ratio"], "count": int(count), "model": model, "genre": genre or None, "hero": hero,
-                "variants": int(variants)}
+                "variants": int(variants), "vmodel": vmodel or None}
     if spec is None or spec.kind != "video" or "start_frame" not in spec.inputs:
         raise form_error("Эта модель не умеет оживлять кадр.")
     voice = fields.get("voice") or mc.DEFAULT_VOICE
     if voice != NO_VOICE and voice not in mc.VOICE_KEYS:
         raise form_error("Выберите голос из списка.")
+    subs = fields.get("subs", "1")
+    if subs not in ("0", "1"):
+        raise form_error("Некорректный режим титров.")
+    if subs == "0":
+        voice = NO_VOICE   # «Чистое видео»: no narration and no burned-in text
     try:
         draft = str(uuid.UUID(fields.get("draft", "")))
     except ValueError:
         raise form_error("Некорректный черновик.") from None
-    out = {**out, "prompt": "", "draft": draft, "voice": voice, "model": model}
+    out = {**out, "prompt": "", "draft": draft, "voice": voice, "model": model, "subs": subs == "1"}
     if fields.get("narrations"):   # the script lines edited by the user before rendering: voiced and burned in as subtitles
         try:
             lines = json.loads(fields["narrations"])
@@ -380,6 +400,28 @@ async def quote_render(jobs, uid, form, scenes):
     n = len(scenes)
     return (steps, n * video["credits"] + sum(t["credits"] for t in tts) + music["credits"],
             n * video["usd"] + sum(t["usd"] for t in tts) + music["usd"])
+
+
+def validate_estimate(fields, form_error):
+    """The stage-2 price shown on step 1, before any script exists: {model, count, subs} -> a validated form."""
+    if set(fields) - {"action", "request_id", "model", "count", "subs"}:
+        raise form_error("Неподдерживаемый параметр.")
+    count, model, subs = fields.get("count", str(DEFAULT_SCENES)), fields.get("model") or VIDEO_SLOT, fields.get("subs", "1")
+    if count not in [str(n) for n in range(1, MAX_SCENES + 1)] or subs not in ("0", "1"):
+        raise form_error("Некорректный запрос стоимости.")
+    spec = mc.ALL.get(model)
+    if model not in VIDEO_CHOICES or spec is None or "start_frame" not in spec.inputs:
+        raise form_error("Выберите модель видео из списка.")
+    return {"action": ESTIMATE, "model": model, "count": int(count), "voice": mc.DEFAULT_VOICE if subs == "1" else NO_VOICE, "subs": subs == "1"}
+
+
+async def estimate(jobs, uid, form):
+    """(status, body): the stage-2 price of `count` scenes of ~NARRATION_ESTIMATE characters each. Display only."""
+    try:
+        _, total, _ = await quote_render(jobs, uid, form, [{"narration": "а" * NARRATION_ESTIMATE}] * form["count"])
+    except LookupError:
+        return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выберите другую."}
+    return 200, {"ok": True, "credits": total}
 
 
 async def quote_scene(jobs, uid, form):
@@ -602,6 +644,7 @@ async def submit(jobs, uid, form):
            "action": action, "model_slot": main["slot"], "actual_model": main["model"], "prompt": prompt,
            "params": {"inputs": keys, "ratio": ratio, "count": form.get("count") if action == DRAFT else len(frames), "variants": form.get("variants", 1) if action == DRAFT else None,
                       "voice": form.get("voice"), "genre": form.get("genre"), "draft": form.get("draft"),
+                      "pace": VIDEO_CHOICES.get(form.get("vmodel")) if action == DRAFT else None, "subs": form.get("subs", True) if action == RENDER else None,
                       "scenes": scenes if action == RENDER else None, "bible": bible or None, "quote": {"steps": steps, "total": total}, "lane": "heavy"}}
     budget = jobs.guard.budget(total, Decimal(str(usd)), True) if jobs.guard is not None else None
     try:
@@ -784,7 +827,7 @@ async def _draft(jobs, job, params, steps):
         price = prices["script"]
         spec = mc.TEXT_BY_KEY[price["slot"]]
         frozen = await _frozen(jobs, job, spec, price, resume)
-        text, usd, estimated = await jobs.backend.reel_script(spec, frozen.q, script_system(count, ratio, genre), job["prompt"])
+        text, usd, estimated = await jobs.backend.reel_script(spec, frozen.q, script_system(count, ratio, genre, params.get("pace")), job["prompt"])
         scenes, bible = parse_script(text, count), parse_bible(text)
         if not await moderation.is_allowed("\n".join(f"{s['visual']}\n{s.get('shot', '')}\n{s['narration']}" for s in scenes) + "\n" + "\n".join(bible.values()), visual=True):
             raise AIError("reel script refused by the safety filter")
@@ -888,7 +931,7 @@ async def _render(jobs, job, params, steps):
         return _done(key, reported, frozen, await jobs.actual_credits(spec, frozen, reported))
 
     music = await steps.run("music", 0, prices["music"], compose)
-    return await _assemble(jobs, job, clips, music, scenes, ratio, steps.degrade)
+    return await _assemble(jobs, job, clips, music, scenes, ratio, steps.degrade, params.get("subs") is not False)
 
 
 async def _check_audio(jobs, key):
@@ -901,7 +944,7 @@ async def _check_audio(jobs, key):
         raise AIError("bad audio")
 
 
-async def _assemble(jobs, job, clips, music, scenes, ratio, degrade):
+async def _assemble(jobs, job, clips, music, scenes, ratio, degrade, subs=True):
     """ffmpeg only, no AI: a failure keeps every paid step on disk and is retried by reconciliation (StitchPending). Once that
     gives up, the raw clips are delivered and only the video steps are charged."""
     used = [e for _, video, tts in clips for e in (video, tts)] + [music]
@@ -909,7 +952,7 @@ async def _assemble(jobs, job, clips, music, scenes, ratio, degrade):
     key, tmp = jobs.storage.new_target("video/mp4")
     try:
         await video_stitch.render_reel(
-            [{"video": jobs.storage.path(v["key"]), "narration": jobs.storage.path(t["key"]) if t else None, "text": s["narration"]}
+            [{"video": jobs.storage.path(v["key"]), "narration": jobs.storage.path(t["key"]) if t else None, "text": s["narration"] if subs else ""}   # no text = no burned-in subtitles
              for s, v, t in clips], jobs.storage.path(music["key"]) if music else None, tmp, ratio)
         jobs.storage.commit(key, tmp)
     except Exception as error:
