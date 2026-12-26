@@ -300,17 +300,24 @@ def _hash(*parts):
     return hashlib.sha1("|".join(str(p) for p in parts).encode()).hexdigest()
 
 
+_TIER_SUFFIX = re.compile(r"\s*\[[^\]]*\]\s*$")   # "Nano Banana 2 [2K]" -> "Nano Banana 2"
+
+
 def plan_observations(parsed, keys, history, cbr=None, source="gptunnel", keep_manual=False, skipped=None, now=None):
     """Pure. parsed rows of one `source` -> (items to store, unmatched names). Each item is guarded against its baseline (promo / >5x anomaly);
     a promotion the site labels itself is stored at the STANDARD price with the real price in the note. With `keep_manual` a model that has
     a manual price younger than MANUAL_DAYS is left alone (its name goes to `skipped`): the admin's number is never overwritten by a scrape."""
     items, unmatched = [], []
     now = time.time() if now is None else now
-    for row in parsed:
-        n = norm(row["name"])
+    for row in sorted(parsed, key=lambda r: r["list_rub"]):   # cheapest tier first: "Name [2K]/[4K]" collapse onto one key, the lowest price wins
+        n = norm(_TIER_SUFFIX.sub("", str(row["name"])))
         key = keys.get((n, "image" if row["unit"] == "image" else "video")) or keys.get(n)   # plain-name keys are the exact aliases
         if key is None:
             unmatched.append(row["name"])
+            continue
+        if any(i["model_key"] == key and i["unit"] == row["unit"] for i in items):
+            if skipped is not None:
+                skipped.append(row["name"])
             continue
         price = row["list_rub"]
         past = history.get((source, key), [])
@@ -383,6 +390,9 @@ async def scrape(db, cbr=None, fetch=fetch_page):
                 parsed, via = await _read_site(session, url, parser, fetch, proxy)
                 if optional and not parsed:
                     continue
+                if not parsed and source == "24ai" and any(i["stored"] for i in by_source.values()):
+                    info["errors"].append("24ai: empty page (JS shell), manual prices kept")   # not a banner error: other sources succeeded
+                    continue
                 why = sanity(parsed, counts.get(unit_name))
                 if why:
                     fail(f"{why}; baseline kept")
@@ -398,6 +408,7 @@ async def scrape(db, cbr=None, fetch=fetch_page):
                 info["parsed"] += len(parsed)
                 info["stored"] += n
                 info["skipped_manual"] += len(skipped)
+                info["unmatched"] = info.get("unmatched", 0) + len(miss)
                 info["via"] = info["via"] if info["via"] == "proxy" else via
             except Exception as exc:
                 fail(str(exc)[:160] or type(exc).__name__)
