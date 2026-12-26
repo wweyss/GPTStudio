@@ -2006,6 +2006,7 @@ html body .mppanel.famp,html body .famsub,html body .mpick:not(.fam) .mppanel{ba
 .reel-scene-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .reel.tl{max-width:1040px}
 .tl-start{cursor:pointer}.tl-start input{display:none}
+.tl-refs{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.tl-refs h3{flex:1 0 100%;margin:0;font-size:14px}.tl-ref{display:inline-flex;align-items:center;gap:6px}.tl-ref.on{border-color:var(--copper);background:rgba(var(--cu),.16)}.tl-refs p{flex:1 0 100%;margin:0}
 @media (min-width:1024px){.reel.reel-wide,.mkt.reel-wide{width:100%;max-width:none;padding-left:clamp(16px,2vw,48px);padding-right:clamp(16px,2vw,48px)}main:has(>.reel-wide){max-width:none}.reel.tl,.reel.intro{max-width:none}}@media (min-width:1400px){.mkt .mkt-cv{max-width:520px}}@media (min-width:1900px){.mkt .mkt-cv{max-width:680px}.mkt-grid{gap:24px}}.reel-badge{align-self:flex-start;margin:0;padding:6px 14px;border-radius:999px;border:1px solid rgba(var(--ac),.35);background:rgba(var(--ac),.12);color:var(--copper2);font-size:13px;font-weight:600;box-shadow:0 0 18px rgba(var(--ac),.25)}.reel-badge[hidden]{display:none}
 .tl{display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:20px;background:rgba(255,255,255,.03)}
 .tl-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}.tl-head h2{margin:0;font-size:17px}.tl-tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
@@ -3787,7 +3788,7 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wid
  const modeSwitch=()=>{const seg=el('div',{className:'mseg',role:'radiogroup','aria-label':'Режим'});[['idea','Сценарий из идеи'],['tl','Таймлайн сцен (Ручная сборка)']].forEach(([k,t])=>{const on=(st.tab==='tl')===(k==='tl');seg.append(el('button',{type:'button',role:'radio',className:'mseg-b',textContent:t,'aria-checked':String(on),onclick:()=>{if(on)return;st.tab=k;keep();draw()}}))});return seg};
  async function gen(f,id,file){const fd=new FormData();Object.entries(f).forEach(([k,x])=>fd.append(k,x));if(file)fd.append('images[]',file,file.name||'start.png');fd.append('request_id',id);let r=null,j={};try{r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});j=await r.json()}catch(e){}
   return{ok:!!r&&r.status===202&&!!j.generation_id,status:r?r.status:0,id:j.generation_id&&String(j.generation_id),error:j.error||'Нет связи с сервисом. Повторите тот же запрос.'}}
- function tlView(){steps(0);const T=tlStore(),starts=new Map(),ms=state.catalog.filter(m=>m.kind==='video'&&!m.unavailable&&!m.soon&&!m.hidden&&(m.inputs||[]).includes('start_frame')),qc={},live=new Set(),my=run;
+ function tlView(){steps(0);const T=tlStore(),starts=new Map(),refs=new Map(),qf={},ms=state.catalog.filter(m=>m.kind==='video'&&!m.unavailable&&!m.soon&&!m.hidden&&(m.inputs||[]).includes('start_frame')),qc={},live=new Set(),my=run;
   const box=el('div',{className:'tl'}),sec=s=>s.secs||(ms.find(x=>x.key===s.model)||{}).seconds||5,when=()=>alive(my)&&box.isConnected;
   const fresh=p=>({id:rid(),prompt:'',model:(p&&p.model)||(ms[0]||{}).key||'',cont:!!p,state:'idle'});
   if(!T.scenes.length)T.scenes.push(fresh());T.scenes.forEach(s=>{if(!s.model||!ms.some(m=>m.key===s.model))s.model=(ms[0]||{}).key||''});
@@ -3798,11 +3799,25 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wid
     if(it.status==='succeeded'){live.delete(o.job);o.state='done';o.clip=o.job;o.secs=(it.reel&&it.reel.seconds)||o.secs;refresh();keep();paint();return}
     if(it.status==='failed'||j.status===404){live.delete(o.job);o.state='fail';o.err=it.error||'Не получилось. Монеты возвращены.';refresh();keep();paint();return}
     setTimeout(tick,3000)};tick()};
+  const ROLES=[['hero','Герой'],['item','Предмет / Товар'],['style','Стиль и фон']],roles=()=>ROLES.map(r=>r[0]).filter(k=>refs.has(k));
+  const fq=()=>{const k=(T.res||'1K')+'|'+roles().join();if(qf[k]===undefined){qf[k]=null;api('/api/web/reel/quote',{method:'POST',body:JSON.stringify({action:'reel_frame',roles:roles().join(','),resolution:T.res||'1K'})}).then(r=>{qf[k]=r.ok?r:{err:r.error};if(when())paint()})}return qf[k]};
+  // one keyframe through the normal image generation: every filled reference slot goes in as a photo with a role hint, the picture becomes the scene's start frame
+  const frame=async(s,i)=>{if(!s.prompt.trim()){s.err='Опишите, что происходит в сцене.';paint();return}
+   const rs=roles(),r=await api('/api/web/reel/quote',{method:'POST',body:JSON.stringify({action:'reel_frame',roles:rs.join(','),resolution:T.res||'1K',prompt:s.prompt.trim()})});if(!when())return;
+   if(!r.ok){s.err=r.error||'Не удалось посчитать кадр.';paint();return}
+   const fd=new FormData();Object.entries({action:'generate',model:r.model,prompt:r.prompt,ratio:T.ratio,resolution:r.resolution,request_id:rid()}).forEach(([k,x])=>fd.append(k,x));rs.forEach(k=>fd.append('images[]',refs.get(k)));
+   s.fstate='run';s.err='';paint();let j={},x=null;try{x=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});j=await x.json()}catch(e){}
+   if(!when())return;if(x&&x.status===401){s.fstate='';paint();openAuth();return}
+   if(!x||x.status!==202||!j.generation_id){s.fstate='';s.err=j.error||'Нет связи с сервисом. Повторите.';paint();return}
+   refresh();const id=String(j.generation_id),tick=async()=>{if(!when())return;const h=await api('/api/miniapp/history/'+encodeURIComponent(id)),it=h.item||h;
+    if(it.status==='succeeded'){try{const b=await (await fetch(dlUrl({id},1,0),{credentials:'same-origin'})).blob();starts.set(s.id,new File([b],'frame.png',{type:b.type||'image/png'}));s.fstate='done'}catch(e){s.fstate='';s.err='Кадр готов, но не загрузился. Откройте Библиотеку.'}refresh();paint();return}
+    if(it.status==='failed'||h.status===404){s.fstate='';s.err=it.error||'Кадр не получился. Монеты возвращены.';refresh();paint();return}
+    setTimeout(tick,3000)};tick()};
   const stale=i=>{const n=T.scenes[i];if(n&&n.cont&&n.clip)n.stale=true};
   const launch=async(s,i)=>{const prev=i>0&&s.cont?T.scenes[i-1]:null;
    if(!s.prompt.trim()){s.err='Опишите, что происходит в сцене.';paint();return}
    if(prev&&!prev.clip){s.err='Сначала создайте предыдущую сцену: её последний кадр станет началом этой.';paint();return}
-   const f={action:'reel_scene',prompt:s.prompt.trim(),model:s.model,ratio:T.ratio};const own=!prev&&!s.src&&i===0?starts.get(s.id):null;if(prev)f.prev=String(prev.clip);else if(s.src)Object.assign(f,{draft:String(s.src.draft),scene:String(s.src.scene)});
+   const f={action:'reel_scene',prompt:s.prompt.trim(),model:s.model,ratio:T.ratio};const own=!prev&&!s.src?starts.get(s.id):null;if(prev)f.prev=String(prev.clip);else if(s.src)Object.assign(f,{draft:String(s.src.draft),scene:String(s.src.scene)});
    const sig=JSON.stringify(f)+(own?own.name+own.size+own.lastModified:'');if(s.sig!==sig||!s.rid){s.sig=sig;s.rid=rid()}s.state='run';s.err='';paint();
    const r=await gen(f,s.rid,own);if(!when())return;
    if(r.status===401){s.state='idle';paint();openAuth();return}
@@ -3820,7 +3835,7 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wid
   function card(s,i){const wide=T.ratio==='16:9',run=s.state==='run',prev=el('div',{className:'tl-prev'});
    if(s.clip)prev.append(el('video',{src:dlUrl({id:s.clip},1,0),controls:true,playsInline:true,preload:'metadata'}));
    else if(run)prev.append(el('span',{className:'muted',textContent:'Сцена создаётся…'}));
-   else if(starts.has(s.id)&&i===0)prev.append(el('img',{src:URL.createObjectURL(starts.get(s.id)),alt:'Стартовый кадр'}));
+   else if(starts.has(s.id))prev.append(el('img',{src:URL.createObjectURL(starts.get(s.id)),alt:'Стартовый кадр'}));
    else if(s.src)prev.append(el('img',{src:dlUrl({id:s.src.draft},1,s.src.scene-1),alt:'Кадр раскадровки',loading:'lazy'}));
    else prev.append(el('span',{className:'muted',textContent:i&&s.cont?'Начнётся с последнего кадра предыдущей сцены':'Опишите сцену ниже'}));
    const head=el('div',{className:'tl-sh'},el('b',{textContent:'Сцена '+(i+1)+' · '+sec(s)+' сек'}),
@@ -3831,7 +3846,7 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wid
    const q=quote(s.model+'|'+T.ratio,{action:'reel_scene',prompt:'quote',model:s.model,ratio:T.ratio});
    const go=el('button',{type:'button',className:'btn'+(s.clip?'':' main'),disabled:run||!q&&q!==0||!ms.length,onclick:()=>s.clip?redo(s,i):launch(s,i)});
    go.append(run?'Создаётся…':(s.clip?'Пересоздать на этой модели':'Создать сцену'),...(run||!q?[]:[' · ',String(q),' ',coin()]));
-   const sf=i===0&&!s.src&&!s.clip&&!run?[starts.has(s.id)?el('button',{type:'button',className:'btn sm',textContent:'× Убрать стартовый кадр',onclick:()=>{starts.delete(s.id);paint()}}):el('label',{className:'btn sm tl-start'},'+ Стартовый кадр',el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',hidden:true,'aria-label':'Стартовый кадр сцены 1',onchange:e=>{const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>10*1048576){s.err='Фото PNG, JPG или WEBP до 10 МБ.';paint();return}s.err='';starts.set(s.id,f);paint()}}))]:[];
+   const fr=s.fstate==='run',fqq=fq(),sf=!(i&&s.cont)&&!s.src&&!s.clip&&!run?[starts.has(s.id)?el('button',{type:'button',className:'btn sm',textContent:'× Убрать стартовый кадр',onclick:()=>{starts.delete(s.id);paint()}}):el('label',{className:'btn sm tl-start'},'+ Стартовый кадр',el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',hidden:true,'aria-label':'Стартовый кадр сцены '+(i+1),onchange:e=>{const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>10*1048576){s.err='Фото PNG, JPG или WEBP до 10 МБ.';paint();return}s.err='';starts.set(s.id,f);paint()}})),el('button',{type:'button',className:'btn sm',disabled:fr||!fqq||!!fqq.err,textContent:fr?'Кадр создаётся…':'Создать кадр'+(fqq&&fqq.credits?' · '+fqq.credits+' 🪙':''),title:'Картинка по описанию и референсам станет началом сцены',onclick:()=>frame(s,i)})]:[];
    return el('div',{className:'card tl-scene'},head,prev,...sf,sel,ta,go,...(s.stale?[el('p',{className:'tl-stale',textContent:'Предыдущая сцена изменилась — пересоздайте эту, чтобы она продолжила новый кадр.'})]:[]),...(s.err?[el('p',{className:'err',role:'status',textContent:s.err})]:[]))}
   function paint(){const total=T.scenes.reduce((a,s)=>a+sec(s),0),ready=T.scenes.length>1&&T.scenes.every(s=>s.clip),busy=T.scenes.some(s=>s.state==='run')||(T.out&&T.out.state==='run');
    const lock=T.scenes.some(s=>s.clip||s.state==='run');
@@ -3839,13 +3854,16 @@ function reelView(v){const st=reelLoad(),root=el('div',{className:'reel reel-wid
    const fadeBox=el('input',{type:'checkbox',checked:!!T.fade,onchange:()=>{T.fade=fadeBox.checked;T.out=null;keep()}}),fade=el('label',{className:'tl-fade'},fadeBox,'Плавные переходы');
    const fee=ready?quote('fee',{action:'reel_stitch',clips:JSON.stringify([crypto.randomUUID(),crypto.randomUUID()]),crossfade:'0'}):null;
    const join=el('button',{type:'button',className:'btn main',disabled:!ready||busy,onclick:stitch});join.append('Склеить ролик',...(fee?[' · ',String(fee),' ',coin()]:[]));
+   const rseg=el('div',{className:'mseg',role:'radiogroup','aria-label':'Качество кадра'});['1K','2K','4K'].forEach(k=>rseg.append(el('button',{type:'button',role:'radio',className:'mseg-b',textContent:k,'aria-checked':String((T.res||'1K')===k),onclick:()=>{T.res=k;keep();paint()}})));
+   const rp=el('div',{className:'tl-refs'},el('h3',{textContent:'Референсы для кадров'}),...ROLES.map(([k,t])=>refs.has(k)?el('button',{type:'button',className:'btn sm tl-ref on',textContent:t+' ✕','aria-label':'Убрать: '+t,onclick:()=>{refs.delete(k);paint()}}):el('label',{className:'btn sm tl-ref tl-start'},'+ '+t,el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',hidden:true,'aria-label':t,onchange:e=>{const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>10*1048576){T.err='Фото PNG, JPG или WEBP до 10 МБ.';paint();return}T.err='';refs.set(k,f);paint()}}))),rseg,
+    el('p',{className:'muted',textContent:'Кадр сцены соберёт героя, предмет и стиль из ваших фото. Качество кадра: '+(T.res||'1K')+(fq()&&fq().model&&fq().model!=='banana_pro'&&roles().length?' (с фото подберём подходящую модель)':'')+'.'}));
    const head=el('div',{className:'tl-head'},el('h2',{textContent:'Таймлайн сцен · '+total+' сек'}),el('div',{className:'tl-tools'},seg,fade,join));
    const track=el('div',{className:'tl-track'});T.scenes.forEach((s,i)=>{if(i){const nx=s,b=el('button',{type:'button',className:'tl-bridge'+(nx.cont?' on':''),'aria-pressed':String(!!nx.cont),title:'Начать эту сцену с последнего кадра предыдущей',textContent:nx.cont?'+ Последний кадр':'Без связи',onclick:()=>{nx.cont=!nx.cont;if(nx.cont&&T.scenes[i-1].clip)nx.stale=!!nx.clip;keep();paint()}});track.append(b)}track.append(card(s,i))});
    track.append(el('button',{type:'button',className:'tl-add',disabled:T.scenes.length>=12,onclick:()=>{T.scenes.push(fresh(T.scenes[T.scenes.length-1]));keep();paint();track.scrollLeft=track.scrollWidth}},el('b',{textContent:'+ Добавить сцену'}),el('span',{textContent:'На основе последнего кадра'})));
    const out=T.out,res=[];if(out&&out.state==='run')res.push(el('p',{className:'muted',role:'status',textContent:'Склеиваем сцены… Это занимает до нескольких минут.'}));
    if(out&&out.state==='done'&&out.clip)res.push(el('div',{className:'tl-out'},el('video',{src:dlUrl({id:out.clip},1,0),controls:true,playsInline:true,preload:'metadata'}),el('div',{className:'reel-row'},el('a',{className:'btn main',href:dlUrl({id:out.clip},0,0),download:'reel.mp4',textContent:'Скачать'}),el('a',{className:'btn',href:'#library',textContent:'Открыть Библиотеку'})),el('p',{className:'muted',textContent:'Ролик сохранён в Библиотеке, раздел «Видео».'})));
    if(out&&out.state==='fail')res.push(el('p',{className:'err',role:'status',textContent:out.err}));if(T.err)res.push(el('p',{className:'err',role:'status',textContent:T.err}));
-   box.replaceChildren(head,track,...res);
+   box.replaceChildren(head,rp,track,...res);
    T.scenes.forEach(s=>{if(s.state==='run'&&s.job)liveTrack(s)});if(T.out&&T.out.state==='run'&&T.out.job)liveTrack(T.out)}
   const liveTrack=o=>track(o);
   body.replaceChildren(modeSwitch(),box);paint()}

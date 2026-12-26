@@ -30,6 +30,12 @@ log = logging.getLogger(__name__)
 
 DRAFT, RENDER = "reel_draft", "reel_render"
 ESTIMATE = "reel_estimate"   # a price preview only (never submitted): stage 2 before the script exists
+FRAME = "reel_frame"   # a price preview only (never submitted): one timeline keyframe image with up to 3 visual references
+FRAME_SLOT = "banana_pro"   # default keyframe model of the timeline; any other tier-selling model with >= 3 reference photos replaces it when needed
+FRAME_TIERS = ("1K", "2K", "4K")
+FRAME_ROLES = ("hero", "item", "style")   # reference slots: «Герой» · «Предмет / Товар» · «Стиль и фон»
+ROLE_HINTS = {"hero": "the main character exactly as in the reference photo", "item": "the object / product exactly as in the reference photo",
+              "style": "the style, setting and background of the reference photo"}
 SCENE, STITCH = "reel_scene", "reel_stitch"   # interactive timeline: one scene clip on a chosen model / the ordered join of own clips
 ACTIONS = (DRAFT, RENDER, SCENE, STITCH)
 CLIP_ACTIONS = (SCENE, STITCH)
@@ -967,3 +973,47 @@ async def _assemble(jobs, job, clips, music, scenes, ratio, degrade, subs=True):
         return _result([v for _, v, _ in clips], {"files": files, "reel": {**meta, "assembled": False}}, job.get("actual_model"))
     stored = {"files": [{"key": key, "mime": "video/mp4", "name": "reel.mp4"}], "reel": meta}
     return _result(used, stored, job.get("actual_model"), segments=[e["key"] for e in used if e])
+
+
+# ------------------------------------------------------------------ timeline keyframe: model, tier and 3 reference slots
+def frame_prompt(prompt, roles):
+    """The scene prompt with one short role hint per filled reference slot, in photo order: 'photo 1 - ...; photo 2 - ...'."""
+    hints = [f"photo {i} - {ROLE_HINTS[r]}" for i, r in enumerate(roles, 1)]
+    return f"Combine: {'; '.join(hints)}. {prompt}".strip() if hints else prompt
+
+
+def frame_model(refs, resolution, preferred=FRAME_SLOT):
+    """The image slot that serves `refs` photos at `resolution`: the preferred one when it sells the tier together with that many photos
+    (a Kie-route tier takes no photos), else the first image model with >= 3 reference photos that does."""
+    def fits(spec):
+        return bool(spec.ref_image and mc.ref_limit(spec) >= refs and resolution in spec.resolutions and mc.tier_route_ready(spec)
+                    and not (spec.res_route == "kie" and refs) and not getattr(spec, "hidden", False))
+    first = mc.ALL.get(preferred)
+    if first is not None and first.kind == "image" and fits(first):
+        return first
+    return next((m for m in (*mc.IMAGE, *mc.IMAGE_WEB) if m.key != preferred and mc.ref_limit(m) >= 3 and fits(m)), None)
+
+
+def validate_frame(fields, form_error):
+    """{roles: 'hero,item', resolution, model?, prompt?} -> a validated frame-quote form."""
+    if set(fields) - {"action", "roles", "resolution", "model", "prompt"}:
+        raise form_error("Неподдерживаемый параметр.")
+    resolution = fields.get("resolution", "1K")
+    roles = [r for r in fields.get("roles", "").split(",") if r]
+    if resolution not in FRAME_TIERS or len(set(roles)) != len(roles) or any(r not in FRAME_ROLES for r in roles):
+        raise form_error("Некорректный запрос стоимости.")
+    return {"action": FRAME, "resolution": resolution, "roles": roles, "model": fields.get("model") or FRAME_SLOT, "prompt": fields.get("prompt", "")[:MAX_VISUAL]}
+
+
+async def quote_frame(jobs, uid, form):
+    """(status, body): coins of ONE keyframe at the chosen tier with every filled reference slot (a provider's per-photo fee included),
+    the model that serves it and the prompt text. Display only; the frame itself goes through the normal image generation."""
+    refs = len(form["roles"])
+    spec = frame_model(refs, form["resolution"], form["model"])
+    if spec is None:
+        return 409, {"ok": False, "error": "Для этого качества и референсов сейчас нет доступной модели. Уберите фото или выберите другое качество."}
+    q = await jobs._quote(spec, uid, False, "", refs if getattr(spec, "ref_input_usd", 0) else 0, {"resolution": form["resolution"]})
+    if not q.available:
+        return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выберите другую."}
+    return 200, {"ok": True, "credits": int(q.credits), "model": spec.key, "resolution": form["resolution"], "refs": refs,
+                 "max_refs": mc.ref_limit(spec), "prompt": frame_prompt(form["prompt"], form["roles"])}
