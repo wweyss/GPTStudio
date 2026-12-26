@@ -37,6 +37,11 @@ FRAME_ROLES = ("hero", "item", "style")   # reference slots: «Герой» · �
 ROLE_HINTS = {"hero": "the main character exactly as in the reference photo", "item": "the object / product exactly as in the reference photo",
               "style": "the style, setting and background of the reference photo"}
 SCENE, STITCH = "reel_scene", "reel_stitch"   # interactive timeline: one scene clip on a chosen model / the ordered join of own clips
+# Camera motion of a scene: key -> short hint appended to the outgoing prompt only (the stored prompt is unchanged).
+CAMERA = {"push": "Camera: smooth slow push-in toward the subject.", "orbit": "Camera: orbit / pan around the subject.",
+          "cuts": "Camera: dynamic cuts between angles.", "follow": "Camera: tracking shot that follows the main character."}
+KEYFRAMES = (1, 2, 3)   # 1 = start frame only; 2 = F1 -> F2 in one clip; 3 = F1 -> F2 -> F3 as two clips joined into the scene
+KEYFRAME_MODELS_NOTE = "Доступно для Seedance 2.5, Veo 3.1 и HappyWan"
 ACTIONS = (DRAFT, RENDER, SCENE, STITCH)
 CLIP_ACTIONS = (SCENE, STITCH)
 FORMATS = ("9:16", "16:9")
@@ -257,7 +262,15 @@ def _validate_timeline(fields, form_error):
         raise form_error("Эта модель не умеет продолжать сцену с кадра.")
     if fields.get("prev") and fields.get("draft"):
         raise form_error("Выберите одно: продолжение сцены или кадр раскадровки.")
-    out = {**out, "prompt": prompt, "ratio": fields["ratio"], "model": spec.key}
+    keyframes = fields.get("keyframes", "1")
+    if keyframes not in [str(n) for n in KEYFRAMES]:
+        raise form_error("Кадров в сцене может быть 1, 2 или 3.")
+    camera = fields.get("camera") or ""
+    if camera and camera not in CAMERA:
+        raise form_error("Выберите движение камеры из списка.")
+    if int(keyframes) > 1 and (spec.model not in mc.END_FRAME_MODELS or "end_frame" not in spec.inputs):   # strict: never a silent single-frame fallback
+        raise form_error(KEYFRAME_MODELS_NOTE + ".")
+    out = {**out, "prompt": prompt, "ratio": fields["ratio"], "model": spec.key, "keyframes": int(keyframes), "camera": camera}
     if fields.get("prev"):
         out["prev"] = _uuid(fields["prev"], form_error, "Некорректная предыдущая сцена.")
     if fields.get("draft"):
@@ -272,7 +285,7 @@ def validate_form(fields, form_error, hero=False):
     """Strict schema of the browser actions (mini_app.validate_form delegates here); `form_error` is mini_app.FormError."""
     action, prompt = fields["action"], fields.get("prompt", "").strip()
     allowed = {"initData", "token", "action", "request_id", "prompt", "model"}
-    allowed |= ({"ratio", "count", "genre", "hero", "variants", "vmodel"} if action == DRAFT else {"ratio", "prev", "draft", "scene"} if action == SCENE
+    allowed |= ({"ratio", "count", "genre", "hero", "variants", "vmodel"} if action == DRAFT else {"ratio", "prev", "draft", "scene", "keyframes", "camera"} if action == SCENE
                 else {"clips", "crossfade"} if action == STITCH else {"draft", "voice", "narrations", "picks", "subs"})
     if set(fields) - allowed:
         raise form_error("Неподдерживаемый параметр.")
@@ -430,11 +443,17 @@ async def estimate(jobs, uid, form):
     return 200, {"ok": True, "credits": total}
 
 
+def clip_count(form):
+    """Provider clips behind one scene: 1 for one or two keyframes (the second is the clip's last frame), 2 for three."""
+    return 2 if form.get("keyframes", 1) == 3 else 1
+
+
 async def quote_scene(jobs, uid, form):
     """({'video': step}, coins, USD) of ONE scene clip on the model the user picked for it."""
     spec = mc.ALL[form["model"]]
     step = _step(await _live(jobs, spec, uid), spec.key)
-    return {"video": step}, step["credits"], step["usd"]
+    clips = clip_count(form)   # three keyframes = two transition clips, each billed at the full clip price
+    return {"video": step}, step["credits"] * clips, step["usd"] * clips
 
 
 def quote_stitch():
@@ -490,12 +509,12 @@ async def _submit_timeline(jobs, uid, form):
     """reel_scene (one clip, optionally seeded with the last frame of an own clip or a draft keyframe) and reel_stitch."""
     from web_jobs import fingerprint
     action = form["action"]
-    if action == STITCH or form.get("prev"):
+    if action == STITCH or form.get("prev") or form.get("keyframes", 1) == 3:
         if not video_stitch.available():
             return 503, {"ok": False, "error": "Сборка видео временно недоступна."}
     if jobs.guard is not None and await jobs.guard.heavy_paused():
         return 503, {"ok": False, "error": aa.ERR_OVERLOAD}
-    frames, params, sig = [], {"lane": "heavy"}, form["prompt"]
+    frames, params, sig = [], {"lane": "heavy"}, f"{form['prompt']}|{form.get('keyframes', 1)}|{form.get('camera') or ''}"
     if action == SCENE:
         spec = mc.ALL[form["model"]]
         if mc.needs_fal(spec) and not mc.fal_enabled():
@@ -524,6 +543,13 @@ async def _submit_timeline(jobs, uid, form):
                 frames = [await asyncio.to_thread(aa.shrink_image, form["start"][0])]
             except aa.ImageRejected as error:
                 return 400, {"ok": False, "error": str(error)}
+        if form.get("keyframes", 1) > 1:   # F2 (and F3): own files or generated keyframes; F1 is the start frame above
+            try:
+                frames += [await asyncio.to_thread(aa.shrink_image, data) for data, _ in form.get("frames") or ()]
+            except aa.ImageRejected as error:
+                return 400, {"ok": False, "error": str(error)}
+            if len(frames) != form["keyframes"]:
+                return 400, {"ok": False, "error": f"Добавьте все кадры сцены: {form['keyframes']}."}
         try:
             steps, total, usd = await quote_scene(jobs, uid, form)
         except LookupError:
@@ -549,7 +575,8 @@ async def _submit_timeline(jobs, uid, form):
     hashes = [hashlib.sha256(data).hexdigest() for data, _ in frames]
     job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint({**form, "prompt": sig}, hashes),
            "action": action, "model_slot": main["slot"], "actual_model": main["model"], "prompt": prompt,
-           "params": {**params, "inputs": keys, "ratio": ratio, "quote": {"steps": steps, "total": total}}}
+           "params": {**params, "inputs": keys, "ratio": ratio, "keyframes": form.get("keyframes", 1), "camera": CAMERA.get(form.get("camera") or ""),
+                      "quote": {"steps": steps, "total": total}}}
     budget = jobs.guard.budget(total, Decimal(str(usd)), True) if jobs.guard is not None else None
     try:
         state, row = await jobs.db.create_job(uid, job, total, label(form), paid_only=True, budget=budget)
@@ -764,33 +791,64 @@ async def run(jobs, job, params):
 
 
 async def _scene(jobs, job, params, steps):
-    """One clip on the model chosen for this scene; with an input frame it is image-to-video, otherwise text-to-video."""
+    """One scene on the model chosen for it. Frames: [F1] = image-to-video (none = text-to-video); [F1, F2] = one clip F1 -> F2 (last frame);
+    [F1, F2, F3] = two clips F1 -> F2 and F2 -> F3 joined into the scene's segment (each clip is its own paid step at the frozen price)."""
     price, ratio, inputs = params["quote"]["steps"]["video"], params["ratio"], params.get("inputs") or []
     spec = mc.ALL[price["slot"]]
+    camera = params.get("camera") or ""
+    cap = mc.prompt_cap(spec)
+    text = (job["prompt"][:max(1, cap - len(camera) - 1)] + " " + camera) if camera else job["prompt"][:cap]
+    pairs = [(0, None)] if len(inputs) < 2 else [(i, i + 1) for i in range(len(inputs) - 1)]   # (first, last) frame index per clip
 
-    async def animate(on_request, resume):
-        frozen = await _frozen(jobs, job, spec, price, resume)
-        frame = None
-        if inputs:
-            data = jobs.storage.read(inputs[0]["key"])
-            if data is None:
-                raise AIError("scene start frame is gone")
-            frame = (data, inputs[0]["mime"])
-        sound = {"audio": not spec.audio_toggle} if spec.audio else {}
-        out = await jobs._call(jobs.backend.video, frozen.model, job["prompt"][:mc.prompt_cap(spec)], spec.duration, spec.resolution,
-                               first_frame=frame, ratio=ratio, on_request=on_request, resume=resume, **sound)
-        reported = getattr(out, "api_usd", None)
-        key = jobs._store(out.data, "video/mp4")
-        await jobs._check_segment(key)
-        return _done(key, reported, frozen, await jobs.actual_credits(spec, frozen, reported))
+    def frame(i):
+        data = jobs.storage.read(inputs[i]["key"])
+        if data is None:
+            raise AIError("scene keyframe is gone")
+        return data, inputs[i]["mime"]
 
-    entry = await steps.run("video", 1, price, animate)
-    if entry is None:
-        raise AIError("reel scene failed")
-    stored = {"files": [{"key": entry["key"], "mime": "video/mp4", "name": "scene.mp4"}],
-              "reel": {"format": ratio, "requested": 1, "scene": True, "seconds": spec.duration,
+    def animate_for(first, last):
+        async def animate(on_request, resume):
+            frozen = await _frozen(jobs, job, spec, price, resume)
+            extra = {"last_frame": frame(last)} if last is not None else {}
+            sound = {"audio": not spec.audio_toggle} if spec.audio else {}
+            out = await jobs._call(jobs.backend.video, frozen.model, text, spec.duration, spec.resolution,
+                                   first_frame=frame(first) if inputs else None, ratio=ratio, on_request=on_request, resume=resume, **extra, **sound)
+            reported = getattr(out, "api_usd", None)
+            key = jobs._store(out.data, "video/mp4")
+            await jobs._check_segment(key)
+            return _done(key, reported, frozen, await jobs.actual_credits(spec, frozen, reported))
+        return animate
+
+    entries = []
+    for number, (first, last) in enumerate(pairs, 1):
+        entry = await steps.run("video", number, price, animate_for(first, last))
+        if entry is None:
+            raise AIError("reel scene failed")   # no half scene: the whole reserve is returned
+        entries.append(entry)
+    if len(entries) == 1:
+        files = [{"key": entries[0]["key"], "mime": "video/mp4", "name": "scene.mp4"}]
+    else:
+        paths = [jobs.storage.path(e["key"]) for e in entries]
+        if not all(p and os.path.isfile(p) for p in paths):
+            raise AIError("scene transition clip is gone")
+        key, tmp = jobs.storage.new_target("video/mp4")
+        try:
+            await video_stitch.concat_files(paths, tmp)
+            jobs.storage.commit(key, tmp)
+        except Exception as error:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            log.warning("reel scene join failed: %s %s", type(error).__name__, str(error)[:200])
+            if job.get("_degrade"):
+                raise AIError("scene join failed") from None
+            raise video_stitch.StitchPending() from None   # both clips are paid and stored: repeat only the ffmpeg join
+        files = [{"key": key, "mime": "video/mp4", "name": "scene.mp4"}]
+    stored = {"files": files,
+              "reel": {"format": ratio, "requested": 1, "scene": True, "seconds": spec.duration * len(entries), "keyframes": max(1, len(inputs)),
                        "scenes": [{"visual": job["prompt"], "narration": ""}]}}
-    return _result([entry], stored, job.get("actual_model"))
+    return _result(entries, stored, job.get("actual_model"))
 
 
 async def _stitch(jobs, job, params):
