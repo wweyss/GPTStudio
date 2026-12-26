@@ -6,6 +6,7 @@ Drop the files into the folder under fixed names, then run the script and commit
   f1.webp f2.webp f3.webp   - three storyboard frames (webp / jpg / png)
   motion.mp4 + motion.webp  - stage 2: vertical motion clip and its poster
   cut.mp4 + cut.webp        - stage 3: final cut and its poster
+  the same names with a t_ prefix (t_f1.webp, t_motion.mp4, t_cut.mp4 ...) form the «Мультик» set (index.json key toon)
 Texts (lines, cut subtitle / meta, idea) are kept from an existing index.json and can be edited there by hand.
 No network and no paid calls: the script only reads the folder.
 """
@@ -28,6 +29,35 @@ def find(directory, stem, exts):
     return ""
 
 
+def section(directory, prefix, old, problems):
+    """One showcase set: «Кино» uses f1.webp / motion.mp4 / cut.mp4, «Мультик» the same names with the t_ prefix (t_f1.webp ...)."""
+    out = {}
+    frames = [find(directory, f"{prefix}f{i}", IMAGE_EXT) for i in (1, 2, 3)]
+    if all(frames):
+        out["frames"] = frames
+    elif any(frames):
+        problems.append(f"Нужны все три кадра {prefix}f1, {prefix}f2, {prefix}f3 — иначе используются встроенные.")
+    for key in ("motion", "cut"):
+        item = {}
+        poster, video = find(directory, prefix + key, IMAGE_EXT), find(directory, prefix + key, ("mp4",))
+        if poster:
+            item["poster"] = poster
+        if video:
+            item["video"] = video
+        if video and not poster:
+            problems.append(f"{prefix}{key}.mp4 без постера {prefix}{key}.webp: до загрузки и при «уменьшении движения» будет пусто.")
+        if key == "cut":
+            for text in ("subtitle", "meta"):
+                if isinstance(old.get("cut"), dict) and old["cut"].get(text):
+                    item[text] = old["cut"][text]
+        if item:
+            out[key] = item
+    for key in TEXT_KEYS:
+        if old.get(key):
+            out[key] = old[key]
+    return out
+
+
 def build_manifest(directory):
     """-> (manifest dict, problems list). Only files that exist and pass the checks are listed."""
     problems, out = [], {}
@@ -46,29 +76,13 @@ def build_manifest(directory):
             problems.append(f"{name}: допустимы имена a-z, 0-9, _ и -, форматы webp, jpg, png, mp4.")
         elif name.endswith(".mp4") and os.path.getsize(full) > MAX_MP4:
             problems.append(f"{name}: {os.path.getsize(full) // 1024} КБ — больше 3 МБ, сожмите ролик.")
-    frames = [find(directory, f"f{i}", IMAGE_EXT) for i in (1, 2, 3)]
-    if all(frames):
-        out["frames"] = frames
-    elif any(frames):
-        problems.append("Нужны все три кадра f1, f2, f3 — иначе используются встроенные.")
-    for key in ("motion", "cut"):
-        item = {}
-        poster, video = find(directory, key, IMAGE_EXT), find(directory, key, ("mp4",))
-        if poster:
-            item["poster"] = poster
-        if video:
-            item["video"] = video
-        if video and not poster:
-            problems.append(f"{key}.mp4 без постера {key}.webp: до загрузки и при «уменьшении движения» будет пусто.")
-        if key == "cut":
-            for text in ("subtitle", "meta"):
-                if isinstance(old.get("cut"), dict) and old["cut"].get(text):
-                    item[text] = old["cut"][text]
-        if item:
-            out[key] = item
-    for key in TEXT_KEYS:
-        if old.get(key):
-            out[key] = old[key]
+    for prefix, key_out, prior in (("", None, old), ("t_", "toon", old.get("toon") if isinstance(old.get("toon"), dict) else {})):
+        part = section(directory, prefix, prior, problems)
+        if key_out:
+            if part:
+                out[key_out] = part
+        else:
+            out.update(part)
     return out, problems
 
 
