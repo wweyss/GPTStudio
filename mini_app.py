@@ -290,7 +290,7 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"confirmation": 64, "delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192, "prev": 36, "scene": 1, "clips": 600, "crossfade": 1, "genre": 12, "hero": 1, "variants": 1, "picks": 32, "vmodel": 24, "subs": 1}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192, "prev": 36, "scene": 1, "clips": 600, "crossfade": 1, "genre": 12, "hero": 1, "variants": 1, "picks": 32, "vmodel": 24, "subs": 1, "keyframes": 1, "camera": 8}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
 COVER_SECONDS = (3.0, 120.0)
@@ -622,7 +622,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     IMAGE_ALL = (*IMAGE, *IMAGE_WEB) if browser else IMAGE  # fal.ai image models exist in the browser studio only
     action = fields.get("action")
     if browser and action in reel.ACTIONS:   # «Рилсо- и фильмомейкер»: its own strict schema, no files
-        if docs or samples or refs or len(images) > (action in (reel.SCENE, reel.DRAFT)):   # a scene takes ONE optional start frame, a draft ONE main-character photo
+        frame_cap = int(fields["keyframes"]) if action == reel.SCENE and fields.get("keyframes") in ("1", "2", "3") else 1
+        if docs or samples or refs or len(images) > (frame_cap if action == reel.SCENE else action == reel.DRAFT):   # a scene takes its keyframes (1-3), a draft ONE main-character photo
             raise FormError("Неподдерживаемый параметр.")
         if not REQUEST_ID.fullmatch(fields.get("request_id", "")):
             raise FormError("Некорректный идентификатор запроса.")
@@ -633,12 +634,19 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
                 raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
             out["hero"] = (images[0], mime)
         elif images:
-            if out.get("prev") or out.get("draft"):
+            seeded = bool(out.get("prev") or out.get("draft"))   # F1 comes from the previous clip / storyboard, so every file is F2 / F3
+            if seeded and out.get("keyframes", 1) == 1:
                 raise FormError("Выберите одно: свой кадр, продолжение сцены или кадр раскадровки.")
-            mime = sniff_image_mime(images[0])
-            if mime is None:
-                raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
-            out["start"] = (images[0], mime)
+            typed = []
+            for blob in images:
+                kind = sniff_image_mime(blob)
+                if kind is None:
+                    raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
+                typed.append((blob, kind))
+            if not seeded:
+                out["start"] = typed.pop(0)
+            if typed:
+                out["frames"] = typed
         return out
     if action not in ((*WEB_ACTIONS[:2], "text_request") if browser else WEB_ACTIONS):
         raise FormError("Неподдерживаемое действие.")
