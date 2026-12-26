@@ -82,7 +82,15 @@ with sync_playwright() as pw:
             # Simulate the existing feed visibility transition without payment
             # or calling any real generation endpoint.
             feed=page.locator('#st-feed')
-            feed.evaluate("f=>{f.append(document.createElement('div'));f.hidden=false}")
+            # Re-append until the header hides: a late studio re-render on slow
+            # CI can replace #st-feed right after the mode click.
+            for _ in range(5):
+                feed.evaluate("f=>{if(!f.childElementCount)f.append(document.createElement('div'));f.hidden=false}")
+                try:
+                    header.wait_for(state='hidden', timeout=1000)
+                    break
+                except Exception:
+                    pass
             header.wait_for(state='hidden')
             feed.evaluate("f=>{f.replaceChildren();f.hidden=true}")
             header.wait_for(state='visible')
