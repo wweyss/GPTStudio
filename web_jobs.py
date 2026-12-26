@@ -125,7 +125,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=(), ref_hashes=None):
         body["resolution"] = form["resolution"]
     if form.get("voice"):
         body["voice"] = form["voice"]
-    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "keep_ref_audio", "trend", "draft", "narrations", "genre", "variants", "picks"):
+    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio", "keep_ref_audio", "trend", "draft", "narrations", "genre", "variants", "picks", "silent"):
         if form.get(extra) or (extra == "audio" and form.get(extra) is False):   # a muted request must not share a fingerprint with an unmuted one
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
@@ -469,7 +469,7 @@ class WebJobs:
                "params": {**({"telegram_id": telegram_id} if telegram_id else {}), "inputs": keys, **({"refs": refs} if refs else {}), "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "trend": form.get("trend") or None, "audio": False if form.get("audio") is False else None, "keep_ref_audio": True if form.get("keep_ref_audio") else None, "resolution": resolution or None,
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "cover": True if form.get("sample") and getattr(spec, "kind", None) == "music" else None,
-                          "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
+                          "continue": bool(form.get("continue")) or None, "silent": True if form.get("silent") else None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
                           "docs": doc_blocks or None, "role": {"id": role["id"], "prompt": role["prompt"]} if role else None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
                           "quote": {"model": q.model, "credits": q.credits, "units": units,
@@ -503,7 +503,7 @@ class WebJobs:
         if refusal:
             return refusal
         if state == "created":
-            if form["action"] == "text_request" and hasattr(self.db, "save_user_message"):
+            if form["action"] == "text_request" and not form.get("silent") and hasattr(self.db, "save_user_message"):
                 try:   # the question is committed on receipt: a refresh / timeout never loses it (the answer joins it when the job settles)
                     await self.db.save_user_message(uid, row["id"], form["prompt"], model_slot=spec.key)
                 except Exception:
@@ -1525,7 +1525,7 @@ class WebJobs:
         try:
             if api is not None:
                 await self.db.save_job_result(job["id"], stored, api_usd=api["usd"], estimated=api["estimated"], actual_model=api["model"], provider_used=api.get("provider"), provider_fallback=api.get("fallback"))
-            if job["action"] == "text_request" and stored.get("text"):
+            if job["action"] == "text_request" and stored.get("text") and not (job.get("params") or {}).get("silent"):
                 await self._save_answer(job, stored)   # BEFORE the capture: a failure leaves the job in reconciliation, which settles it again (idempotent)
             charged = await self.db.finalize_job_success(job, stored["final"], label, paid_only=paid_only)
             if charged is not None:

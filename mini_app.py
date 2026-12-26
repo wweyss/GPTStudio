@@ -290,7 +290,7 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"confirmation": 64, "delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192, "prev": 36, "scene": 1, "clips": 600, "crossfade": 1, "genre": 12, "hero": 1, "variants": 1, "picks": 32, "vmodel": 24, "subs": 1, "keyframes": 1, "camera": 8}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192, "prev": 36, "scene": 1, "clips": 600, "crossfade": 1, "genre": 12, "hero": 1, "variants": 1, "picks": 32, "vmodel": 24, "subs": 1, "keyframes": 1, "camera": 8, "silent": 1}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
 COVER_SECONDS = (3.0, 120.0)
@@ -655,7 +655,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         raise FormError("Некорректный идентификатор запроса.")
     prompt = fields.get("prompt", "").strip()
     media_max = WEB_MEDIA_PROMPT if browser else MAX_MEDIA_PROMPT
-    if ("continue" in fields or "length" in fields or "reasoning" in fields or "role" in fields) and action != "text_request":
+    if ("continue" in fields or "length" in fields or "reasoning" in fields or "role" in fields or "silent" in fields) and action != "text_request":
         raise FormError("Неподдерживаемый параметр.")
     out = {"action": action, "request_id": rid, "prompt": prompt}
     vmodel_specs = {s.key: s for s in (*IMAGE_WEB, *VIDEO_WEB) if s.provider == "vmodel"} if browser and action == "generate" else {}   # face swap / talking photo: files, the prompt is optional
@@ -744,8 +744,12 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
         from models_catalog import CLAUDE_ALIASES
         if fields.get("model") in CLAUDE_ALIASES:   # a draft or preset that still names Claude 5.5
             fields = {**fields, "model": CLAUDE_ALIASES[fields["model"]]}
-        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue", "length", "reasoning", "role"}:
+        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue", "length", "reasoning", "role", "silent"}:
             raise FormError("Неподдерживаемый параметр.")
+        if "silent" in fields:  # browser only: a service prompt (e.g. the marketplace copywriter) that must not appear in the chat history
+            if not browser or fields["silent"] != "1":
+                raise FormError("Неподдерживаемый параметр.")
+            out["silent"] = True
         if "role" in fields:  # browser only: a «Роль» of the chat; its prompt is looked up on the server by this id
             if not browser or not chat_roles.ROLE_ID.fullmatch(fields["role"]):
                 raise FormError("Неподдерживаемый параметр.")
