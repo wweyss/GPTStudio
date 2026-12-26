@@ -41,7 +41,12 @@ from ai_provider import PROVIDER_USED, AIError, TransientError, UnknownOutcome
 log = logging.getLogger(__name__)
 # PostgreSQL is the queue (generation_jobs.status='queued'); the asyncio queues are unbounded wake-up hints, so nothing can fail
 # with QueueFull after the credits were reserved. Queue capacity is enforced inside create_job, in the reserving transaction.
-FAST_WORKERS = 3          # text / single photos: never wait behind video
+def _fast_workers():
+    try:
+        return max(1, min(32, int(os.getenv("WEB_FAST_WORKERS", "10"))))
+    except ValueError:
+        return 10
+FAST_WORKERS = _fast_workers()   # text / single photos: never wait behind video (WEB_FAST_WORKERS, 1..32, default 10)
 HEAVY_WORKERS = 2         # video (also chained 20/30/60 s), music, photo batches: bounded RAM / disk / ffmpeg pressure
 POLL_SECONDS = 5.0        # DB poll when no wake-up hint arrived (missed hint, restart)
 RECONCILE_EVERY = 300.0

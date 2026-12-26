@@ -3311,8 +3311,8 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  hb.onclick=()=>{if(mq768.matches){const o=stage.classList.toggle('chatp-open');hb.setAttribute('aria-expanded',String(o))}else{const off=stage.classList.toggle('chatp-off');hb.setAttribute('aria-expanded',String(!off))}};cpx.onclick=()=>{if(mq768.matches)closeDr();else{stage.classList.add('chatp-off');hb.setAttribute('aria-expanded','false')}};
  main.append(el('div',{className:'uhead'},projectPill(),el('span',{className:'csp'}),hb),wrapF);stage.append(main,side);
  intro(true);
- const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null,ptt=null,live=null,liveText='';
-  while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j||run!==chatRun)continue;
+ const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=250,preview=null,ptt=null,live=null,liveText='';
+  while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=450;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j||run!==chatRun)continue;
    if(j.status==='running'){
     const tp=typeof j.text_preview==='string'?j.text_preview:'',rp=typeof j.reasoning_preview==='string'?j.reasoning_preview:'';
     if(rp){
@@ -3323,14 +3323,14 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
      }
      const follow=preview.scrollHeight-preview.scrollTop-preview.clientHeight<40;
      preview.textContent=rp;if(follow)preview.scrollTop=preview.scrollHeight;
-     if(ptt)ptt.textContent=tp?'💭 Ход мыслей':'💭 Думает…'
+     if(ptt)ptt.textContent=tp?'💭 Ход мыслей':'💭 Модель размышляет…'
     }
     if(tp){
-     delay=500;const body=t.querySelector('.mbody');
+     delay=200;const body=t.querySelector('.mbody');
      if(!live){const dots=body.querySelector('.typing');if(dots)dots.remove();live=el('div',{className:'mlive'});body.append(live)}
      if(tp!==liveText){liveText=tp;live.textContent='';mdParts(closeMd(tp)).forEach(p=>{if(p.code!==undefined)live.append(el('div',{className:'code'},el('pre',{},el('code',{textContent:p.code}))));else if(p.t.trim())live.append(...mdBlocks(p.t.trim()))});down()}
     }else if(live){live.remove();live=null;liveText='';const body=t.querySelector('.mbody');body.append(el('span',{className:'typing','aria-label':'Печатает'},el('i'),el('i'),el('i')))}   // the provider fell back before its first token: the stream starts over
-    else if(rp)delay=900
+    else if(rp)delay=450
    }
    if(j.status==='succeeded'&&j.text){t.remove();wrapF.append(bubble('ai',j.text,false,mk,{at:j.finished_at||j.created_at,mid:id,reasoning:j.reasoning,stop:j.stop_reason||(j.truncated?'budget_cap':'completed'),canCont:true,onContinue:()=>submit(CONT,mk)}));down();refresh();return}
    if(j.status==='failed'){t.remove();wrapF.append(bubble('ai',(typeof j.error==='string'&&j.error.trim()?j.error.trim():'Не удалось выполнить запрос.'+(j.refunded?' Монетки возвращены.':'')),true));down();refresh();return}}
