@@ -171,7 +171,8 @@ def parse_proxyapi(page):
 # GPTunneL titles that are exactly one of our models under a shorter name. Anything not exact stays unmatched.
 ALIASES = {"image2": "gpt_image", "grokimagine15": "grok_video15", "nanobanana2": "gemini_image", "nanobanana3": "banana3",
            "nanobananapro": "banana_pro", "seedream50": "seedream", "seedream55": "seedream55", "kling40": "kling4_5", "kling45": "kling45p_480",
-           "hailuo": "hailuo", "minimax": "hailuo", "veo31": "veo31", "veo31lite": "veo31_lite"}
+           "hailuo": "hailuo", "minimax": "hailuo", "veo31": "veo31", "veo31lite": "veo31_lite",
+           "gen45": "runway45", "happywan": "wan", "grokimagine15lite": "grok_video_lite", "grokimaginevideo15lite": "grok_video_lite"}
 
 
 def match_keys(names_unit, specs=None):
@@ -379,7 +380,7 @@ async def scrape(db, cbr=None, fetch=fetch_page):
     proxy = scrape_proxy()
     async with aiohttp.ClientSession() as session:
         for source, unit_name, url, parser, optional, keep_manual in SITES:
-            info = by_source.setdefault(source, {"parsed": 0, "stored": 0, "errors": [], "via": "", "skipped_manual": 0})
+            info = by_source.setdefault(source, {"parsed": 0, "stored": 0, "unchanged": 0, "errors": [], "via": "", "skipped_manual": 0})
             label = unit_name if source == "gptunnel" else source
 
             def fail(msg):
@@ -390,7 +391,7 @@ async def scrape(db, cbr=None, fetch=fetch_page):
                 parsed, via = await _read_site(session, url, parser, fetch, proxy)
                 if optional and not parsed:
                     continue
-                if not parsed and source == "24ai" and any(i["stored"] for i in by_source.values()):
+                if not parsed and source == "24ai" and any(i["stored"] or i.get("unchanged") for i in by_source.values()):
                     info["errors"].append("24ai: empty page (JS shell), manual prices kept")   # not a banner error: other sources succeeded
                     continue
                 why = sanity(parsed, counts.get(unit_name))
@@ -407,6 +408,7 @@ async def scrape(db, cbr=None, fetch=fetch_page):
                 stored += n
                 info["parsed"] += len(parsed)
                 info["stored"] += n
+                info["unchanged"] += len(items) - n   # matched and valid, but the same price is already saved (24 h dedup): not a failure
                 info["skipped_manual"] += len(skipped)
                 info["unmatched"] = info.get("unmatched", 0) + len(miss)
                 info["via"] = info["via"] if info["via"] == "proxy" else via
