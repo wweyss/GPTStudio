@@ -158,7 +158,14 @@
             b.innerHTML = '<svg aria-hidden="true"><use href="#i-bookshelf"/></svg>'
           } else b.innerHTML = ic(i)
           b.append(labels[i])
-          if (mini) b.dataset.view = slot
+          if (mini) {
+            b.dataset.view = slot
+            if (slot === 'studio') b.onclick = (event) => {
+              if (view !== 'home' || !host.isConnected) return
+              event.stopPropagation()
+              launch(null)
+            }
+          }
           else b.onclick = () => visit(i)
           return b
         }),
@@ -471,11 +478,22 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       'Опишите музыку…',
       'Что изменить на фото?',
     ][keys.indexOf(k)]
-    ta.maxLength = mini && k === 'edit' ? 500 : 1000
+    ta.maxLength = mini && k === 'edit' ? 500 : mini && k === 'music' ? 3000 : 1000
     ta.hidden = mini && k === 'music' && !document.getElementById('music-prompt')
     ta.value = drafts[k] || ''
     $('.go').textContent = ta.hidden ? 'Открыть музыку' : 'Создать'
     notice.textContent = ''
+  }
+  if (mini) {
+    // Image and video share a textarea. Match each edit to the current tool.
+    for (const id of new Set(Object.values(fields))) {
+      document.getElementById(id)?.addEventListener('input', (e) => {
+        const mode = id === 'prompt' ? (tool === 'video' ? 'video' : 'image') :
+          keys.find(k => fields[k] === id)
+        drafts[mode] = e.target.value
+        if (key === mode) ta.value = drafts[mode]
+      })
+    }
   }
   ta.oninput = () => {
     drafts[key] = ta.value
@@ -606,9 +624,9 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     get('h2').textContent = t.title
     get('b').textContent = t.badge
     get('textarea').value = t.prompt
-    if (t.prompt.length > 1000) {
+    if (t.prompt.length > (studioItems ? 4000 : 1000)) {
       get('p').textContent =
-        'Лимит Mini App — 1 000 символов. Скопируйте запрос и сократите его перед запуском.'
+        studioItems ? 'Запрос длиннее 4 000 символов. Скопируйте его для редактирования.' : 'Обновите каталог в профиле, чтобы открыть длинный запрос.'
       get('.go').hidden = true
     }
     get('.close').onclick = () => dialog.close()

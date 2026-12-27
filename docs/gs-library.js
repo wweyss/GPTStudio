@@ -223,6 +223,30 @@
           player.alt = 'Результат'
           player.src = url
           b.before(player)
+          if (tag === 'img') {
+            const expand = make('button', 'На весь экран', 'outline')
+            expand.type = 'button'
+            expand.onclick = player.onclick = () => {
+              const d = make('dialog', '', 'attlb')
+              const image = make('img')
+              image.src = url
+              image.alt = 'Результат'
+              const bar = make('div', '', 'viewer-bar')
+              const close = make('button', 'Закрыть', 'outline')
+              const zoom = make('button', 'Увеличить', 'outline')
+              close.type = zoom.type = 'button'
+              zoom.onclick = image.onclick = () => {
+                zoom.textContent = d.classList.toggle('zoomed') ? 'Вписать' : 'Увеличить'
+              }
+              close.onclick = () => d.close()
+              d.onclose = () => d.remove()
+              bar.append(close, zoom)
+              d.append(bar, image)
+              document.body.append(d)
+              d.showModal()
+            }
+            b.before(expand)
+          }
         }
         b.replaceWith(link)
       } catch (e) {

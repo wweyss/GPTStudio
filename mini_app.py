@@ -613,7 +613,7 @@ def check_cover_sample(data):
     return bytes(data), mime
 
 
-def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=None):
+def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=None, telegram_studio=False):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     Both modes accept text_request; browser mode refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
@@ -825,10 +825,18 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
             if not browser or fields["model"] not in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)}:
                 raise FormError("Неподдерживаемый параметр.")
             out["duration"] = parse_small_int(fields, "duration", VIDEO_DURATIONS)
-        if music:  # Suno / MiniMax: style description (<=1000) + optional lyrics (<=3000; the model's own cap is checked in WebJobs); no duration
+        if music:
+            import music_provider
             lyrics = fields.get("lyrics", "").strip()
-            if len(prompt) > 1000 or len(lyrics) > 3000:
-                raise FormError("Стиль музыки — до 1000 символов, текст песни — до 3000.")
+            engine = fields["model"]
+            style_limit = music_provider.STYLE_LIMIT.get(engine, 1000)
+            if not telegram_studio:
+                style_limit = min(style_limit, 1000)  # Keep the existing website form contract.
+            if engine == "suno" and not lyrics and not cover and not music_provider.INSTRUMENTAL_HINT.search(prompt):
+                style_limit = 500
+            lyrics_limit = music_provider.LYRICS_LIMIT.get(engine, 3000)
+            if len(prompt) > style_limit or len(lyrics) > lyrics_limit:
+                raise FormError(f"Стиль музыки — до {style_limit} символов, текст песни — до {lyrics_limit}.")
             out["lyrics"] = lyrics
             if cover:
                 if len(samples) != 1 or "voice" in fields or images:
@@ -1386,7 +1394,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             async def run(uid, form):
                 return await platform.jobs.submit(uid, form, telegram_id=tid if delivery == "both" else None)
         try:
-            form = validate_form(fields, images, browser=browser or (bool(delivery) and not inline), docs=docs, samples=samples, refs=refs)
+            form = validate_form(fields, images, browser=browser or (bool(delivery) and not inline), docs=docs, samples=samples, refs=refs,
+                                 telegram_studio=not browser and delivery in ("both", "library"))
             if inline:
                 form["_enhance_delivery"] = delivery
             elif delivery:
