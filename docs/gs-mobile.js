@@ -64,6 +64,8 @@
  body.gs-docked:not(.gs-mini)[data-active-view=trends] .gs-dock{z-index:1000}
  body.gs-docked .gs-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:0;box-sizing:border-box;position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);width:min(100%,560px);height:var(--dock-h);background:var(--panel,#180f14);border:1px solid var(--line,#402630);border-bottom:none;border-radius:20px 20px 0 0;padding:6px 4px calc(6px + var(--dock-safe));z-index:100;box-shadow:0 -4px 18px #09040847}
  body.gs-docked .gs-dock>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;min-width:0;width:100%;height:54px;border:none;color:var(--muted,#d4bdc8);background:none;box-shadow:none;font:500 clamp(11px,3vw,13px)/1.15 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;border-radius:15px}
+ body.gs-mini .gs-dock{grid-template-columns:1fr 1fr .86fr 1.14fr .86fr}
+ body.gs-mini .gs-dock>button[data-slot=history]{white-space:nowrap;letter-spacing:-.2px}
  body.gs-docked .gs-dock>button[aria-current=page]{color:var(--ac-hi,#ff81a5);background:color-mix(in srgb,var(--panel,#180f14) 75%,var(--ac-hi,#ff81a5) 25%);box-shadow:none}
  body.gs-docked .gs-dock>button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
  body.gs-docked .gs-dock>button[data-slot=studio] svg{width:44px;height:44px;padding:10px;box-sizing:border-box;margin-top:-20px;background:linear-gradient(130deg,var(--ac-mid,#ef5486),var(--ac-lo,#ad1549));color:white;border-radius:16px;box-shadow:0 3px 14px color-mix(in srgb,var(--ac-mid,#b71d50) 33%,transparent)}
@@ -82,7 +84,7 @@
       'Главная',
       'Идеи',
       'Создать',
-      mini ? 'Черновики' : 'История',
+      'Библиотека',
       'Профиль',
     ]
     const targets = [
@@ -152,7 +154,9 @@
           const b = document.createElement('button')
           b.type = 'button'
           b.dataset.slot = slot
-          b.innerHTML = ic(i)
+          if (mini && slot === 'history') {
+            b.innerHTML = '<svg aria-hidden="true"><use href="#i-bookshelf"/></svg>'
+          } else b.innerHTML = ic(i)
           b.append(labels[i])
           if (mini) b.dataset.view = slot
           else b.onclick = () => visit(i)

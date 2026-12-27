@@ -192,7 +192,7 @@
       throw Error('Сессия истекла. Открой приложение в Telegram заново.')
     if (res.status === 403) throw Error('Сначала отправь боту /start.')
     if (!res.ok)
-      throw Error(file ? 'Файл недоступен.' : 'История временно недоступна.')
+      throw Error(file ? 'Файл недоступен.' : 'Библиотека временно недоступна.')
     return file ? res.blob() : res.json()
   }
   function media(item, file, card) {
@@ -367,9 +367,6 @@
       available.remove()
       if (info) detail.after(info)
     }
-    history.querySelector('h1').textContent = 'Библиотека'
-    const dock = document.querySelector('.gs-dock [data-slot=history]')
-    if (dock) dock.lastChild.textContent = 'История'
     switchTab(selected)
   }
   new MutationObserver(() => switchTab(selected)).observe(history, {
