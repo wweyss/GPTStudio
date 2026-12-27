@@ -5,9 +5,19 @@ from unittest.mock import AsyncMock, patch
 from aiogram.filters import CommandStart
 
 import main
+import mini_app
 
 
 class TelegramUXTests(unittest.IsolatedAsyncioTestCase):
+    def test_minimax_extended_style_only_for_telegram_studio(self):
+        data = dict(action="generate", model="minimax_music", prompt="x" * 3000, request_id="req-abcdefghij")
+        with self.assertRaises(mini_app.FormError):
+            mini_app.validate_form(data, [], browser=True)
+        form = mini_app.validate_form(data, [], browser=True, telegram_studio=True)
+        self.assertEqual(form["prompt"], data["prompt"])
+        with self.assertRaises(mini_app.FormError):
+            mini_app.validate_form(dict(data, prompt="x" * 3001), [], browser=True, telegram_studio=True)
+
     def test_start_dispatch_goes_to_payload_handler(self):
         handlers = [h.callback for h in main.router.message.handlers
                     if any(isinstance(f.callback, CommandStart) for f in h.filters or [])]
