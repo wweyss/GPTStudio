@@ -547,7 +547,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     const picker = $('input[type=file]')
     const edit = document.getElementById('edit-prompt')
     $('.upload').onclick = () => {
-      if (ta.value.length > edit.maxLength) {
+      if (key === 'edit' && ta.value.length > edit.maxLength) {
         notice.textContent = 'Для правки фото сократите запрос до ' + edit.maxLength + ' символов.'
         return
       }
@@ -557,6 +557,18 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       const files = Array.from(picker.files)
       picker.value = ''
       if (!files.length) return
+      if (key === 'image') {
+        const input = document.getElementById('prompt')
+        if (ta.value && input.value && input.value !== ta.value && !confirm('Заменить текущий текст в студии?')) return
+        if (!addReferences(files)) return
+        if (ta.value) input.value = ta.value
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        setTool('image')
+        showView('studio')
+        document.getElementById('gen-select').closest('.box').scrollIntoView({block:'start'})
+        return
+      }
+      if (key !== 'edit') return
       if (ta.value && edit.value && ta.value !== edit.value && !confirm('Заменить текущий текст в фоторедакторе?')) return
       const before = editFiles.length
       addFiles(files)
