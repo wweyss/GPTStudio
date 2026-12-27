@@ -332,7 +332,10 @@ async def profile_middleware(handler, event, data):
     snapshot is dropped so menu() falls back to the plain page instead of showing an outdated balance.
     """
     user = getattr(event, "from_user", None)
-    if getattr(event, "text", None) in (CHAT, CATALOG, STUDIO, HISTORY):
+    if getattr(event, "text", None) == CATALOG:
+        # The catalog bounds preparation separately from Telegram delivery.
+        return await handler(event, data)
+    if getattr(event, "text", None) in (CHAT, STUDIO, HISTORY):
         # Each menu handler registers the user and loads a fresh profile itself.
         try:
             return await asyncio.wait_for(handler(event, data), timeout=10)
@@ -874,10 +877,22 @@ def catalog_buttons(category):
 @router.message(F.text == CATALOG)
 @router.message(Command("models"))
 async def catalog(message: types.Message):
-    await register(message.from_user)
-    uid = message.from_user.id
-    await navigate(uid, "catalog")
-    await message.answer(await catalog_card(uid, "text"), reply_markup=catalog_buttons("text"))
+    async def prepare():
+        await register(message.from_user)
+        uid = message.from_user.id
+        await navigate(uid, "catalog")
+        return await catalog_card(uid, "text")
+
+    try:
+        text = await asyncio.wait_for(prepare(), timeout=10)
+        buttons = catalog_buttons("text")
+    except asyncio.TimeoutError:
+        return await message.answer("Студия долго отвечает. Попробуй ещё раз через несколько секунд.")
+    except Exception:
+        logging.getLogger(__name__).exception("Catalog preparation failed")
+        return await message.answer("Не удалось открыть раздел. Попробуй ещё раз.")
+    # Telegram may already have delivered the card when its acknowledgement times out.
+    await message.answer(text, reply_markup=buttons)
 
 
 @router.callback_query(F.data.in_({"catalog:text", "catalog:image", "catalog:media"}))
