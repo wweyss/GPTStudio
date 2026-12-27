@@ -230,7 +230,7 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
 <button type="button" class="outline full spaced" id="assist-dismiss">Оставить свой текст</button>
 </div></div><div class="notice"><span id="gen-note"></span> Оплата — с основного баланса. Описание передаётся сторонним AI-сервисам. Приложение можно закрыть. При ошибке монетки возвращаются.</div><button class="outline spaced" id="cloud-save">Черновики аккаунта</button><button class="outline spaced" id="save-draft" style="width:100%">Сохранить как черновик</button></div>
 <div id="studio-chat" hidden><div class="box"><label class="smalllabel" for="text-select">Нейросеть</label><select id="text-select" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="text-select-pick"></div><p id="text-hint" class="selecthint" aria-live="polite"></p><p id="text-desc" class="muted"></p><p class="feedback" id="text-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><label for="text-prompt">Твой запрос</label><textarea id="text-prompt" maxlength="3000" rows="6" placeholder="Напиши вопрос или задачу"></textarea><div class="counter" id="text-count">0 / 3000</div><div id="text-att"><label class="filepick" id="att-pick" for="att-file">📎 Прикрепить фото или файл</label><input class="sr" id="att-file" type="file" multiple accept="image/jpeg,image/png,image/webp,.txt,.md,.csv,.json,.py,.js,.html,.pdf,.docx"><div class="attprev" id="att-prev"></div><p class="muted" id="att-note" aria-live="polite"></p><button type="button" class="outline" id="att-switch" hidden></button></div><p class="feedback" id="text-error" role="alert" hidden></p><button class="cta full" id="text-go">Отправить <svg><use href="#i-arrow"/></svg></button></div><div class="notice warning"><span id="text-note"></span> Запрос передаётся стороннему AI-сервису. Стоимость списывается по фактическому использованию.</div><div class="box"><p>Продолжай в Telegram: там действуют выбранная нейросеть, согласие на передачу данных и тестовые ограничения.</p><button class="outline spaced" data-bot="open_chat" style="width:100%">Открыть чаты в боте</button></div></div>
-<div id="studio-edit" hidden><div class="box"><label class="smalllabel" for="edit-tier">Уровень обработки</label><select id="edit-tier" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="edit-tier-pick"></div><p id="edit-hint" class="selecthint" aria-live="polite"></p><p class="feedback" id="edit-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><span class="smalllabel">Сценарий</span><div id="edit-presets" role="group" aria-label="Сценарий"></div><label for="edit-prompt">Что изменить</label><textarea id="edit-prompt" maxlength="500" rows="3" placeholder="Уточни задачу (необязательно)"></textarea><div class="counter" id="edit-count">0 / 500</div></div><div class="box"><span class="smalllabel">Фото (1 или 2)</span><div id="edit-previews"></div><label class="filepick" id="edit-pick" for="edit-files">📎 Добавить фото</label><input class="sr" type="file" id="edit-files" accept="image/*" multiple><p class="muted" id="edit-files-note">Добавь 1 или 2 фото (JPG, PNG, WEBP, до 10 МБ)</p><p class="feedback" id="edit-error" role="alert" hidden></p><button class="cta full spaced" id="edit-go" disabled>Отправить на правку</button></div><div class="notice">Оплата — с основного баланса. Фото передаются сторонним AI-сервисам. При ошибке монетки возвращаются.</div></div>
+<div id="studio-edit" hidden><div class="box"><label class="smalllabel" for="edit-tier">Уровень обработки</label><select id="edit-tier" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="edit-tier-pick"></div><p id="edit-hint" class="selecthint" aria-live="polite"></p><p class="feedback" id="edit-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><span class="smalllabel">Сценарий</span><div id="edit-presets" role="group" aria-label="Сценарий"></div><label for="edit-prompt">Что изменить</label><textarea id="edit-prompt" rows="3" placeholder="Уточни задачу (необязательно)"></textarea><div class="counter" id="edit-count">0 / 500</div></div><div class="box"><span class="smalllabel">Фото (1 или 2)</span><div id="edit-previews"></div><label class="filepick" id="edit-pick" for="edit-files">📎 Добавить фото</label><input class="sr" type="file" id="edit-files" accept="image/*" multiple><p class="muted" id="edit-files-note">Добавь 1 или 2 фото (JPG, PNG, WEBP, до 10 МБ)</p><p class="feedback" id="edit-error" role="alert" hidden></p><button class="cta full spaced" id="edit-go" disabled>Отправить на правку</button></div><div class="notice">Оплата — с основного баланса. Фото передаются сторонним AI-сервисам. При ошибке монетки возвращаются.</div></div>
 <div id="studio-music" hidden>
 <div class="box" id="music-form" hidden>
 <label for="music-select" class="smalllabel">Нейросеть</label>
@@ -349,7 +349,7 @@ function replaceCatalog(d){
   models=catalogItems.map(r=>{const m=META[r.key],unc=(r.flags&4)===4,soon=!unc&&(r.flags&1)===1,off=!unc&&(r.flags&2)===2;
     return {name:r.actual?m.n+' ('+r.actual+')':m.n,glyph:m.g,brand:m.b,category:cats[m.k],kind:m.k,desc:m.d,hint:m.h||'',tool:toolOf[m.k],slot:r.key,rec:(r.flags&8)===8||m.r===1,isNew:(r.flags&16)===16||m.w===1,price:r.price>0?r.price:null,from:m.k==='text',soon,unavail:off,unconfirmed:unc,paidOnly:m.p===1,bonusOk:m.bn===1,vision:m.v===1,status:unc?'Доступность уточняется':soon?'Скоро':off?'Недоступна':'Подключено',state:unc||soon||off?'gray':''}});
   $('no-profile').hidden=catalogConfirmed;
-  // Keep the user's choice on refresh; genCurrent/textCurrent fall back only when the slot is unavailable.
+  // Keep the user's choice on refresh; unavailable selections stay blocked until replaced.
 }
 function priceLabel(m){return m.unconfirmed?'Цена уточняется в боте':m.soon?'Скоро':m.unavail?'Недоступна':creditValue(m.price)&&m.price>0?(m.from?'от ':'')+m.price+' '+COIN:'Цена уточняется в боте'}
 function srcNote(m){return m.kind==='edit'?'':m.bonusOk?'можно с бонусов':'основной баланс'}
@@ -484,8 +484,8 @@ function isWeb(){const h=location.hostname||'';return !!h&&h!=='localhost'&&h!==
 function webReady(){return !!httpAuth()}
 // A request ID identifies one logical submission. Keep it through an uncertain response, never silently retry with a new ID.
 const cooldown=new WeakSet();
-function locked(button){return webSubmitting||cooldown.has(button)||authExpired}
-const pendingWeb=new Map(),fileKeys=new WeakMap();let fileSeq=0,webSubmitting=false;
+function locked(button){return (webSubmitting&&sendingButton===button)||cooldown.has(button)||authExpired}
+const pendingWeb=new Map(),fileKeys=new WeakMap();let fileSeq=0,webSubmitting=false,sendingButton=null;
 async function pendingFingerprint(fields,files,auth){
   const uid=window.Telegram?.WebApp?.initDataUnsafe?.user?.id||readProfile()?.id||auth.token||auth.init_data;
   const data=JSON.stringify([uid,Object.keys(fields).sort().map(k=>[k,String(fields[k])])]);
@@ -501,7 +501,7 @@ async function submitWeb(fields,files,opts){
   const auth=httpAuth();
   if(!auth){sessionNotice();return false}
   if(!catalogConfirmed||!opts.models.every(k=>{const m=models.find(x=>x.slot===k);return m&&ready(m)})){showToast('Тарифы не подтверждены. Закрой приложение и открой его заново из бота.');return false}
-  if(locked(opts.button))return false;
+  if(webSubmitting||locked(opts.button))return false;
   const priceChanged=opts.models.find(k=>changedPrices.has(k));
   if(priceChanged){
     changedPrices.delete(priceChanged);
@@ -510,7 +510,7 @@ async function submitWeb(fields,files,opts){
   }
   const prices=opts.models.map(k=>models.find(m=>m.slot===k).price);
   if(studioItems&&fields.action!=='enhance_prompt')fields={...fields,delivery:!auth.init_data||$('chat-copy').checked?'both':'library'};
-  webSubmitting=true;if(opts.button)opts.button.disabled=true;
+  webSubmitting=true;sendingButton=opts.button;if(opts.button)opts.button.disabled=true;
   let ok=false,fp,p,previous=false;
   try{
     fp=await pendingFingerprint(fields,[...files,...(opts.docs||[]),...(opts.source?[opts.source.file]:[])],auth);p=getPending(fp);previous=!!p;
@@ -540,7 +540,7 @@ async function submitWeb(fields,files,opts){
     }
   }catch(e){showToast('Нет связи с сервисом. Повтори тот же запрос — его ID сохранён.')}
   finally{
-    webSubmitting=false;
+    webSubmitting=false;sendingButton=null;
     const b=opts.button;
     if(b){
       if(ok)cooldown.add(b);
@@ -558,6 +558,7 @@ async function submitWeb(fields,files,opts){
 }
 function sendEdit(){const cur=editCurrent();if(!cur)return;const p=EDIT_PRESETS.find(x=>x[0]===editPreset),prompt=$('edit-prompt').value.trim(),err=$('edit-error');
   if(!editFiles.length){err.textContent='Добавь 1 или 2 фото.';err.hidden=false;return}
+  if(prompt.length>500){err.textContent='Сократи инструкцию до 500 символов. Фото сохранено.';err.hidden=false;return}
   if(p[2]&&!prompt){err.textContent='Опиши, что изменить.';err.hidden=false;$('edit-prompt').focus();return}
   err.hidden=true;
   if(!isWeb()){showToast('Загрузка фото работает на gptstudioai.ru. Открой GPT Studio из бота или используй 🎨 AI-студия → 🪄 Фоторедактор.');return}

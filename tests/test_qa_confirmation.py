@@ -61,3 +61,23 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ti.prompt_title(prompt[:40]+"…", prompt))
         self.assertEqual(ti.idea_title(prompt), "Замена героини по образцу")
         self.assertFalse(ti.prompt_title("Портрет", prompt))
+
+    async def test_video_expired_and_old_timer(self):
+        main.video_choice[71] = "model"
+        main.video_pending[71] = ("abc", "model", "prompt", 10, time.monotonic()-1)
+        main.expire_video_request(71, "old")
+        self.assertIn(71, main.video_pending)
+        cb = SimpleNamespace(from_user=self.msg.from_user, message=self.msg, answer=AsyncMock(), data="video:go:abc")
+        with patch.object(main, "run_video", AsyncMock()) as run:
+            await main.confirm_video(cb)
+            run.assert_not_awaited()
+        self.assertNotIn(71, main.video_choice)
+
+    async def test_video_price_increase(self):
+        spec = SimpleNamespace(title="Test")
+        with (patch.dict(main.mc.ALL, {"qa": spec}), patch.object(main, "telegram_jobs", None),
+              patch.object(main.mc, "quote", AsyncMock(return_value=SimpleNamespace(available=True, credits=11))),
+              patch.object(main, "run_paid", AsyncMock()) as run):
+            await main.run_video(self.msg, 71, "qa", "test", max_credits=10)
+            run.assert_not_awaited()
+            self.assertIn("Стоимость", self.msg.answer.await_args.args[0])

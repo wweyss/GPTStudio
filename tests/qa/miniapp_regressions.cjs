@@ -91,9 +91,13 @@ test('QA-02b: late public catalog cannot overwrite fresh profile', async () => {
   assert.strictEqual(t.run("models.find(m=>m.slot==='primary').price"),1);
 });
 
-test('QA-02c: selected unavailable model falls back safely', () => {
+test('QA-02c: unavailable selection blocks until explicit replacement', () => {
   const t=web();
   t.run("setTool('chat');textKey='sonnet56';applyProfile("+JSON.stringify(profile([['primary',1,0],['sonnet56',9,2]]))+")");
+  assert.strictEqual(t.run('textCurrent()'),null);
+  assert.strictEqual(t.run('textKey'),'sonnet56');
+  assert.ok(t.els['text-go'].disabled);
+  t.run("openModel('primary')");
   assert.strictEqual(t.run('textCurrent().slot'),'primary');
 });
 
@@ -113,7 +117,15 @@ test('QA-03: retry after lost HTTP response reuses pending operation ID', async 
 
 test('QA-03b: accepted request permits intentional identical new submission', async () => {
   const t=web();t.run("setTool('image')");t.els.prompt.value='QA new';
-  await t.run('sendGenerate()');await t.run('sendGenerate()');
+  let unlock;
+  t.ctx.setTimeout=(fn,ms)=>{if(ms===1500)unlock=fn};
+  await t.run('sendGenerate()');
+  t.run('applyProfile()');
+  await t.run('sendGenerate()');
+  assert.strictEqual(t.posts.length,1);
+  assert.ok(t.els['gen-go'].disabled);
+  unlock();
+  await t.run('sendGenerate()');
   assert.strictEqual(t.posts.length,2);
   assert.ok(t.posts[0].body.get('request_id')!==t.posts[1].body.get('request_id'));
 });
