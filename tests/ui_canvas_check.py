@@ -34,7 +34,7 @@ def api(path):
         if STATE["status"] == "failed":
             job = {"id": JOB, "action": "generate", "model": "banana_pro", "model_name": "Nano Banana Pro", "prompt": "кот", "status": "failed",
                    "credits": None, "refunded": True, "created_at": "2026-01-01T10:00:00+00:00", "files": [], "text": None,
-                   "error": "Запрос отклонён фильтром безопасности нейросети — монетки возвращены на баланс"}
+                   "error": "Нейросеть отклонила запрос по правилам безопасности — так бывает и с безобидными запросами. Переформулируйте описание или выберите другую модель — монетки возвращены на баланс"}
         else:
             job = {"id": JOB, "action": "generate", "model": "banana_pro", "model_name": "Nano Banana Pro", "prompt": "кот", "status": "succeeded",
                    "credits": 80, "refunded": False, "created_at": "2026-01-01T10:00:00+00:00",
@@ -130,7 +130,7 @@ def main():
             pg.click("#st-go")
             pg.wait_for_selector(".cverr", timeout=5000)
             txt = pg.inner_text(".cverr")
-            check(tag + "error plate: reason + refund + report button", "фильтром безопасности" in txt and "монетки возвращены" in txt and "Пожаловаться на ошибку" in txt, txt)
+            check(tag + "error plate: reason + refund + report button", "правилам безопасности" in txt and "монетки возвращены" in txt and "Пожаловаться на ошибку" in txt, txt)
             check(tag + "error plate has no «Кредиты»", "Кредиты" not in txt and "banana_pro" not in txt)
             pg.wait_for_timeout(600)  # the canvas fade-in must be over
             if args.shots:

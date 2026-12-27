@@ -143,7 +143,7 @@ def main():
             pg.evaluate("""b64 => { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
                 rememberSent('job-1', {files: [new File([a], 'p.png', {type: 'image/png'})], preset: '', ratio: '', count: 1});
                 const j = {id: 'job-1', action: 'generate', model: 'veo31_fast', prompt: 'девушка идёт по пляжу', status: 'failed', refunded: true,
-                  error: 'Запрос отклонён фильтром безопасности нейросети — монетки возвращены на баланс', files: []};
+                  error: 'Нейросеть отклонила запрос по правилам безопасности — так бывает и с безобидными запросами. Переформулируйте описание или выберите другую модель — монетки возвращены на баланс', files: []};
                 const box = document.querySelector('#st-feed'); box.classList.add('cv'); box.hidden = false; box.textContent = ''; box.append(canvas(j)); fitCanvas(box); }""", PNG_B64)
             pg.wait_for_selector(".cvretry")
             check(pg.locator(".cvretry").inner_text().strip() == "Попробовать в другой модели →", f"{tag}: retry button text")
