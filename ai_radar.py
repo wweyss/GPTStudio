@@ -35,12 +35,24 @@ _TOKEN = re.compile(r"[a-z]+|\d+(?:\.\d+)*[a-z]?")
 
 
 def enabled():
-    return os.getenv("AI_RADAR_ENABLED", "").strip().lower() in ("1", "true", "yes", "on") and bool(chat_id())
+    return os.getenv("AI_RADAR_ENABLED", "").strip().lower() in ("1", "true", "yes", "on") and destination("radar")[0] is not None
 
 
 def chat_id():
     raw = os.getenv("ADMIN_CHAT_ID", "").strip()
     return int(raw) if raw.lstrip("-").isdigit() else None
+
+
+TOPIC_ENV = {"ad": "AD_AGENT_TOPIC_ID", "post": "POST_AGENT_TOPIC_ID", "radar": "RADAR_TOPIC_ID"}
+
+
+def destination(kind):
+    """(chat id, send kwargs) for an admin-facing agent: its forum topic in ADMIN_FORUM_CHAT_ID, else the private ADMIN_CHAT_ID."""
+    raw = os.getenv("ADMIN_FORUM_CHAT_ID", "").strip()
+    if not raw.lstrip("-").isdigit():
+        return chat_id(), {}
+    topic = os.getenv(TOPIC_ENV[kind], "").strip()
+    return int(raw), ({"message_thread_id": int(topic)} if topic.isdigit() and int(topic) > 1 else {})   # General (1) takes no thread id
 
 
 def _proxy():

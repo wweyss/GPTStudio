@@ -53,7 +53,7 @@ def channel_id():
 
 
 def enabled():
-    return _on("AD_AGENT_ENABLED") and ai_radar.chat_id() is not None and payer_telegram_id() is not None
+    return _on("AD_AGENT_ENABLED") and ai_radar.destination("ad")[0] is not None and payer_telegram_id() is not None
 
 
 def video_model():
@@ -170,9 +170,9 @@ class AdAgent:
         save_state(self.state, self.path)
 
     async def _tell(self, text, **kwargs):
-        target = ai_radar.chat_id()
+        target, extra = ai_radar.destination("ad")
         try:
-            return await self.bot.send_message(target, text, parse_mode="HTML", **kwargs)
+            return await self.bot.send_message(target, text, parse_mode="HTML", **extra, **kwargs)
         except Exception:
             log.warning("ad agent message was not delivered", exc_info=True)
 
@@ -345,7 +345,8 @@ class AdAgent:
                 raise RuntimeError("no video in the result")
             idea["file"], idea["spent"], idea["status"] = file["key"], spent, "ready"
             self._save()
-            await self.bot.send_video(ai_radar.chat_id(), types.FSInputFile(self.jobs.storage.path(file["key"])),
+            target, extra = ai_radar.destination("ad")
+            await self.bot.send_video(target, types.FSInputFile(self.jobs.storage.path(file["key"])), **extra,
                                       caption=caption(idea) + f"\n\nСписано: {spent} 🪙", reply_markup=ready_keyboard(idea, iid))
         except asyncio.CancelledError:
             raise
