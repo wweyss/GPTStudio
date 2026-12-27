@@ -894,6 +894,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
   if (mini) installGallery()
   installDock()
   choose('image')
+  if (mini && location.hash === '#ideas') showView('trends')
   mobile.addEventListener('change', mount)
   mount()
 })()

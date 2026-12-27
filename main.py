@@ -427,7 +427,9 @@ async def welcome(message, referrer_id=None, *, marketing_payload=None):
     rows = [claim_button()]
     url = safe_webapp_url(os.getenv("MINI_APP_URL", ""))
     if url and getattr(getattr(message, "chat", None), "type", None) == "private":
-        rows.append([types.InlineKeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=url))])
+        rows.insert(0, [types.InlineKeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=url))])
+        if "github.io" not in url:
+            rows[1].append(types.InlineKeyboardButton(text="🔥 Посмотреть идеи", web_app=types.WebAppInfo(url=url+"#ideas")))
     rows.append([types.InlineKeyboardButton(text="💬 Начать диалог", callback_data="welcome:chat"),
                  types.InlineKeyboardButton(text="❓ Как пользоваться", callback_data="welcome:help")])
     await message.answer(
@@ -1242,7 +1244,7 @@ async def preview_text(message: types.Message, prompt: str):
     preview_drafts[uid] = (nonce, prompt, time.monotonic() + 300, spec.key, q.credits)
     await message.answer(
         f"🖼 {spec.title} · {credits_text(q.credits)}\n\nВыбери формат. Текст описания будет передан внешнему поставщику модели. "
-        "Если сервис вернёт ошибку, кредиты вернутся.",
+        "Если сервис вернёт ошибку, монетки вернутся.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
             types.InlineKeyboardButton(text=label, callback_data=f"preview:{key}:{nonce}") for key, label in (("square", "1:1"), ("wide", "16:9"), ("tall", "9:16"))
         ]] + [[types.InlineKeyboardButton(text="Отмена", callback_data=f"preview:cancel:{nonce}")]]))
@@ -1638,7 +1640,7 @@ async def wallet(message: types.Message):
         f"Основные: {credits_text(split['paid_credits'])} · Бонусные: {credits_text(split['bonus_credits'])}"
         + (f" (акционные: {credits_text(over['bonus_expiring'])}, сгорают {expiry:%d.%m.%Y})" if expiry and over["bonus_expiring"] else "") + "\n"
         + (f"В резерве (выполняются сейчас): {credits_text(over['reserved'])}\n" if over["reserved"] else "")
-        + ("Часть операций на сверке: кредиты вернутся или будут списаны автоматически.\n" if over["reconciling"] else "")
+        + ("Часть операций на сверке: монетки вернутся или будут списаны автоматически.\n" if over["reconciling"] else "")
         + f"Бонусные монетки подходят для отмеченных текстовых моделей. Фото, видео, музыка и Claude Sonnet оплачиваются с основного баланса.\nTelegram ID: {message.from_user.id}\n\n"
         "Последние операции:\n" + (operations or "Нет новых операций."),
         reply_markup=wallet_buttons(await db.welcome_bonus_claimed(message.from_user.id)),
@@ -2390,7 +2392,7 @@ async def context_choice(callback: types.CallbackQuery):
     await drop_keyboard(callback)
     await register(callback.from_user)
     if choice == "c":
-        await callback.message.answer("Запрос отменён, кредиты не списаны.", reply_markup=menu())
+        await callback.message.answer("Запрос отменён, монетки не списаны.", reply_markup=menu())
         return
     config = mc.TEXT_BY_KEY.get(data["slot"])
     if not config or not ai_config or uid in busy:

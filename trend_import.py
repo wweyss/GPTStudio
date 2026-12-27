@@ -220,6 +220,8 @@ def parse_item(pkg, entry, num, ref):
         blob = pkg.read(pf, 64 * 1024) if isinstance(pf, str) else None
         demo = blob.decode("utf-8", "replace") if blob else ""
     demo = demo.replace("\r", "").strip()
+    if prompt_title(title, demo):
+        raise ValueError("Укажите название вместо начала промпта.")
     if not demo:
         raise ValueError("нет промпта (ни prompt, ни prompt_file)")
     refs = entry.get("reference_count_min", 0)
@@ -281,6 +283,18 @@ def parse_item(pkg, entry, num, ref):
             "before": before[0] if before else None, "before_mime": before[1] if before else None, "before_sha": before[2] if before else None,
             "enabled": not problem and after[0] is not None, "disabled_reason": problem or ("" if after[0] is not None else "Нет файла медиа в пакете."),
             "sort_order": order * 10, "source_hash": hashlib.sha256(canon.encode("utf-8")).hexdigest()}
+
+
+def prompt_title(title, prompt):
+    prefix = " ".join((title or "").split()).rstrip(".…").casefold()
+    return len(prefix) >= 24 and " ".join((prompt or "").split()).casefold().startswith(prefix)
+
+
+def idea_title(prompt):
+    text = " ".join((prompt or "").split())
+    if text.casefold().startswith("replace the woman in the first reference"):
+        return "Замена героини по образцу"
+    return "Идея для творчества"
 
 
 def norm_title(value):

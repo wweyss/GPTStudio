@@ -253,6 +253,8 @@ def model_title(slot):
 
 def short_title(prompt):
     text = " ".join((prompt or "").split())
+    if not text or len(text) > 40 and not re.search("[А-Яа-яЁё]", text[:40]):
+        return ti.idea_title(text)
     return text[:40] + ("…" if len(text) > 40 else "")
 
 
@@ -2364,7 +2366,10 @@ class WebPlatform(AdminMixin):
         spec = mc.ALL.get(row["model"])
         mode = spec.kind if spec and spec.kind in ("image", "video", "music") else ("video" if row["kind"] == "video" else "image")
         stamp = int(row["updated_at"].timestamp())
-        item = {"id": row["id"], "placement": row["placement"], "kind": row["kind"], "title": row["title"], "badge": row["badge"],
+        title = row["title"]
+        if not admin and (not title.strip() or ti.prompt_title(title, row["prompt"])):
+            title = ti.idea_title(row["prompt"])
+        item = {"id": row["id"], "placement": row["placement"], "kind": row["kind"], "title": title, "badge": row["badge"],
                 "category": row["category"], "description": row["description"], "prompt": row["prompt"], "model": row["model"], "mode": mode,
                 "label": model_title(row["model"]) if spec else (row["badge"] or ""), "official": bool(row["official"]),
                 "mime": row["media_mime"], "media_url": f"/api/public/site-trends/{row['id']}/media?v={stamp}",
@@ -2491,6 +2496,9 @@ class WebPlatform(AdminMixin):
             if "in_trends" not in fields and "in_hero" not in fields:  # the old single-placement form
                 data["in_hero"], data["in_trends"] = data["placement"] == "hero", data["placement"] == "trend"
         place = row["placement"] if row else data["placement"]
+        if ("title" in data or "prompt" in data) and ti.prompt_title(
+                data.get("title", (row or {}).get("title")), data.get("prompt", (row or {}).get("prompt"))):
+            return None, "Укажите название вместо начала промпта."
         if "title" in data and not 2 <= len(data["title"]) or row is None and not data.get("title"):
             return None, "Укажите название (2–80 символов)."
         if data.get("model") and data["model"] != "faceswap_multi" and data["model"] not in mc.ALL:

@@ -54,3 +54,10 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             with patch.dict(store, {71: True}):
                 await main.support_cancel(self.msg)
                 self.assertIn(label, self.msg.answer.await_args.args[0])
+
+    def test_idea_title(self):
+        import trend_import as ti
+        prompt = "Replace the woman in the first reference with the second subject"
+        self.assertTrue(ti.prompt_title(prompt[:40]+"…", prompt))
+        self.assertEqual(ti.idea_title(prompt), "Замена героини по образцу")
+        self.assertFalse(ti.prompt_title("Портрет", prompt))
