@@ -2876,6 +2876,49 @@ function showcase(k,d,comp){
  const sel=items.filter(i=>i.sel),chip=sel.length?el('div',{className:'ushow-chips'},...sel.map(it=>{const c=el('button',{type:'button',className:'ushow-chip','aria-label':lbl+': '+it.title+' — убрать'},el('span',{className:'ushow-cn',textContent:lbl+': '+it.title}),el('span',{className:'ushow-cx','aria-hidden':'true',textContent:'×'}));c.onclick=()=>{d.showScroll=track.scrollLeft;it.clear();route()};return c})):null;
  return {strip,tog:tg,pill:null,chip};
 }
+async function accountDrafts(mini,k){
+ const dlg=document.createElement('dialog');dlg.className='attlb';
+ const add=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className=mini?'outline spaced':'btn sm';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){msg.textContent=e.message}finally{b.disabled=false}};dlg.append(b);return b};
+ const msg=document.createElement('p');dlg.append(msg);document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();
+ const request=async data=>{
+  const path='/api/studio/drafts';
+  let r;
+  if(mini){
+   const proof=launchData();if(!proof||authExpired)throw Error('Для личных черновиков откройте студию из меню Telegram.');
+   r=await (await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,initData:proof})})).json()
+  }else r=await api(path,{method:'POST',body:JSON.stringify(data)});
+  if(!r.ok)throw Error('Проверьте вход, размер вложений и лимит черновиков.');return r
+ };
+ const encode=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Файл недоступен'));reader.readAsDataURL(file)});
+ async function save(){
+  const video=k==='video',d=mini?null:draftOf(k),files=mini?(video?(genFrame?[genFrame.file]:[]):genRefs.map(x=>x.file)):d.files||[];
+  if((mini&&video&&typeof sources!=='undefined'&&sources.video)||(!mini&&Object.values(d.refs||{}).some(Boolean)))throw Error('Сохранение видеореференсов пока недоступно.');
+  if(files.reduce((n,f)=>n+f.size,0)>4194304||files.length>(video?1:4))throw Error('До 4 МБ фото суммарно, один стартовый кадр для видео.');
+  const draft={kind:video?'video':'image',prompt:mini?$('prompt').value:d.prompt,model:mini?genCurrent()?.slot:currentModel(k)?.key,ratio:mini?genRatio:d.ratio||'1:1',count:video?1:mini?genCount:d.count||1,duration:video?(mini?genDur:d.long||0):0,files:await Promise.all(files.map(encode))};
+  if(!draft.prompt?.trim()||!draft.model)throw Error('Нужны запрос и модель');
+  draw(await request({op:'save',draft}))
+ }
+ async function restore(id){
+  const {draft:d}=await request({op:'read',id}),video=d.kind==='video',section=video?'video':'images';
+  const m=mini?models.find(x=>x.slot===d.model&&ready(x)&&x.kind===d.kind):studioModels(section).find(x=>x.key===d.model);
+  if(!m||d.files.length>(video?(m.inputs?.includes('start_frame')?1:0):m.maxrefs||0))throw Error('Модель или вложения больше не поддерживаются.');
+  if(!confirm('Заменить текущий запрос и вложения? Проверьте настройки и цену перед запуском.'))return;
+  const files=d.files.map(raw=>{const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0)),ext=bytes[0]===255?'jpeg':bytes[0]===137?'png':'webp';return new File([bytes],'draft.'+ext,{type:'image/'+ext})});
+  if(mini){
+   const ref=file=>({file,url:URL.createObjectURL(file)});
+   if(video){if(genFrame)URL.revokeObjectURL(genFrame.url);genFrame=files.length?ref(files[0]):null;genDur=d.duration;renderFramePrev();if(typeof sources!=='undefined')sources.video=null;document.getElementById('source-video')?.remove()}
+   else{genRefs.forEach(x=>URL.revokeObjectURL(x.url));genRefs=files.map(ref);genRatio=d.ratio;genCount=d.count}
+   $('prompt').value=d.prompt;openModel(d.model);showView('studio')
+  }else{state.drafts[section]={prompt:d.prompt,model:d.model,files,ratio:d.ratio,count:d.count,long:d.duration,preset:'',rid:null};if(location.hash==='#'+section)route();else location.hash='#'+section}
+  dlg.close()
+ }
+ function draw(r){
+  dlg.replaceChildren(msg);msg.textContent='Черновики аккаунта · '+r.items.length+'/10 · фото до 4 МБ';
+  add('Закрыть',()=>dlg.close());if(k)add('Сохранить текущий',save);
+  for(const item of r.items){dlg.append(document.createElement('hr'));add(item.title,()=>restore(item.id));add('Удалить',async()=>{if(confirm('Удалить черновик?'))draw(await request({op:'delete',id:item.id}))})}
+ }
+ draw({items:[]});try{draw(await request({op:'list'}))}catch(e){msg.textContent=e.message}
+}
 function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=null;const run=++chatRun,d=draftOf(k),mode=KIND[k],models=studioModels(k);libEmbed=!!lib;if(!lib)document.body.classList.add('studiomode');
  const stage=el('div',{className:'ustage'}),comp=el('form',{className:'ucomposer'+(lib?' libdock':'')});if(lib){comp.id='lib-generator';v.append(comp)}else v.append(stage,comp);
  const ucomp=el('div',{className:'ucomp'});
@@ -3109,6 +3152,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
  const shown=n=>!n.hidden&&n.style.display!=='none'&&(!n.matches('.thinkw')||[...n.children].some(shown));
  const syncSettings=()=>{const has=[...pills.children].some(shown);settingsB.hidden=!has;ucomp.classList.toggle('lib-settings-open',has&&!!d.setOpen);settingsB.setAttribute('aria-expanded',String(has&&!!d.setOpen))};
  const sc=lib?null:showcase(k,d,comp);if(sc&&sc.pill)pills.append(sc.pill);
+ if(['images','video'].includes(k))ucomp.append(el('button',{type:'button',className:'btn sm',textContent:'Черновики',onclick:()=>accountDrafts(false,k)}));
  ucomp.append(...head,...(sc&&sc.chip?[sc.chip]:[]),el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,...(sc&&sc.tog?[sc.tog]:[]),settingsB,...(enhEl?[enhEl]:[]),pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  const memo=el('div',{className:'refmemo',role:'note',hidden:true,textContent:'Загружайте только свои фото или материалы, на использование которых у вас есть разрешение. Входные фото автоматически удаляются сразу после генерации.'});
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
