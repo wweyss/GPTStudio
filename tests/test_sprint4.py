@@ -47,6 +47,7 @@ class BonusClaimTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(main, "navigate", AsyncMock()):
             await main.welcome(msg)
         main.db.claim_welcome_bonus.assert_not_awaited()
+        msg.answer.assert_awaited_once()
         first = msg.answer.await_args_list[0]
         button = first.kwargs["reply_markup"].inline_keyboard[0][0]
         self.assertEqual((button.text, button.callback_data), ("🎁 Забрать 🪙 250 бонусных 🪙", "bonus:claim"))

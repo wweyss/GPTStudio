@@ -73,6 +73,7 @@ ai_config = None
 image_drafts = {}
 preview_drafts = {}
 image_choice = {}   # uid -> image model key
+video_pending = {}
 video_choice = {}   # uid -> video model key
 music_tokens = {}
 music_pending = {}
@@ -406,35 +407,43 @@ def wallet_buttons(claimed):
 
 def top_up_message(needed):
     return (f"Недостаточно 🪙 на основном балансе. Для этой функции (флагманские модели, фото, видео, музыка) нужно {credits_text(needed)} "
-            "из купленных кредитов — бонусные не подходят. Пополни основной баланс или выбери другую модель.")
+            "из купленных монеток — бонусные не подходят. Пополни основной баланс или выбери другую модель.")
 
 
 async def navigate(uid, section):
     await db.set_section(uid, section)
     support_sessions.clear(uid)
-    for store in (image_drafts, preview_drafts, edit_drafts, video_choice, music_choice, music_tokens, music_pending):
+    for store in (image_drafts, preview_drafts, edit_drafts, video_pending, video_choice, music_choice, music_tokens, music_pending):
         store.pop(uid, None)
 
 
 async def welcome(message, referrer_id=None, *, marketing_payload=None):
-    for store in (image_drafts, preview_drafts, edit_drafts, video_choice, music_choice, music_tokens, music_pending):
+    for store in (image_drafts, preview_drafts, edit_drafts, video_pending, video_choice, music_choice, music_tokens, music_pending):
         store.pop(message.from_user.id, None)
     balance = await register(message.from_user, referrer_id, **({"marketing_payload": marketing_payload} if marketing_payload else {}))
     await navigate(message.from_user.id, "home")
-    if not await db.welcome_bonus_claimed(message.from_user.id):
-        await message.answer(
-            f"🎁 Приветственный бонус: {credits_text(WELCOME_BONUS)} на текстовые модели.\n"
-            "Приветственный бонус бессрочный: подходит для базовых нейросетей с пометкой «бонус»." + (
-                "\nЧтобы получить его, подпишись на нашу группу и нажми кнопку." if required_channel()[0] else ""),
-            reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[claim_button()]))
+    if await db.welcome_bonus_claimed(message.from_user.id):
+        return await message.answer(f"👋 С возвращением в GPT Studio!\nТвой баланс — {credits_text(balance)}.", reply_markup=menu())
+    rows = [claim_button()]
+    url = safe_webapp_url(os.getenv("MINI_APP_URL", ""))
+    if url and getattr(getattr(message, "chat", None), "type", None) == "private":
+        rows.append([types.InlineKeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=url))])
+    rows.append([types.InlineKeyboardButton(text="💬 Начать диалог", callback_data="welcome:chat"),
+                 types.InlineKeyboardButton(text="❓ Как пользоваться", callback_data="welcome:help")])
     await message.answer(
-        f"👋 Добро пожаловать в GPT Studio!\n\nЗадай вопрос, оживи фото или создай песню. Для первого раза открой «Идеи» в студии и выбери пример.\n\n"
-        f"💎 Твой баланс: {credits_text(balance)}\n"
-        "\n💬 Диалоги — общение с AI\n🎨 Студия — творческие инструменты\n🧠 Каталог — модели и их возможности\n🗂 Моя история — запросы и библиотека\n👤 Мой профиль — модель и статистика\n\n"
-        + ("AI подключён: просто напиши сообщение в 💬 AI-диалогах.\n" if ai_config else "AI временно недоступен.\n")
-        + "🪙 — монетки. Пополнить через Stars, СБП или карту РФ — /balance.",
-        reply_markup=menu(),
-    )
+        "👋 Добро пожаловать в GPT Studio!\n\nСоздавай фото, оживляй снимки, пиши песни и общайся с нейросетями. "
+        "Опиши свою идею или выбери готовую в студии.\n\n"
+        f"🎁 Приветственный бонус — {credits_text(WELCOME_BONUS)} для базовых текстовых моделей с пометкой «бонус». "
+        "Бонус бессрочный." + (" Подпишись на нашу группу и нажми кнопку." if required_channel()[0] else "")
+        + f"\nТвой баланс — {credits_text(balance)}.\n/menu — главное меню",
+        reply_markup=types.InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.in_({"welcome:chat", "welcome:help"}))
+async def welcome_action(callback: types.CallbackQuery):
+    await callback.answer()
+    message = callback.message.model_copy(update={"from_user": callback.from_user}).as_(callback.bot)
+    await (chat if callback.data == "welcome:chat" else help_message)(message)
 
 
 WEB_STALE = "Ссылка устарела или уже использована. Начните вход на сайте заново."
@@ -655,10 +664,16 @@ async def support_action(callback: types.CallbackQuery):
 
 @router.message(Command("cancel"))
 async def support_cancel(message: types.Message):
-    music_active = message.from_user.id in music_tokens
+    uid = message.from_user.id
+    result = next((label for store, label in (
+        (music_choice, "Создание музыки отменено."), (video_choice, "Создание видео отменено."),
+        (edit_drafts, "Редактирование фото отменено."), (image_drafts, "Создание изображения отменено."),
+        (preview_drafts, "Создание изображения отменено.")) if uid in store),
+        "Режим поддержки закрыт. Обращения сохранены." if support_sessions.get(uid) is not None
+        else "Нет активного действия для отмены.")
     await register(message.from_user)
     await navigate(message.from_user.id, "home")
-    await message.answer("Создание музыки отменено." if music_active else "Режим поддержки закрыт. Обращения сохранены.", reply_markup=menu())
+    await message.answer(result, reply_markup=menu())
 
 
 async def support_target(message: types.Message):
@@ -1408,9 +1423,34 @@ async def run_video(message: types.Message, uid: int, key: str, prompt: str, stu
                    lambda: video_for(q.model, prompt, spec.duration, spec.resolution), deliver, prompt=prompt)
 
 
+def expire_video_request(uid, token):
+    if video_pending.get(uid, (None,))[0] == token:
+        video_pending.pop(uid)
+        video_choice.pop(uid, None)
+
+
+@router.callback_query(F.data.startswith("video:go:") | F.data.startswith("video:cancel:"))
+async def confirm_video(callback: types.CallbackQuery):
+    uid = callback.from_user.id
+    pending = video_pending.get(uid)
+    if not pending or len(pending) != 5 or callback.data.split(":")[-1] != pending[0]:
+        return await callback.answer("Запрос изменён или уже обработан.", show_alert=True)
+    token, key, prompt, limit, expires = pending
+    expire_video_request(uid, token)
+    if expires <= time.monotonic():
+        return await callback.answer("Выбери модель заново.", show_alert=True)
+    await navigate(uid, "home")
+    await callback.answer()
+    if callback.data.startswith("video:cancel:"):
+        return await callback.message.answer("Создание видео отменено.", reply_markup=menu())
+    await run_video(callback.message, uid, key, prompt, max_credits=limit)
+
+
 def expire_music_request(uid, token):
     if music_tokens.get(uid) == token:
         music_pending.pop(uid, None)
+        music_tokens.pop(uid, None)
+        music_choice.pop(uid, None)
 
 
 @router.callback_query(F.data.startswith("music:go:"))
@@ -1421,8 +1461,9 @@ async def confirm_music(callback: types.CallbackQuery):
         await callback.answer("Запрос уже обработан или изменён.", show_alert=True)
         return
     key, text, limit, expires = music_pending.pop(uid)
-    if expires < time.monotonic():
-        await callback.answer("Отправь описание заново.", show_alert=True)
+    if expires <= time.monotonic():
+        expire_music_request(uid, music_tokens[uid])
+        await callback.answer("Выбери модель заново.", show_alert=True)
         return
     music_tokens.pop(uid)
     music_choice.pop(uid, None)
@@ -1472,12 +1513,15 @@ async def photo_message(message: types.Message):
     except TelegramAPIError:
         await message.answer("Не удалось получить фото. Попробуй ещё раз.")
         return
+    if len((message.caption or "").strip()) > 500:
+        draft["photo"] = photo
+        return await message.answer("Фото сохранено. Сократи инструкцию до 500 символов и отправь текст ещё раз.")
     if mc.EDIT_ACTIONS[draft["action"]][2] and not (message.caption or "").strip():
         draft["photo"] = photo
         await message.answer("Напиши одним сообщением, что изменить на фото.")
         return
     edit_drafts.pop(uid, None)
-    await run_edit(message, uid, draft["action"], photo, (message.caption or "").strip()[:500], draft.get("tier", mc.DEFAULT_EDIT_TIER))
+    await run_edit(message, uid, draft["action"], photo, (message.caption or "").strip(), draft.get("tier", mc.DEFAULT_EDIT_TIER))
 
 
 @router.callback_query(F.data.startswith("preview:"))
@@ -1666,13 +1710,13 @@ async def send_package_invoice(target, user_id, package):
     await target.answer_invoice(**invoice_kwargs(user_id, package, intent_payload(intent["id"])))
 
 
-async def paid_terms(payment, user_id):
+async def paid_terms(payment, user_id, *, checkout=False):
     """(credits, stars, intent id | None) of an invoice this user may pay, from the FROZEN intent when there is one
     (legacy payloads fall back to the package table). None when the payment does not match what was invoiced."""
     intent_id = intent_id_from_payload(payment.invoice_payload)
     if intent_id:
         intent = await db.payment_intent(intent_id)
-        if intent_matches(intent, payment, user_id):
+        if intent_matches(intent, payment, user_id) and (not checkout or intent["status"] != "paid"):
             return intent["credits"], intent["amount_minor"], intent_id
         return None
     package = payment_valid(payment, user_id)
@@ -1681,7 +1725,7 @@ async def paid_terms(payment, user_id):
 
 @router.pre_checkout_query()
 async def pre_checkout(query: types.PreCheckoutQuery):
-    if await paid_terms(query, query.from_user.id):
+    if await paid_terms(query, query.from_user.id, checkout=True):
         await query.answer(ok=True)
     else:
         await query.answer(ok=False, error_message="Счёт устарел. Открой «Мой баланс» и выбери пакет снова.")
@@ -2091,15 +2135,36 @@ async def chat_message(message: types.Message):
     if section == "studio":
         draft = edit_drafts.get(user_id)
         if draft and draft["photo"] and time.monotonic() <= draft["expires"]:
+            if len(message.text.strip()) > 500:
+                return await message.answer("Фото сохранено. Сократи инструкцию до 500 символов и отправь текст ещё раз.")
             edit_drafts.pop(user_id, None)
-            await run_edit(message, user_id, draft["action"], draft["photo"], message.text.strip()[:500], draft.get("tier", mc.DEFAULT_EDIT_TIER))
+            await run_edit(message, user_id, draft["action"], draft["photo"], message.text.strip(), draft.get("tier", mc.DEFAULT_EDIT_TIER))
         elif user_id in video_choice:
+            video_pending.pop(user_id, None)
             prompt = message.text.strip()
             if not 1 <= len(prompt) <= 4000:
                 await message.answer("Описание должно содержать от 1 до 4000 символов.")
                 return
-            await run_video(message, user_id, video_choice.pop(user_id), prompt)
+            key = video_choice[user_id]
+            spec = mc.ALL[key]
+            token = secrets.token_hex(8)
+            video_pending[user_id] = (token,)
+            q = await mc.quote(spec)
+            if video_pending.get(user_id) != (token,):
+                return
+            if not q.available:
+                return await message.answer("Модель недоступна. Выбери другую или нажми /cancel.")
+            video_pending[user_id] = (token, key, prompt, q.credits, time.monotonic() + 300)
+            asyncio.get_running_loop().call_later(300, expire_video_request, user_id, token)
+            await message.answer(
+                f"🎬 {spec.title} · {spec.duration} с · {credits_text(q.credits)}\n{prompt[:200]}\n"
+                "Подтверждение действует 5 минут. Можно отправить новый текст.", parse_mode=None,
+                reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
+                    types.InlineKeyboardButton(text=f"Создать за {credits_text(q.credits)}", callback_data=f"video:go:{token}"),
+                    types.InlineKeyboardButton(text="Отмена", callback_data=f"video:cancel:{token}")]]))
         elif user_id in music_choice:
+            music_pending.pop(user_id, None)
+            music_tokens[user_id] = secrets.token_hex(8)
             key = music_choice[user_id]
             engine = music_engine(key)
             style, _, lyrics = message.text.strip().partition("\n")
@@ -2122,7 +2187,8 @@ async def chat_message(message: types.Message):
             music_pending[user_id] = (key, message.text, q.credits, time.monotonic() + 300)
             asyncio.get_running_loop().call_later(300, expire_music_request, user_id, token)
             await message.answer(
-                f"🎵 {spec.title} · {credits_text(q.credits)}\n{style[:150]}\n\n"
+                f"🎵 {spec.title} · {credits_text(q.credits)}\n{style[:150]}\n"
+                + (f"Слова: {lyrics.strip()[:120]}\n" if lyrics.strip() else "") + "\n"
                 "Создать трек? Можно изменить запрос новым сообщением. Кнопка действует 5 минут.",
                 parse_mode=None, reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
                     types.InlineKeyboardButton(text="Создать трек", callback_data=f"music:go:{token}"),

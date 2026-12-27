@@ -1,0 +1,56 @@
+import asyncio
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import main
+
+
+class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.msg = SimpleNamespace(from_user=SimpleNamespace(id=71), text="x" * 501, answer=AsyncMock())
+        for name in ("music_pending", "music_tokens", "music_choice", "video_pending", "video_choice", "edit_drafts"):
+            self.enterContext(patch.dict(getattr(main, name), clear=True))
+        self.enterContext(patch.object(main, "register", AsyncMock()))
+        self.enterContext(patch.object(main, "navigate", AsyncMock()))
+        self.enterContext(patch.object(main, "db", SimpleNamespace(section=AsyncMock(return_value="studio"))))
+
+    async def test_video_once(self):
+        main.video_pending[71] = ("abc", "model", "prompt", 10, time.monotonic()+60)
+        cb = SimpleNamespace(from_user=self.msg.from_user, message=self.msg, answer=AsyncMock(), data="video:go:abc")
+        with patch.object(main, "run_video", AsyncMock()) as run:
+            await asyncio.gather(main.confirm_video(cb), main.confirm_video(cb))
+            run.assert_awaited_once_with(self.msg, 71, "model", "prompt", max_credits=10)
+
+    async def test_invalid_music_replaces_pending(self):
+        main.music_choice[71] = "song"
+        main.music_tokens[71] = "old"
+        main.music_pending[71] = ("song", "old", 20, 100)
+        await main.chat_message(self.msg)
+        self.assertNotIn(71, main.music_pending)
+        self.assertIn(71, main.music_choice)
+        main.expire_music_request(71, main.music_tokens[71])
+        self.assertNotIn(71, main.music_choice)
+
+    async def test_edit_preserves_photo(self):
+        main.edit_drafts[71] = {"photo": b"photo", "expires": time.monotonic()+60}
+        await main.chat_message(self.msg)
+        self.assertEqual(main.edit_drafts[71]["photo"], b"photo")
+
+    async def test_paid_checkout(self):
+        main.db.payment_intent = AsyncMock(return_value=dict(user_id=71, provider="telegram_stars",
+            currency="XTR", amount_minor=10, credits=20, status="paid"))
+        q = SimpleNamespace(from_user=self.msg.from_user, invoice_payload="test", total_amount=10,
+                            currency="XTR", answer=AsyncMock())
+        with patch.object(main, "intent_id_from_payload", return_value="id"):
+            await main.pre_checkout(q)
+            self.assertFalse(q.answer.await_args.kwargs["ok"])
+            self.assertEqual(await main.paid_terms(q, 71), (20, 10, "id"))
+
+    async def test_cancel_labels(self):
+        for store, label in ((main.video_choice, "видео"), (main.music_choice, "музыки"), (main.edit_drafts, "фото"),
+                             (main.image_drafts, "изображения")):
+            with patch.dict(store, {71: True}):
+                await main.support_cancel(self.msg)
+                self.assertIn(label, self.msg.answer.await_args.args[0])
