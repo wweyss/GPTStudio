@@ -457,7 +457,10 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     notice = $('.note')
   function choose(k) {
     key = k
-    if (mini) $('.upload').hidden = !['image','edit'].includes(k)
+    if (mini) {
+      $('.upload').hidden = !['image','edit','video','music'].includes(k)
+      $('.upload').textContent=k==='video'?'＋ Стартовое фото или видео MP4':k==='music'?'＋ Запись вокала для Suno':'＋ Загрузить фото'
+    }
     el.querySelectorAll('[data-k]').forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.k === k)),
     )
@@ -555,12 +558,16 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
         notice.textContent = 'Для правки фото сократите запрос до ' + edit.maxLength + ' символов.'
         return
       }
+      if(key==='music'&&!studioItems?.has('suno')){notice.textContent='Suno недоступна';return}
+      picker.accept=key==='music'?'.mp3,.wav':key==='video'?'image/jpeg,image/png,image/webp,video/mp4':'image/jpeg,image/png,image/webp'
+      picker.multiple=!['music','video'].includes(key)
       picker.click()
     }
     picker.onchange = () => {
       const files = Array.from(picker.files)
       picker.value = ''
       if (!files.length) return
+      if(key==='video'||key==='music'){attachSource(key,files[0],ta.value).catch(e=>{notice.textContent=e.message});return}
       if (key === 'image') {
         const input = document.getElementById('prompt')
         if (ta.value && input.value && input.value !== ta.value && !confirm('Заменить текущий текст в студии?')) return

@@ -125,9 +125,9 @@ dialog.attlb{max-width:94vw;max-height:90vh;padding:12px;border:1px solid var(--
 #assist-output{width:100%;max-height:30vh;overflow:auto}
 </style>
 <script defer src="/gs-presets.js?v=2"></script>
-<script defer src="/gs-mobile.js?v=8"></script>
+<script defer src="/gs-mobile.js?v=9"></script>
 <script defer src="/gs-studio.js?v=3"></script>
-<script defer src="/gs-library.js?v=6"></script>
+<script defer src="/gs-library.js?v=7"></script>
 <link rel="stylesheet" href="themes.css?v=20261218-2">
 <link rel="icon" href="favicon.svg?v=4" type="image/svg+xml">
 <style>
@@ -228,7 +228,7 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
 <textarea id="assist-output" maxlength="1000" rows="5"></textarea>
 <button type="button" class="cta full spaced" id="assist-apply">Применить</button>
 <button type="button" class="outline full spaced" id="assist-dismiss">Оставить свой текст</button>
-</div></div><div class="notice"><span id="gen-note"></span> Оплата — с основного баланса. Описание передаётся сторонним AI-сервисам. Приложение можно закрыть. При ошибке монетки возвращаются.</div><button class="outline spaced" id="save-draft" style="width:100%">Сохранить как черновик</button></div>
+</div></div><div class="notice"><span id="gen-note"></span> Оплата — с основного баланса. Описание передаётся сторонним AI-сервисам. Приложение можно закрыть. При ошибке монетки возвращаются.</div><button class="outline spaced" id="cloud-save">Черновики аккаунта</button><button class="outline spaced" id="save-draft" style="width:100%">Сохранить как черновик</button></div>
 <div id="studio-chat" hidden><div class="box"><label class="smalllabel" for="text-select">Нейросеть</label><select id="text-select" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="text-select-pick"></div><p id="text-hint" class="selecthint" aria-live="polite"></p><p id="text-desc" class="muted"></p><p class="feedback" id="text-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><label for="text-prompt">Твой запрос</label><textarea id="text-prompt" maxlength="3000" rows="6" placeholder="Напиши вопрос или задачу"></textarea><div class="counter" id="text-count">0 / 3000</div><div id="text-att"><label class="filepick" id="att-pick" for="att-file">📎 Прикрепить фото или файл</label><input class="sr" id="att-file" type="file" multiple accept="image/jpeg,image/png,image/webp,.txt,.md,.csv,.json,.py,.js,.html,.pdf,.docx"><div class="attprev" id="att-prev"></div><p class="muted" id="att-note" aria-live="polite"></p><button type="button" class="outline" id="att-switch" hidden></button></div><p class="feedback" id="text-error" role="alert" hidden></p><button class="cta full" id="text-go">Отправить <svg><use href="#i-arrow"/></svg></button></div><div class="notice warning"><span id="text-note"></span> Запрос передаётся стороннему AI-сервису. Стоимость списывается по фактическому использованию.</div><div class="box"><p>Продолжай в Telegram: там действуют выбранная нейросеть, согласие на передачу данных и тестовые ограничения.</p><button class="outline spaced" data-bot="open_chat" style="width:100%">Открыть чаты в боте</button></div></div>
 <div id="studio-edit" hidden><div class="box"><label class="smalllabel" for="edit-tier">Уровень обработки</label><select id="edit-tier" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="edit-tier-pick"></div><p id="edit-hint" class="selecthint" aria-live="polite"></p><p class="feedback" id="edit-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><span class="smalllabel">Сценарий</span><div id="edit-presets" role="group" aria-label="Сценарий"></div><label for="edit-prompt">Что изменить</label><textarea id="edit-prompt" maxlength="500" rows="3" placeholder="Уточни задачу (необязательно)"></textarea><div class="counter" id="edit-count">0 / 500</div></div><div class="box"><span class="smalllabel">Фото (1 или 2)</span><div id="edit-previews"></div><label class="filepick" id="edit-pick" for="edit-files">📎 Добавить фото</label><input class="sr" type="file" id="edit-files" accept="image/*" multiple><p class="muted" id="edit-files-note">Добавь 1 или 2 фото (JPG, PNG, WEBP, до 10 МБ)</p><p class="feedback" id="edit-error" role="alert" hidden></p><button class="cta full spaced" id="edit-go" disabled>Отправить на правку</button></div><div class="notice">Оплата — с основного баланса. Фото передаются сторонним AI-сервисам. При ошибке монетки возвращаются.</div></div>
 <div id="studio-music" hidden>
@@ -243,7 +243,7 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
 <button type="button" class="cta full" id="music-go">Создать музыку</button></div>
 <div class="empty" id="music-legacy"><svg><use href="#i-music"/></svg><b>Музыка</b>Создаётся в боте: 🎨 AI-студия → 🎵 Создать музыку. Цены — в разделе «Нейросети».</div></div></section>
 <section class="view" id="view-models" hidden><div class="pagehead"><span class="eyebrow">AI Catalog / 02</span><h1>Нейросети</h1><p>Выбирай инструменты под свою задачу. Нажми карточку — откроется студия с выбранной нейросетью.</p></div><div class="empty" id="no-profile" role="status" hidden>Персональные данные не получены: цены и доступность нейросетей неизвестны. Закрой приложение, отправь боту /start и открой новую кнопку «🚀 Открыть GPT Studio».</div><div class="sortbar" data-sortbar></div><div class="tabs" id="model-tabs"><button data-filter="all" aria-pressed="true">Все</button><button data-filter="text" aria-pressed="false">Текст</button><button data-filter="image" aria-pressed="false">Фото</button><button data-filter="video" aria-pressed="false">Видео</button><button data-filter="media" aria-pressed="false">Музыка</button></div><div class="searchrow"><input id="model-search" type="search" maxlength="60" placeholder="Поиск по названию и описанию" autocomplete="off" aria-label="Поиск нейросетей"><button id="bonus-filter" class="chipbtn" aria-pressed="false">Бонусные</button></div><div id="model-list"></div><div class="notice">Текст: цена «от» — старт запроса, итог зависит от длины ответа. Фото, видео и музыка — точная цена за генерацию. Фоторедактор и музыка доступны в боте.</div></section>
-<section class="view" id="view-history" hidden><div class="pagehead"><span class="eyebrow">My Space / 03</span><h1>Библиотека</h1><p>Демонстрационные идеи этой сессии. Они не отправляются провайдеру.</p></div><div id="draft-list"></div><button id="clear-drafts" class="outline spaced" hidden style="width:100%">Очистить черновики</button></section>
+<section class="view" id="view-history" hidden><div class="pagehead"><span class="eyebrow">My Space / 03</span><h1>Библиотека</h1><p>Демонстрационные идеи этой сессии. Они не отправляются провайдеру.</p></div><button class="outline spaced" id="account-drafts">Черновики аккаунта</button><div id="draft-list"></div><button id="clear-drafts" class="outline spaced" hidden style="width:100%">Очистить черновики</button></section>
 <section class="view" id="view-profile" hidden><div class="pagehead"><span class="eyebrow">Account / 04</span><h1>Профиль</h1><p>Твой рабочий кабинет.</p></div><div class="box profilecard"><div class="avatar"><svg><use href="#i-user"/></svg></div><div><h2 id="profile-name">Гость GPT Studio</h2><p id="profile-sub">Данные приложения не получены — демонстрационный режим</p></div></div><div class="box"><span class="smalllabel" id="balance-label">Мой баланс</span><div class="bigbalance" id="big-balance">—</div><div class="balance-split"><div class="balance-part"><small>Основной баланс</small><b id="paid-balance">—</b></div><div class="balance-part"><small>Бонусные монетки</small><b id="bonus-balance">—</b></div></div><p id="balance-note">Открой Mini App кнопкой в боте, чтобы получить баланс.</p><div class="notice">Приветственные и подарочные бонусные монетки бессрочные, акционные (например, за приглашённых друзей) действуют 30 дней. Бонусы подходят только для нейросетей с пометкой «Доступно с бонусного счёта». Остальное оплачивается основным балансом.</div><button class="cta full" data-view="topup">Пакеты пополнения <svg><use href="#i-arrow"/></svg></button><div class="spaced"></div><button class="outline" data-bot="open_profile" style="width:100%">Мой профиль в Telegram</button></div><div class="box"><h3>Аккаунт</h3><div class="rowline"><span>Подписка</span><span>Закрытая бета</span></div><div class="rowline"><span>Пополнение</span><span>Telegram Stars в боте</span></div><div class="rowline"><span>Доступные нейросети</span><span id="models-available">—</span></div><div class="rowline"><span>Мини-приложение</span><span>v0.8 · Beta</span></div></div><div class="box"><h3>👥 Реферальная программа</h3><p class="muted">Приглашай друзей: когда друг впервые пополнит баланс, вы оба получите бонусные монетки. Личная ссылка — в боте: «Мой профиль в Telegram» → «Пригласить друга».</p></div><div class="notice warning">Не вводи пароли, секреты, персональные данные и API-ключи.</div></section>
 <section class="view" id="view-topup" hidden><div class="pagehead"><button class="textlink" data-view="profile">← Профиль</button><h1>Пополнение</h1><p>Выбери пакет монеток для основного баланса. Оплата оформляется в Telegram.</p></div><div class="box"><div id="package-list" role="group" aria-label="Пакеты монеток"></div><p id="package-selection" role="status">Пакет не выбран</p><label class="consent" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size:13px;line-height:1.45"><input type="checkbox" id="pay-consent" style="margin-top:2px;width:18px;height:18px;flex:none"><span>Я принимаю условия <a href="https://gptstudioai.ru/legal/offer" target="_blank" rel="noopener">Публичной оферты</a> и <a href="https://gptstudioai.ru/legal/tariffs" target="_blank" rel="noopener">Тарифов</a>, даю Согласие на обработку ПДн в соответствии с <a href="https://gptstudioai.ru/legal/privacy" target="_blank" rel="noopener">Политикой конфиденциальности</a></span></label><p id="pay-consent-note" role="status" class="muted" style="margin:0 0 8px;font-size:13px"></p><button class="cta full" id="pay-package" disabled>Оплатить через Stars <svg><use href="#i-arrow"/></svg></button></div><p class="muted" style="font-size:12px;margin:10px 0 0;display:flex;flex-wrap:wrap;gap:4px 12px"><a href="https://gptstudioai.ru/legal/offer" target="_blank" rel="noopener">Оферта</a><a href="https://gptstudioai.ru/legal/tariffs" target="_blank" rel="noopener">Тарифы и возврат</a><a href="https://gptstudioai.ru/legal/privacy" target="_blank" rel="noopener">Конфиденциальность</a><a href="https://gptstudioai.ru/legal/terms" target="_blank" rel="noopener">Соглашение</a><a href="https://gptstudioai.ru/legal/requisites" target="_blank" rel="noopener">Реквизиты</a></p></div><div class="notice warning">После нажатия «Оплатить» приложение закроется, а бот пришлёт счёт на выбранный пакет. Подтверди оплату Stars в Telegram. Баланс обновится при новом открытии приложения. Если счёт не пришёл, открой /balance в боте.</div></section>
 </main><nav class="bottom" aria-label="Главная навигация"><button data-view="home" aria-current="page"><svg><use href="#i-home"/></svg>Главная</button><button data-view="models"><svg><use href="#i-grid"/></svg>Нейросети</button><button data-view="studio" class="create"><svg><use href="#i-spark"/></svg>Создать</button><button data-view="history"><svg><use href="#i-bookshelf"/></svg>Библиотека</button><button data-view="profile"><svg><use href="#i-user"/></svg>Профиль</button></nav><div class="genbar" id="gen-bar" hidden><button class="cta full" id="gen-go" disabled>Сгенерировать</button></div><div class="toast" role="status" id="toast" hidden></div>
@@ -279,6 +279,29 @@ function rich(el,text){text=String(text);el.textContent=text;if(!text.includes(C
 function creditValue(v){return Number.isSafeInteger(v)&&v>=0}
 // Names, descriptions and icons are static (META, checked against models_catalog.py by tests). Prices and statuses come only
 // from the signed bot payload: d.c = [[key, price, flags]] (flags: 1 soon, 2 unavailable). The old d.catalog format still works.
+const sources={video:null,music:null};
+async function attachSource(k,file,prompt){
+ const audio=k==='music',frame=!audio&&file.type.startsWith('image/');
+ const slot=audio?'sample':frame?'start_frame':'ref_video';
+ const choices=models.filter(m=>ready(m)&&m.kind===k&&(audio?m.slot==='suno':m.inputs?.includes(slot)&&!m.motion&&!m.vmodel));
+ const m=choices.find(x=>x.slot===(audio?musicKey:genKeys.video))||choices[0];
+ if(!m)throw Error('Нет доступной модели для этого файла.');
+ if(!file.size||file.size>(audio?20:frame?10:50)*1048576)throw Error('Проверь размер файла.');
+ let sec=0;
+ if(!frame){
+  const media=document.createElement(audio?'audio':'video'),url=URL.createObjectURL(file);
+  try{sec=await new Promise((ok,no)=>{media.onloadedmetadata=()=>ok(media.duration);media.onerror=()=>no(Error('Не удалось прочитать файл'));media.src=url})}finally{URL.revokeObjectURL(url)}
+  if(!Number.isFinite(sec)||sec<(audio?3:2)||sec>(audio?120:30))throw Error(audio?'MP3 или WAV, 3–120 с, до 20 МБ':'MP4, 2–30 с, до 50 МБ');
+  if(!audio&&!m.refsecprices?.[Math.ceil(sec)])throw Error('Цена видео не подтверждена.');
+ }
+ if(!confirm('Открыть '+(m.name||m.slot)+' с файлом '+file.name+' и заменить текущие вложения этого режима?'))return;
+ const input=$(audio?'music-prompt':'prompt');if(prompt)input.value=prompt;
+ if(!audio){genDur=0;if(genFrame)URL.revokeObjectURL(genFrame.url);genFrame=frame?{file,url:URL.createObjectURL(file)}:null;renderFramePrev()}
+ sources[k]=frame?null:{file,slot,sec,model:m.slot};
+ openModel(m.slot);showView('studio');input.dispatchEvent(new Event('input',{bubbles:true}));
+ const id='source-'+k;$(id)?.remove();
+ if(!frame){const btn=document.createElement('button');btn.id=id;btn.className='outline spaced';btn.textContent=(audio?'Кавер · ':'Видео · ')+file.name+' · '+Math.ceil(sec)+' с ×';btn.onclick=()=>{sources[k]=null;btn.remove();renderGen()};input.after(btn)}
+}
 let studioItems=null, segments=[], musicKey='';
 function useStudio(profile){
   if(!Array.isArray(profile.studio)||!profile.studio.length||!webReady())return;
@@ -379,7 +402,8 @@ $('music-select').addEventListener('change',()=>{musicKey=$('music-select').valu
 $('music-go').addEventListener('click',()=>{
   const prompt=$('music-prompt').value.trim(),lyrics=$('music-lyrics').value.trim();
   if(!prompt)return showToast('Опиши стиль музыки.');
-  if(musicKey)return submitWeb({action:'generate',model:musicKey,prompt,lyrics},[],{button:$('music-go'),models:[musicKey]})
+  if(sources.music&&musicKey!=='suno')return showToast('Удали запись или выбери Suno.');
+  if(musicKey)return submitWeb({action:'generate',model:musicKey,prompt,lyrics},[],{button:$('music-go'),models:[musicKey],source:sources.music})
 });
 function refreshCatalog(){renderMusic();const text=models.filter(m=>m.kind==='text'),featured=[text.find(m=>m.paidOnly&&ready(m)),text.find(m=>m.bonusOk&&ready(m)),models.find(m=>m.kind==='image'&&ready(m))].filter(Boolean);renderModels('featured-list',featured);paintSortBars();renderFilter();renderTools();renderGen();renderText();renderEdit()}
 let authExpired=false,expiredCredential='';
@@ -447,12 +471,13 @@ async function submitWeb(fields,files,opts){
   webSubmitting=true;if(opts.button)opts.button.disabled=true;
   let ok=false,fp,p,previous=false;
   try{
-    fp=await pendingFingerprint(fields,[...files,...(opts.docs||[])],auth);p=getPending(fp);previous=!!p;
+    fp=await pendingFingerprint(fields,[...files,...(opts.docs||[]),...(opts.source?[opts.source.file]:[])],auth);p=getPending(fp);previous=!!p;
     // The durable server claim lasts 2 hours. Never retry an unresolved ID beyond a conservative 1-hour window.
     if(p&&Date.now()-p.at>=3600000){showToast('Статус старого запроса неизвестен. Проверь результат в чате и историю баланса перед новой задачей.');return false}
     if(!p){p={id:requestId(),at:Date.now()};storePending(fp,p)}
     const fd=new FormData();fd.append('initData',auth.init_data||'');if(auth.token)fd.append('token',auth.token);
     for(const k of Object.keys(fields))fd.append(k,fields[k]);fd.append('request_id',p.id);
+    if(opts.source)fd.append(opts.source.slot,opts.source.file);
     for(const f of files)fd.append('images[]',f,f.name||'photo');for(const f of opts.docs||[])fd.append('files[]',f,f.name||'file');
     const r=await fetch(WEBPATH,{method:'POST',body:fd});let j={};try{j=await r.json()}catch(e){}
     if((r.ok&&j.ok)||(r.status===409&&j.code==='request_already_accepted')){
@@ -494,6 +519,49 @@ function openModel(slot){const m=models.find(x=>x.slot===slot);if(!m)return;if(m
 function renderModels(target,items){$(target).replaceChildren();if(!items.length){const box=document.createElement('div');box.className='empty';box.textContent=models.length?'Ничего не найдено. Измени поиск или фильтр.':'Список нейросетей загружается из бота. Открой приложение кнопкой в боте.';$(target).append(box);return}for(const m of items){const btn=document.createElement('button');btn.className='model';btn.dataset.model=m.slot;const copy=document.createElement('span');copy.className='modelcopy';const title=document.createElement('b');title.textContent=m.name;if(m.isNew||m.rec){const bd=document.createElement('span');bd.className='mbadges';if(m.isNew){const x=document.createElement('span');x.className='mb new';x.textContent='NEW';bd.append(x)}if(m.rec){const x=document.createElement('span');x.className='mb rec';x.textContent='Рекомендуем';bd.append(x)}title.append(bd)}const desc=document.createElement('small');desc.textContent=m.desc;copy.append(title,desc);const price=document.createElement('small');price.className='price-note';rich(price,priceLabel(m));copy.append(price);if(m.paidOnly||m.bonusOk){const note=document.createElement('small');note.className='paid-note';note.textContent=m.paidOnly?'Только для основного баланса':'Доступно с бонусного счёта';copy.append(note)}const status=document.createElement('span');status.className='tag '+m.state;status.textContent=m.status;btn.append(logo(m),copy,status);$(target).append(btn)}}
 function renderFilter(){const q=query.trim().toLowerCase();renderModels('model-list',sortList(models.filter(m=>(filter==='all'||(filter==='ready'?ready(m):m.category===filter))&&(!bonusOnly||m.bonusOk)&&(!q||(m.name+' '+m.desc).toLowerCase().includes(q)))));document.querySelectorAll('#model-tabs [data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));$('bonus-filter').setAttribute('aria-pressed',String(bonusOnly))}
 function validText(id,errId,empty){const p=$(id).value.trim();$(errId).hidden=!!p;if(!p){$(errId).textContent=empty;$(id).focus();return null}return p}
+async function accountDrafts(mini,k){
+ const dlg=document.createElement('dialog');dlg.className='attlb';
+ const add=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className=mini?'outline spaced':'btn sm';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){msg.textContent=e.message}finally{b.disabled=false}};dlg.append(b);return b};
+ const msg=document.createElement('p');dlg.append(msg);document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();
+ const request=async data=>{
+  const path='/api/studio/drafts';
+  let r;
+  if(mini){
+   const proof=launchData();if(!proof||authExpired)throw Error('Для личных черновиков откройте студию из меню Telegram.');
+   r=await (await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,initData:proof})})).json()
+  }else r=await api(path,{method:'POST',body:JSON.stringify(data)});
+  if(!r.ok)throw Error('Проверьте вход, размер вложений и лимит черновиков.');return r
+ };
+ const encode=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Файл недоступен'));reader.readAsDataURL(file)});
+ async function save(){
+  const video=k==='video',d=mini?null:draftOf(k),files=mini?(video?(genFrame?[genFrame.file]:[]):genRefs.map(x=>x.file)):d.files||[];
+  if((mini&&video&&typeof sources!=='undefined'&&sources.video)||(!mini&&Object.values(d.refs||{}).some(Boolean)))throw Error('Сохранение видеореференсов пока недоступно.');
+  if(files.reduce((n,f)=>n+f.size,0)>4194304||files.length>(video?1:4))throw Error('До 4 МБ фото суммарно, один стартовый кадр для видео.');
+  const draft={kind:video?'video':'image',prompt:mini?$('prompt').value:d.prompt,model:mini?genCurrent()?.slot:currentModel(k)?.key,ratio:mini?genRatio:d.ratio||'1:1',count:video?1:mini?genCount:d.count||1,duration:video?(mini?genDur:d.long||0):0,files:await Promise.all(files.map(encode))};
+  if(!draft.prompt?.trim()||!draft.model)throw Error('Нужны запрос и модель');
+  draw(await request({op:'save',draft}))
+ }
+ async function restore(id){
+  const {draft:d}=await request({op:'read',id}),video=d.kind==='video',section=video?'video':'images';
+  const m=mini?models.find(x=>x.slot===d.model&&ready(x)&&x.kind===d.kind):studioModels(section).find(x=>x.key===d.model);
+  if(!m||d.files.length>(video?(m.inputs?.includes('start_frame')?1:0):m.maxrefs||0))throw Error('Модель или вложения больше не поддерживаются.');
+  if(!confirm('Заменить текущий запрос и вложения? Проверьте настройки и цену перед запуском.'))return;
+  const files=d.files.map(raw=>{const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0)),ext=bytes[0]===255?'jpeg':bytes[0]===137?'png':'webp';return new File([bytes],'draft.'+ext,{type:'image/'+ext})});
+  if(mini){
+   const ref=file=>({file,url:URL.createObjectURL(file)});
+   if(video){if(genFrame)URL.revokeObjectURL(genFrame.url);genFrame=files.length?ref(files[0]):null;genDur=d.duration;renderFramePrev();if(typeof sources!=='undefined')sources.video=null;document.getElementById('source-video')?.remove()}
+   else{genRefs.forEach(x=>URL.revokeObjectURL(x.url));genRefs=files.map(ref);genRatio=d.ratio;genCount=d.count}
+   $('prompt').value=d.prompt;openModel(d.model);showView('studio')
+  }else{state.drafts[section]={prompt:d.prompt,model:d.model,files,ratio:d.ratio,count:d.count,long:d.duration,preset:'',rid:null};if(location.hash==='#'+section)route();else location.hash='#'+section}
+  dlg.close()
+ }
+ function draw(r){
+  dlg.replaceChildren(msg);msg.textContent='Черновики аккаунта · '+r.items.length+'/10 · фото до 4 МБ';
+  add('Закрыть',()=>dlg.close());if(k)add('Сохранить текущий',save);
+  for(const item of r.items){dlg.append(document.createElement('hr'));add(item.title,()=>restore(item.id));add('Удалить',async()=>{if(confirm('Удалить черновик?'))draw(await request({op:'delete',id:item.id}))})}
+ }
+ draw({items:[]});try{draw(await request({op:'list'}))}catch(e){msg.textContent=e.message}
+}
 function renderDrafts(){let list=$('draft-list');list.replaceChildren();$('clear-drafts').hidden=!drafts.length;if(!drafts.length){let box=document.createElement('div');box.className='empty';let b=document.createElement('b');b.textContent='Пока нет черновиков';let p=document.createElement('span');p.textContent='Сохрани идею в студии — она появится здесь.';let btn=document.createElement('button');btn.className='outline spaced';btn.dataset.view='studio';btn.textContent='В студию';box.append(b,p,document.createElement('br'),btn);list.append(box);return}drafts.forEach((x,i)=>{const el=document.createElement('div');el.className='draft';const meta=document.createElement('div');meta.className='meta';meta.textContent=(x.type==='video'?'ВИДЕО':'ФОТО')+' · ЧЕРНОВИК';const p=document.createElement('p');p.textContent=x.prompt;const use=document.createElement('button');use.className='textlink';use.dataset.draft=String(i);use.textContent='Открыть в студии →';el.append(meta,p,use);list.append(el)})}
 const refSlots=new Set(['seedream','gpt_image','banana3','banana_pro']);
 let genRefs=[];
@@ -509,7 +577,7 @@ function renderRefs(){
   const video=genKind()==='video',ok=photoLimit(genCurrent())>=Math.max(1,genRefs.length);
   if(studioItems&&!video)renderGenOpts();
   $('gen-frame').hidden=!video||!!(studioItems&&!genFrame&&!genCurrent()?.inputs?.includes('start_frame'));$('gen-refs').hidden=video;
-  if(video){$('save-draft').textContent='Сохранить как черновик';return}
+  if(video){$('save-draft').textContent='Сохранить текст на время сессии';return}
   const alt=photoModel(Math.max(1,genRefs.length)),switcher=$('ref-switch');
   switcher.hidden=ok||!alt;
   switcher.textContent=alt?'Выбрать '+alt.name:'';
@@ -528,7 +596,7 @@ function renderRefs(){
     wrap.append(im,x);box.append(wrap)
   });
   if(genRefs.length&&!ok)$('gen-go').disabled=true;
-  $('save-draft').textContent=genRefs.length?'Сохранить только текст':'Сохранить как черновик';
+  $('save-draft').textContent='Сохранить текст на время сессии';
 }
 $('ref-file').addEventListener('change',e=>{
   const files=Array.from(e.target.files||[]);e.target.value='';
@@ -549,6 +617,7 @@ function addReferences(files){
 function sendGenerate(){if(assistantBusy)return showToast('Дождись ответа помощника.');if(!$('assist-result').hidden){$('assist-result').scrollIntoView?.({block:'center'});return showToast('Выбери вариант запроса перед запуском.')}const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;
   if(studioItems){
     const video=genKind()==='video',segment=longSlot(cur);
+    if(video&&sources.video&&(genFrame||genDur||cur.slot!==sources.video.model))return showToast('Проверь модель, убери кадр или видео и выбери стандартную длину.');
     if(video&&genDur&&!segment)return showToast('Выбери стандартную длину видео.');
     if(video&&genFrame&&!cur.inputs?.includes('start_frame'))return showToast('Эта модель не поддерживает стартовый кадр.');
     if(!video&&genRefs.length>photoLimit(cur))return showToast('Слишком много фото для этой модели.');
@@ -556,7 +625,7 @@ function sendGenerate(){if(assistantBusy)return showToast('Дождись отв
     const fields={action:'generate',model:video&&genDur?segment.key:cur.slot,prompt};
     if(video&&genDur)fields.duration=genDur;
     if(!video){fields.ratio=genRatio;fields.count=genCount}
-    return submitWeb(fields,sent.map(x=>x.file),{button:$('gen-go'),models:[cur.slot]}).then(ok=>{
+    return submitWeb(fields,sent.map(x=>x.file),{button:$('gen-go'),models:[cur.slot],source:video?sources.video:null}).then(ok=>{
       if(!ok)return false;
       for(const x of sent)URL.revokeObjectURL(x.url);
       if(video&&sent.includes(genFrame)){genFrame=null;renderFramePrev()}
@@ -707,7 +776,7 @@ function renderGenOpts(){const video=genKind()==='video',ext=extGen();$('opt-cou
     n.hidden=!video;n.textContent=genDur?genDur+' сек · несколько фрагментов':'Длительность указана рядом с моделью.';
     if(!cur)return;
     $('gen-note').textContent=video?(cur.audio?'Видео со звуком':'Видео без звука'):'Формат · '+genRatio;
-    const cost=video?(genDur?segment.price*genDur/10:cur.price):(cur.refprices?.[genRefs.length]??cur.price)*genCount;
+    const cost=video&&sources.video&&cur.slot===sources.video.model?cur.refsecprices[Math.ceil(sources.video.sec)]:video?(genDur?segment.price*genDur/10:cur.price):(cur.refprices?.[genRefs.length]??cur.price)*genCount;
     rich($('gen-go'),'Сгенерировать · '+cost+' '+COIN);
     $('assist-go').disabled=assistantBusy||!has(META,cur.slot)||!textList().length;
     return
@@ -720,6 +789,8 @@ document.querySelectorAll('#count-row [data-count]').forEach(b=>b.addEventListen
 document.querySelectorAll('#dur-row [data-dur]').forEach(b=>b.addEventListener('click',()=>{genDur=+b.dataset.dur;renderGen()}));
 $('frame-file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type)){showToast('Поддерживаются фото JPG, PNG и WEBP.');return}if(f.size>MAX_FILE||f.size<=0){showToast('Фото должно быть не больше 10 МБ.');return}if(genFrame){try{URL.revokeObjectURL(genFrame.url)}catch(x){}}genFrame={file:f,url:URL.createObjectURL(f)};renderFramePrev();renderGen()});
 $('gen-go').addEventListener('click',sendGenerate);$('assist-go').addEventListener('click',sendEnhance);$('text-go').addEventListener('click',sendText);
+$('cloud-save').onclick=()=>accountDrafts(true,genKind());
+$('account-drafts').onclick=()=>accountDrafts(true,null);
 $('save-draft').addEventListener('click',()=>{const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.');if(!prompt)return;drafts.unshift({prompt,type:genKind()});drafts=drafts.slice(0,20);showToast('Черновик сохранён без списания '+COIN);showView('history')});
 $('clear-drafts').addEventListener('click',()=>{drafts=[];renderDrafts();showToast('Черновики очищены')});
 function syncStyles(){

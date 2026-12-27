@@ -347,7 +347,7 @@ class WebEnhanceLiveLLMTests(unittest.IsolatedAsyncioTestCase):
 
         async def fake(config, model, kind, context, prompt, **options):
             calls.append((model, prompt, options))
-            return mock.Mock(text="ответ модели", usage={})
+            return mock.Mock(text="ответ модели", usage={}, finish_reason="stop")
         rates = (Decimal("0.000001"), Decimal("0.000002"), Decimal("0"), None, Decimal("0"))
         with mock.patch.object(main, "ai_config", object()), mock.patch.object(main, "generate_with_usage", fake), \
                 mock.patch.object(main.openrouter_pricing, "get_catalog", mock.AsyncMock(return_value={})), \

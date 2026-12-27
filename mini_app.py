@@ -1418,6 +1418,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         app.router.add_get("/paysupport", legal)
         app.router.add_get("/glossary", glossary)
         platform.install(app)
+        import studio_drafts
+        studio_drafts.install(app, platform, bot_token)
         app.router.add_post("/api/web/queue", browser_queue)
         app.router.add_post("/api/miniapp/queue", mini_queue)
         app.router.add_post("/api/miniapp/history", mini_history)
