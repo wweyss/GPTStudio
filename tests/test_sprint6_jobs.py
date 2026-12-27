@@ -341,7 +341,7 @@ class GenerateTests(JobCase):
         gid = (await (await self.post(self.form(prompt="кот в шляпе"))).json())["generation_id"]
         await self.settle()
         shown = (await (await self.client.get(f"/api/miniapp/history/{gid}")).json())["item"]
-        self.assertIn("фильтром безопасности", shown["error"])
+        self.assertIn("правилам безопасности", shown["error"])
         self.assertIn("монетки", shown["error"])
         self.assertNotIn("Кредит", shown["error"])
         self.assertNotIn("secret-detail", str(shown))
