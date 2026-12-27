@@ -2175,9 +2175,8 @@ async def context_choice(callback: types.CallbackQuery):
 
 # ------------------------------------------------------------------ prompt assistant
 
-def draft_buttons(ident, price):
+def draft_buttons(ident):
     return types.InlineKeyboardMarkup(inline_keyboard=[
-        [types.InlineKeyboardButton(text=f"🚀 Сгенерировать по этому промпту (🪙 {price})", callback_data=f"dg:{ident}:go")],
         [types.InlineKeyboardButton(text="📋 Скопировать промпт", callback_data=f"dg:{ident}:cp")],
         [types.InlineKeyboardButton(text="❌ Отмена", callback_data=f"dg:{ident}:x")]])
 
@@ -2215,13 +2214,12 @@ async def run_enhance(message, uid, p, *, inline=None):
             if inline:
                 await inline(result.text, final)
                 return
-            ident = await request_store.put("draft", uid, {
-                "type": p["target_type"], "model": target.key, "prompt": result.text, "idea": p["idea"], "price": tq.credits})
+            ident = await request_store.put("draft", uid, {"prompt": result.text})
             await message.answer(
                 f"✨ Помощник: {q.display}\n\nПромпт для {kind} · {target.title}:\n\n{result.text}\n\n"
-                f"Генерация: 🪙 {tq.credits} (оплачивается отдельно, пока не нажата кнопка — не запускается)"
+                "Скопируй промпт в студию и проверь прикреплённые фото перед запуском. Генерация ещё не началась."
                 + balance_footer(final, balance_after),
-                reply_markup=draft_buttons(ident, tq.credits))
+                reply_markup=draft_buttons(ident))
         await paid_text(message, uid, config, q, f"Помощник промптов · {q.display}", cap, call, deliver, prompt=p["idea"])
     finally:
         busy.discard(uid)
@@ -2231,6 +2229,17 @@ async def run_enhance(message, uid, p, *, inline=None):
 async def draft_action(callback: types.CallbackQuery):
     _, ident, action = callback.data.split(":")
     uid = callback.from_user.id
+    if action == "go":
+        # Old Telegram keyboards cannot carry the local Mini App files or settings.
+        await callback.answer(
+            "Генерация не запущена. В чате нет прикреплённых фото. Скопируй промпт в студию и проверь вложения.",
+            show_alert=True)
+        if await request_store.peek("draft", uid, ident):
+            try:
+                await callback.message.edit_reply_markup(reply_markup=draft_buttons(ident))
+            except TelegramAPIError:
+                pass  # Even a stale keyboard can no longer start a paid job.
+        return
     if action == "cp":
         data = await request_store.peek("draft", uid, ident)
         if not data:
@@ -2239,34 +2248,12 @@ async def draft_action(callback: types.CallbackQuery):
         await callback.answer()
         await callback.message.answer("Промпт (нажми, чтобы скопировать):\n\n<code>" + html.escape(data["prompt"]) + "</code>", parse_mode="HTML")
         return
-    if action == "go" and uid in busy:
-        await callback.answer("Подожди, предыдущий запрос ещё выполняется.", show_alert=True)
-        return
-    data = await request_store.take("draft", uid, ident)  # one-time: a double tap or redelivery finds nothing
-    if not data:
-        await callback.answer("Черновик устарел или уже использован.", show_alert=True)
-        return
-    await callback.answer()
-    await drop_keyboard(callback)
-    await register(callback.from_user)
     if action == "x":
-        await callback.message.answer("Отменено, кредиты за генерацию не списаны.", reply_markup=menu())
-        return
-    spec = mc.ALL.get(data["model"])
-    if not spec or spec.kind != ("image" if data["type"] == "photo" else "video") or not ai_config:
-        await callback.message.answer("Модель недоступна. Выбери другую в студии.", reply_markup=menu())
-        return
-    q = await mc.quote(spec)
-    if q.credits > data["price"]:  # price grew since it was shown -> new explicit confirmation, nothing charged
-        data["price"] = q.credits
-        ident = await request_store.put("draft", uid, data)
-        await callback.message.answer(f"Стоимость изменилась: теперь 🪙 {q.credits}. Подтверди заново.",
-                                      reply_markup=draft_buttons(ident, q.credits))
-        return
-    if data["type"] == "photo":
-        await run_image(callback.message, uid, data["prompt"], "1:1", spec.key, studio=True, max_credits=data["price"])
-    else:
-        await run_video(callback.message, uid, spec.key, data["prompt"], studio=True, max_credits=data["price"])
+        if not await request_store.take("draft", uid, ident):
+            await callback.answer("Черновик устарел.", show_alert=True)
+            return
+        await callback.answer("Отменено. Генерация не запускалась.")
+        await drop_keyboard(callback)
 
 
 @router.message()
