@@ -2902,7 +2902,7 @@ async function accountDrafts(mini,k){
   const {draft:d}=await request({op:'read',id}),video=d.kind==='video',section=video?'video':'images';
   const m=mini?models.find(x=>x.slot===d.model&&ready(x)&&x.kind===d.kind):studioModels(section).find(x=>x.key===d.model);
   if(!m||d.files.length>(video?(m.inputs?.includes('start_frame')?1:0):m.maxrefs||0))throw Error('Модель или вложения больше не поддерживаются.');
-  if(!confirm('Заменить текущий запрос и вложения? Проверьте настройки и цену перед запуском.'))return;
+  if(!await askConfirm('Заменить текущий запрос и вложения? Проверьте настройки и цену перед запуском.','Заменить'))return;
   const files=d.files.map(raw=>{const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0)),ext=bytes[0]===255?'jpeg':bytes[0]===137?'png':'webp';return new File([bytes],'draft.'+ext,{type:'image/'+ext})});
   if(mini){
    const ref=file=>({file,url:URL.createObjectURL(file)});
@@ -2915,7 +2915,7 @@ async function accountDrafts(mini,k){
  function draw(r){
   dlg.replaceChildren(msg);msg.textContent='Черновики аккаунта · '+r.items.length+'/10 · фото до 4 МБ';
   add('Закрыть',()=>dlg.close());if(k)add('Сохранить текущий',save);
-  for(const item of r.items){dlg.append(document.createElement('hr'));add(item.title,()=>restore(item.id));add('Удалить',async()=>{if(confirm('Удалить черновик?'))draw(await request({op:'delete',id:item.id}))})}
+  for(const item of r.items){dlg.append(document.createElement('hr'));add(item.title,()=>restore(item.id));add('Удалить',async()=>{if(await askConfirm('Удалить черновик?','Удалить'))draw(await request({op:'delete',id:item.id}))})}
  }
  draw({items:[]});try{draw(await request({op:'list'}))}catch(e){msg.textContent=e.message}
 }
@@ -3502,7 +3502,7 @@ async function refineImage(j,i,dlg){
   try{files.push(old?.files?.[k]||await read('/api/history/'+encodeURIComponent(j.id)+'/input/'+k))}catch{break}
  }
  if(!dlg.open)return;
- if(!confirm((!max?'Модель принимает только текст. ':files.length-1<n?'Часть исходных фото недоступна или превышает лимит. ':'')+'Заменить текущий черновик фото? Добавьте пожелания и проверьте цену в студии.'))return;
+ if(!await askConfirm((!max?'Модель принимает только текст. ':files.length-1<n?'Часть исходных фото недоступна или превышает лимит. ':'')+'Заменить текущий черновик фото? Добавьте пожелания и проверьте цену в студии.','Заменить'))return;
  state.drafts.images={model:j.model,prompt:j.prompt||'',files,preset:'',rid:null,...(old?{ratio:old.ratio,count:old.count}:{})};
  dlg.close();if(location.hash==='#images')route();else location.hash='#images'
 }
