@@ -168,7 +168,7 @@ class MiniLibraryTests(unittest.IsolatedAsyncioTestCase):
         self.url = "/api/miniapp/history"
 
     async def test_draft_owner_and_expired_identity(self):
-        from unittest.mock import MagicMock
+        from unittest.mock import AsyncMock, MagicMock
         path = "/api/studio/drafts"
         for proof in ("bad", signed(age=7200)):
             r = await self.client.post(path, json={"op":"list", "initData":proof})
