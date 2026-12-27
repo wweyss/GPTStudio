@@ -755,7 +755,7 @@ class Steps:
         except (UnknownOutcome, asyncio.TimeoutError, asyncio.CancelledError):
             raise
         except Exception as error:
-            log.warning("reel step %s/%s failed: %s", step, scene, type(error).__name__)
+            log.warning("reel step %s/%s failed: %s: %.200s", step, scene, type(error).__name__, getattr(error, "raw", "") or "")
             entry["failed"] = True
             await self.save()
             return None

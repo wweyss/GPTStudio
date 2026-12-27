@@ -999,8 +999,9 @@ async def generate_video(config: AIConfig, prompt: str, model: str, duration: in
                         async with session.post(VIDEO_URL, proxy=proxy_url(), headers=headers(config), json=body,
                                                 allow_redirects=False) as response:
                             if response.status in (400, 404, 405, 410, 422, 501):
-                                log.warning("video request refused: HTTP %s", response.status)
                                 refused = await _status_error(response, "Видео-генерация сейчас недоступна у провайдера.")
+                                log.warning("video request refused: HTTP %s model=%s frames=%s: %.300s", response.status, body.get("model"),
+                                            [f.get("frame_type") for f in body.get("frame_images") or ()], refused.raw)
                                 if response.status in (400, 422) and drop_rejected_ratio(body, refused.raw, ratio):
                                     log.warning("video model rejected aspect_ratio: retrying once without it")
                                     continue   # refused with a validation error = nothing was accepted, so one re-send is safe
