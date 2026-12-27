@@ -236,7 +236,7 @@ class SchemaTests(WebCase):
 class DraftKeyboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_old_generate_callbacks_never_charge_or_consume_the_draft(self):
         import request_store
-        message = SimpleNamespace(edit_reply_markup=AsyncMock(), answer=AsyncMock())
+        message = SimpleNamespace(edit_reply_markup=AsyncMock(), edit_text=AsyncMock(), answer=AsyncMock())
         callback = SimpleNamespace(message=message, from_user=SimpleNamespace(id=7), answer=AsyncMock())
         with patch.object(request_store, "_client", return_value=None), patch.object(request_store, "_memory", {}), \
                 patch.object(main, "run_image", AsyncMock()) as image, patch.object(main, "run_video", AsyncMock()) as video:
@@ -251,7 +251,8 @@ class DraftKeyboardTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([b.callback_data for row in buttons for b in row], [f"dg:{ident}:cp", f"dg:{ident}:x"])
                 callback.data = f"dg:{ident}:cp"
                 await main.draft_action(callback)
-                self.assertIn("портрет", message.answer.await_args.args[0])
+                self.assertIn("портрет", message.edit_text.await_args.args[0])
+                message.answer.assert_not_awaited()
             image.assert_not_awaited()
             video.assert_not_awaited()
 
