@@ -3458,7 +3458,7 @@ async function refineImage(j,i,dlg){
   try{files.push(old?.files?.[k]||await read('/api/history/'+encodeURIComponent(j.id)+'/input/'+k))}catch{break}
  }
  if(!dlg.open)return;
- if(!confirm((!max?'Модель принимает только текст. ':files.length-1<n?'Часть исходных фото недоступна или превышает лимит. ':'')+'Заменить текущий черновик фото? Добавьте пожелания и проверьте цену в студии.'))return;
+ if(!await askConfirm((!max?'Модель принимает только текст. ':files.length-1<n?'Часть исходных фото недоступна или превышает лимит. ':'')+'Заменить текущий черновик фото? Добавьте пожелания и проверьте цену в студии.','Заменить'))return;
  state.drafts.images={model:j.model,prompt:j.prompt||'',files,preset:'',rid:null,...(old?{ratio:old.ratio,count:old.count}:{})};
  dlg.close();if(location.hash==='#images')route();else location.hash='#images'
 }
