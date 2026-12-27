@@ -478,7 +478,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       'Опишите музыку…',
       'Что изменить на фото?',
     ][keys.indexOf(k)]
-    ta.maxLength = mini && k === 'edit' ? 500 : mini && k === 'music' ? 3000 : 1000
+    ta.maxLength = mini && k === 'edit' ? 10000 : mini && k === 'music' ? 3000 : 1000
     ta.hidden = mini && k === 'music' && !document.getElementById('music-prompt')
     ta.value = drafts[k] || ''
     $('.go').textContent = ta.hidden ? 'Открыть музыку' : 'Создать'
@@ -546,15 +546,17 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       )
       return
     }
-    if (input && prompt.length > input.maxLength) {
+    if (input && prompt.length > (k === 'edit' ? 500 : input.maxLength)) {
       fail('Промпт длиннее лимита Mini App. Выберите другую идею.')
       return
     }
+    const currentText = (k === 'image' || k === 'video') && ideaKind !== k
+      ? ideas[k].prompt : input?.value
     if (
       input &&
       prompt &&
-      input.value &&
-      input.value !== prompt &&
+      currentText &&
+      currentText !== prompt &&
       !confirm('Заменить текущий текст в студии?')
     )
       return
@@ -572,8 +574,8 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     const picker = $('input[type=file]')
     const edit = document.getElementById('edit-prompt')
     $('.upload').onclick = () => {
-      if (key === 'edit' && ta.value.length > edit.maxLength) {
-        notice.textContent = 'Для правки фото сократите запрос до ' + edit.maxLength + ' символов.'
+      if (key === 'edit' && ta.value.length > 500) {
+        notice.textContent = 'Для правки фото сократите запрос до 500 символов.'
         return
       }
       if(key==='music'&&!studioItems?.has('suno')){notice.textContent='Suno недоступна';return}
