@@ -156,7 +156,10 @@ def menu():
     app_url = (build_profile_url(base_url, web_profile(profiles[uid]), os.getenv("BOT_TOKEN", ""))
                if uid in profiles else safe_webapp_url(base_url))
     if app_url:
-        markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=app_url))])
+        if "github.io" in base_url:
+            markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=app_url))])
+        else:
+            markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть GPT Studio")])
     return markup
 
 
@@ -739,6 +742,18 @@ async def support_submit(message: types.Message, support_id: int, support_force:
 
 
 @router.message(CommandStart())
+@router.message(F.text == "🚀 Открыть GPT Studio")
+async def open_full_studio(message: types.Message):
+    # Inline WebApp launches provide signed initData for private library access.
+    url = safe_webapp_url(os.getenv("MINI_APP_URL", ""))
+    if not url or message.chat.type != "private":
+        await message.answer("Открой студию из меню в личном чате с ботом.")
+        return
+    await message.answer("Фото, видео, музыка и библиотека", reply_markup=types.InlineKeyboardMarkup(
+        inline_keyboard=[[types.InlineKeyboardButton(text="Открыть студию", web_app=types.WebAppInfo(url=url))],
+                         [types.InlineKeyboardButton(text="Пополнить баланс", callback_data="topup:menu")]]))
+
+
 @router.message(Command("menu"))
 @router.message(F.text == HOME)
 async def start(message: types.Message, command: CommandObject | None = None):
