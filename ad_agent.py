@@ -22,7 +22,7 @@ RECENT = 40
 DEFAULT_LINK = "https://gptstudioai.ru/studio"
 AI_MARK = "🎬 Ролик создан ИИ"
 CAPTION_LIMIT = 1024
-ACTIONS = ("go", "no", "pub")
+ACTIONS = ("go", "no", "pub", "kit")
 SYSTEM = (
     "Ты креативный маркетолог сервиса GPT Studio: ИИ-студия (чат с нейросетями, фото, видео, музыка, голос) на русском языке. "
     "Придумай {n} разных идей коротких вертикальных рилсов для рекламы сервиса в Telegram-канале. Каждая идея — самостоятельный "
@@ -70,9 +70,9 @@ def load_state(path=None):
         with open(path or state_path(), encoding="utf-8") as f:
             data = json.load(f)
         return {"day": str(data.get("day", "")), "ideas": dict(data.get("ideas") or {}), "runs": dict(data.get("runs") or {}),
-                "recent": list(data.get("recent") or [])}
+                "recent": list(data.get("recent") or []), "digest": str(data.get("digest", ""))}
     except (OSError, ValueError, TypeError, AttributeError):
-        return {"day": "", "ideas": {}, "runs": {}, "recent": []}
+        return {"day": "", "ideas": {}, "runs": {}, "recent": [], "digest": ""}
 
 
 def save_state(state, path=None):
@@ -112,12 +112,41 @@ def card(idea):
             f"📝 <i>{html.escape(idea['post'])}</i>\n\n🎞 {html.escape(reel.GENRES[idea['genre']]['title'])} · 9:16")
 
 
-def keyboard(iid, *, publish=False):
-    if publish:
-        rows = [[("📢 Опубликовать в канал", "pub")]]
+def keyboard(iid, *, publish=False, kit=False):
+    if publish or kit:
+        rows = [[(t, a) for t, a, on in (("📢 Опубликовать в канал", "pub", publish), ("📦 Для рекламного кабинета", "kit", kit)) if on]]
     else:
         rows = [[("✅ Сделать", "go"), ("❌ Пропустить", "no")]]
     return types.InlineKeyboardMarkup(inline_keyboard=[[types.InlineKeyboardButton(text=t, callback_data=f"ad:{a}:{iid}") for t, a in row] for row in rows])
+
+
+def ready_keyboard(idea, iid):
+    markup = keyboard(iid, publish=idea["status"] == "ready", kit=not idea.get("kit"))
+    return markup if markup.inline_keyboard[0] else None
+
+
+KIT_SYSTEM = (
+    "Ты рекламный копирайтер сервиса GPT Studio (ИИ-студия: чат, фото, видео, музыка, голос). По описанию ролика напиши материалы для "
+    "рекламного кабинета на русском. Без цен, скидок, гарантий результата, криптовалют, названий сторонних нейросетей и слов вроде «лучший», «№1». "
+    "Верни ТОЛЬКО JSON-объект: {\"titles\": [3 заголовка до 35 символов], \"texts\": [2 текста до 80 символов]}."
+)
+
+
+def parse_kit(text):
+    match = re.search(r"\{.*\}", text or "", re.S)
+    try:
+        raw = json.loads(match.group(0)) if match else {}
+    except ValueError:
+        return None
+    def pick(key, limit, count):
+        items = raw.get(key) if isinstance(raw, dict) else None
+        out = [" ".join(str(x).split()) for x in items if isinstance(x, str)] if isinstance(items, list) else []
+        return [x[:limit] for x in out if x][:count]
+    titles, texts = pick("titles", 35, 3), pick("texts", 80, 2)
+    return {"titles": titles, "texts": texts} if titles and texts else None
+
+
+KIT_TARGETS = (("Яндекс Директ", "yandex", "cpc"), ("VK Реклама", "vk", "cpc"), ("Дзен", "dzen", "social"))
 
 
 def caption(idea, link=None, *, with_link=False):
@@ -128,8 +157,8 @@ def caption(idea, link=None, *, with_link=False):
 
 
 class AdAgent:
-    def __init__(self, bot, db, jobs, llm, admins, *, path=None):
-        self.bot, self.db, self.jobs, self.llm, self.admins = bot, db, jobs, llm, admins
+    def __init__(self, bot, db, jobs, llm, admins, *, path=None, links=None):
+        self.bot, self.db, self.jobs, self.llm, self.admins, self.links = bot, db, jobs, llm, admins, links
         self.path, self.lock, self.tasks = path, asyncio.Lock(), set()
         self.state = load_state(path)
         for idea in self.state["ideas"].values():
@@ -173,6 +202,13 @@ class AdAgent:
                     self.state["day"] = now.date().isoformat()   # before sending: a crash loses a day rather than duplicating it
                     self._save()
                     await self.propose()
+                week = "%d-W%02d" % now.isocalendar()[:2]
+                if self.links is not None and now.weekday() == 0 and now.hour >= 9 and self.state["digest"] != week:
+                    self.state["digest"] = week
+                    self._save()
+                    text = await self.links.digest()
+                    if text:
+                        await self._tell(html.escape(text))
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -180,7 +216,7 @@ class AdAgent:
             await asyncio.sleep(TICK)
 
     # ---- buttons (the caller has already checked that the pressing user is an admin)
-    async def press(self, action, iid):
+    async def press(self, action, iid, actor=None):
         """(toast, new reply markup or None to clear)."""
         async with self.lock:
             idea = self.state["ideas"].get(iid)
@@ -205,23 +241,63 @@ class AdAgent:
                 self.tasks.add(task)
                 task.add_done_callback(self.tasks.discard)
                 return "Запускаю генерацию…", None
+            if action == "kit":
+                if idea["status"] not in ("ready", "published") or idea.get("kit"):
+                    return "Пакет уже сделан или ролик не готов", None
+                idea["kit"] = True
+                self._save()
+                asyncio.create_task(self.kit(idea, iid, actor))
+                return "Готовлю пакет…", ready_keyboard(idea, iid)
             if idea["status"] != "ready" or not idea.get("file") or channel_id() is None:
                 return ("Канал не настроен" if channel_id() is None else "Ролик не готов или уже опубликован"), None
             idea["status"] = "publishing"
             self._save()
+        link = await self.link(actor, "Telegram-канал", "telegram", "social", f"reel-{iid}", idea["title"])
         try:
             await self.bot.send_video(channel_id(), types.FSInputFile(self.jobs.storage.path(idea["file"])),
-                                      caption=caption(idea, with_link=True))
+                                      caption=caption(idea, link, with_link=True))
         except Exception:
             log.warning("ad agent publish failed", exc_info=True)
             async with self.lock:
                 idea["status"] = "ready"
                 self._save()
-            return "Не удалось опубликовать, попробуйте ещё раз", keyboard(iid, publish=True)
+            return "Не удалось опубликовать, попробуйте ещё раз", ready_keyboard(idea, iid)
         async with self.lock:
             idea["status"] = "published"
             self._save()
-        return "Опубликовано ✅", None
+        return "Опубликовано ✅", ready_keyboard(idea, iid)
+
+    async def link(self, actor, platform_name, source, medium, content, creative):
+        """A tracked /r/ URL of a fresh placement, else the plain configured link."""
+        if self.links is not None and actor is not None:
+            url = await self.links.make(actor, platform_name=platform_name, source=source, medium=medium, content=content, creative=creative)
+            if url:
+                return url
+        return None
+
+    async def kit(self, idea, iid, actor):
+        """Headlines, texts and tracked links for the ad cabinets (Yandex Direct / VK Ads / Dzen); the admin launches them by hand."""
+        try:
+            parsed = parse_kit(await self.llm(KIT_SYSTEM, f"Ролик: {idea['title']}. {idea['idea']}"))
+            if parsed is None:
+                raise ValueError("no kit")
+            lines = [f"📦 <b>Пакет для кабинета: {html.escape(idea['title'])}</b>", "", "Заголовки:"]
+            lines += [f"• {html.escape(t)}" for t in parsed["titles"]] + ["", "Тексты:"] + [f"• {html.escape(t)}" for t in parsed["texts"]] + ["", "Ссылки с отслеживанием:"]
+            tracked = False
+            for name, source, medium in KIT_TARGETS:
+                url = await self.link(actor, name, source, medium, f"kit-{iid}-{source}", f"{idea['title']} · {name}")
+                tracked = tracked or bool(url)
+                lines.append(f"• {name}: {html.escape(url or os.getenv('AD_AGENT_LINK', '').strip() or DEFAULT_LINK)}")
+            lines += ["", "Видео возьмите из сообщения выше." + ("" if tracked else " Отслеживание недоступно: ссылки без метки."),
+                      "⚠️ Перед запуском: маркировка рекламы (ERID/ОРД) и введите расход в админке → Маркетинг, иначе CAC не посчитается."]
+            await self._tell("\n".join(lines), disable_web_page_preview=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.warning("ad agent kit failed", exc_info=True)
+            idea["kit"] = False
+            self._save()
+            await self._tell("⚠️ Не получилось собрать пакет, нажмите кнопку ещё раз.")
 
     # ---- generation through the regular reel pipeline
     async def wait(self, gid):
@@ -270,7 +346,7 @@ class AdAgent:
             idea["file"], idea["spent"], idea["status"] = file["key"], spent, "ready"
             self._save()
             await self.bot.send_video(ai_radar.chat_id(), types.FSInputFile(self.jobs.storage.path(file["key"])),
-                                      caption=caption(idea) + f"\n\nСписано: {spent} 🪙", reply_markup=keyboard(iid, publish=True))
+                                      caption=caption(idea) + f"\n\nСписано: {spent} 🪙", reply_markup=ready_keyboard(idea, iid))
         except asyncio.CancelledError:
             raise
         except Exception as error:

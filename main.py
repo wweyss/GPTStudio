@@ -37,6 +37,7 @@ import provider_routing
 import openrouter_pricing
 import daily_reports
 import ad_agent
+import ad_links
 import post_agent
 import ai_radar
 import competitor_prices
@@ -2276,13 +2277,13 @@ async def other_media(message: types.Message):
     await message.answer("Сейчас принимается только текст и фото для фоторедактора.", reply_markup=menu())
 
 
-@router.callback_query(F.data.regexp(r"^ad:(go|no|pub):[0-9a-f]{8}$"))
+@router.callback_query(F.data.regexp(r"^ad:(go|no|pub|kit):[0-9a-f]{8}$"))
 async def ad_agent_button(callback: types.CallbackQuery):
     if callback.from_user.id not in admin_ids() or ad_agent_ref is None:   # the server decides: the button text is never trusted
         await callback.answer("Нет доступа.", show_alert=True)
         return
     _, action, iid = callback.data.split(":")
-    note, markup = await ad_agent_ref.press(action, iid)
+    note, markup = await ad_agent_ref.press(action, iid, callback.from_user.id)
     await callback.answer(note)
     try:
         await callback.message.edit_reply_markup(reply_markup=markup)
@@ -2296,7 +2297,7 @@ async def post_agent_button(callback: types.CallbackQuery):
         await callback.answer("Нет доступа.", show_alert=True)
         return
     _, action, iid = callback.data.split(":")
-    note, markup = await post_agent_ref.press(action, iid)
+    note, markup = await post_agent_ref.press(action, iid, callback.from_user.id)
     await callback.answer(note)
     try:
         await callback.message.edit_reply_markup(reply_markup=markup)
@@ -2819,6 +2820,14 @@ def start_ai_radar(bot):
 ad_agent_ref = post_agent_ref = None
 
 
+def ad_links_ref():
+    """Tracked links through marketing/ (resolved lazily: the web platform starts after the agents)."""
+    def marketing():
+        platform = bot_platform.get("p")
+        return getattr(platform, "marketing", None) if platform is not None else None
+    return ad_links.Links(db, marketing)
+
+
 async def platform_text(system, prompt):
     """One cheap text answer at the platform's own cost, like web_triage: never billed to a user (ad and post agents)."""
     if not ai_config:
@@ -2832,7 +2841,7 @@ def start_post_agent(bot):
     global post_agent_ref
     if not post_agent.enabled():
         return None
-    post_agent_ref = post_agent.PostAgent(bot, platform_text)
+    post_agent_ref = post_agent.PostAgent(bot, platform_text, links=ad_links_ref())
     return asyncio.create_task(post_agent_ref.loop())
 
 
@@ -2842,7 +2851,7 @@ def start_ad_agent(bot):
     if not ad_agent.enabled() or telegram_jobs is None:
         return None
 
-    ad_agent_ref = ad_agent.AdAgent(bot, db, telegram_jobs, platform_text, admin_ids)
+    ad_agent_ref = ad_agent.AdAgent(bot, db, telegram_jobs, platform_text, admin_ids, links=ad_links_ref())
     return asyncio.create_task(ad_agent_ref.loop())
 
 

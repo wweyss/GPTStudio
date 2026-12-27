@@ -95,8 +95,8 @@ def draft_text(post):
 
 
 class PostAgent:
-    def __init__(self, bot, llm, *, path=None):
-        self.bot, self.llm, self.path, self.lock = bot, llm, path, asyncio.Lock()
+    def __init__(self, bot, llm, *, path=None, links=None):
+        self.bot, self.llm, self.path, self.lock, self.links = bot, llm, path, asyncio.Lock(), links
         self.state = load_state(path)
         for post in self.state["ideas"].values():
             if post.get("status") == "drafting":
@@ -158,7 +158,7 @@ class PostAgent:
             self.state["msgs"][str(sent.message_id)] = iid
         self._save()
 
-    async def press(self, action, iid):
+    async def press(self, action, iid, actor=None):
         """(toast, new reply markup or None to clear). The caller has already checked that the pressing user is an admin."""
         async with self.lock:
             post = self.state["ideas"].get(iid)
@@ -186,8 +186,12 @@ class PostAgent:
                 post["status"] = "drafting"
                 self._save()
         if action == "pub":
+            link = None
+            if self.links is not None and actor is not None:
+                link = await self.links.make(actor, platform_name="Telegram-канал", source="telegram", medium="social", content=f"post-{iid}", creative=post["title"])
+            link = link or os.getenv("POST_AGENT_LINK", "").strip()
             try:
-                await self.bot.send_message(ad_agent.channel_id(), post["text"] + (f"\n\n{os.getenv('POST_AGENT_LINK', '').strip()}" if os.getenv("POST_AGENT_LINK", "").strip() else ""))
+                await self.bot.send_message(ad_agent.channel_id(), post["text"] + (f"\n\n{link}" if link else ""))
             except Exception:
                 log.warning("post agent publish failed", exc_info=True)
                 post["status"] = "draft"
