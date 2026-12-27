@@ -187,6 +187,18 @@ class SchemaTests(WebCase):
         self.assertEqual(ok.status, 202)
         self.assertEqual([m for _, m in self.submit.await_args.args[1]["images"]], ["image/png", "image/jpeg"])
 
+    async def test_inline_helper_is_authenticated_and_text_only(self):
+        data = dict(action="enhance_prompt", model="primary", target_model="flux",
+                    prompt="портрет", request_id="inline-test-42", delivery="inline", initData=signed())
+        for over, status in (({"initData": "bad"}, 401), ({"delivery": "both"}, 400), ({"count": "2"}, 400)):
+            self.assertEqual(await self.status(form(**{**data, **over})), status)
+        self.assertEqual(await self.status(form((("image.png", PNG),), **data)), 400)
+        self.submit.assert_not_awaited()
+        for delivery in ("inline", "status"):
+            data["delivery"] = delivery
+            self.assertEqual((await self.client.post(URL, data=form(**data))).status, 202)
+            self.assertEqual(self.submit.await_args.args[1]["_enhance_delivery"], delivery)
+
     async def test_generate_and_enhance_schema(self):
         base = dict(initData=signed(), request_id="rid-web-0002", prompt="кот")
         self.assertEqual((await self.client.post(URL, data=form(action="generate", model="flux", **base))).status, 202)
@@ -261,6 +273,28 @@ class SubmitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((uid, preset, photos, prompt, tier), (7, "hd", [(PNG, "image/png")], "", "quality"))
         self.assertIsInstance(chat, main.WebChat)
         self.assertEqual(chat.chat_id, 7)  # the result goes to the verified user's own chat
+
+    async def test_inline_result_is_owner_bound_and_status_never_bills(self):
+        import request_store
+        data = dict(action="enhance_prompt", request_id="rid-inline-004", prompt="идея",
+                    text_model="primary", target_model="flux", _enhance_delivery="inline")
+
+        async def enhance(reply, uid, params, *, inline):
+            await reply.answer("⏳ Готовлю")
+            await inline("Новый текст", 12)
+
+        self.enhance.side_effect = enhance
+        status = {**data, "_enhance_delivery": "status"}
+        with patch.object(request_store, "_client", return_value=None), patch.object(request_store, "_memory", {}):
+            self.assertEqual((await main.web_submit(7, status))[0], 404)
+            self.assertFalse(self.claims)
+            self.assertEqual((await main.web_submit(7, data))[0], 202)
+            await self.drain()
+            for payload in (status, data):
+                self.assertEqual(await main.web_submit(7, payload), (200, {"ok": True, "prompt": "Новый текст", "credits": 12}))
+            self.assertEqual((await main.web_submit(8, status))[0], 404)
+            self.enhance.assert_awaited_once()
+            self.assertEqual(len(self.claims), 1)
 
     async def test_generate_and_enhance_dispatch(self):
         self.assertEqual((await main.web_submit(7, {"action": "generate", "request_id": "rid-sub-0002", "prompt": "кот", "model": "flux"}))[0], 202)

@@ -1351,7 +1351,16 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         if "confirmation" in fields:
             return reply(400, {"ok": False, "error": "Неподдерживаемый параметр."})
         delivery = fields.pop("delivery", None)
-        if delivery is not None:
+        inline = not browser and fields.get("action") == "enhance_prompt" and delivery in ("inline", "status")
+        if inline:
+            if set(fields) - {"initData", "token", "action", "request_id", "model", "target_model", "prompt"} or images or docs or samples or refs:
+                return reply(400, {"ok": False, "error": "Помощник принимает только текст."})
+            if web_on:
+                from web_platform import client_ip
+                guard = getattr(platform, "guard", None)
+                if guard is not None and not guard.ip_allowed(client_ip(request)):
+                    return reply(429, {"ok": False, "error": ERR_IP})
+        elif delivery is not None:
             if browser or delivery not in ("both", "library") or fields.get("action") not in ("generate", "photo_edit", "text_request"):
                 return reply(400, {"ok": False, "error": "Проверьте способ получения результата."})
             if not web_on or platform.jobs is None or (delivery == "library" and not fields.get("initData")):
@@ -1368,8 +1377,10 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             async def run(uid, form):
                 return await platform.jobs.submit(uid, form, telegram_id=tid if delivery == "both" else None)
         try:
-            form = validate_form(fields, images, browser=browser or bool(delivery), docs=docs, samples=samples, refs=refs)
-            if delivery:
+            form = validate_form(fields, images, browser=browser or (bool(delivery) and not inline), docs=docs, samples=samples, refs=refs)
+            if inline:
+                form["_enhance_delivery"] = delivery
+            elif delivery:
                 form["_telegram"] = True
             if not browser and not delivery and form["action"] == "text_request" and form.get("images"):
                 import asyncio

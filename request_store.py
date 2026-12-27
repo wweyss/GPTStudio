@@ -51,6 +51,11 @@ async def put(kind, owner, data) -> str:
     return ident
 
 
+async def save_enhancement(owner, ident, data):
+    """Owner-bound Mini App result, retained for the same TTL as bot drafts."""
+    await _set(f"gs:enhancement:{int(owner)}:{ident}", json.dumps(data, ensure_ascii=False))
+
+
 async def peek(kind, owner, ident):
     redis = _client()
     key = f"gs:{kind}:{int(owner)}:{ident}"

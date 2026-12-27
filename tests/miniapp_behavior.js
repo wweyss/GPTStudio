@@ -366,11 +366,55 @@ test('Helper sends text only, keeps photos and refuses an empty prompt', async (
   t.run("applyProfile();addReferences(pics);setTool('image');sendEnhance()");
   assert.equal(t.posts.length,0);
   t.els.prompt.value='portrait';
-  await t.run('sendEnhance()');
+  t.ctx.fetch=async (url,{body})=>{
+    t.posts.push({url,body});
+    return {status:200,ok:true,json:async()=>({ok:true,prompt:'Improved',credits:10})};
+  };
+  await t.run('Promise.all([sendEnhance(),sendEnhance()])');
+  assert.equal(t.posts.length,1);
+  assert.equal(t.posts[0].body.get('delivery'),'inline');
+  assert.equal(t.els['assist-result'].hidden,false);
+  assert.equal(t.els['assist-output'].value,'Improved');
+  assert.equal(t.els.prompt.value,'portrait');
+  t.els['assist-apply'].handlers.click();
+  assert.equal(t.els.prompt.value,'Improved');
+  assert.equal(t.sent.length,0);
+  assert.equal(t.closed.length,0);
   assert.equal(t.posts[0].body.get('action'),'enhance_prompt');
   assert.equal(t.posts[0].body.get('target_model'),'banana_pro');
   assert.equal(t.posts[0].body.getAll('images[]').length,0);
   assert.equal(t.run('genRefs.length'),1);
+});
+
+test('Style toggle removes old duplicates, preserves prose and respects prompt limit', () => {
+  const t=web();
+  t.els.prompt.value='Аниме в кино, Аниме, аниме';
+  t.run("toggleStyle('Аниме')");
+  assert.equal(t.els.prompt.value,'Аниме в кино');
+  t.els.prompt.value='x'.repeat(999);
+  t.run("toggleStyle('Аниме')");
+  assert.equal(t.els.prompt.value,'x'.repeat(999));
+  assert.equal(t.els['style-error'].hidden,false);
+});
+
+test('Interrupted inline assistant reuses its id and only polls after acceptance', async () => {
+  const t=web();
+  t.run("applyProfile();openModel('flux')");
+  t.els.prompt.value='portrait';
+  t.ctx.setTimeout=fn=>fn();
+  t.ctx.fetch=async (url,{body})=>{
+    t.posts.push(body);
+    if(t.posts.length===1)return {ok:true,status:202,json:async()=>({ok:true,pending:true})};
+    if(t.posts.length===2)throw Error('offline');
+    return {ok:true,status:200,json:async()=>({ok:true,prompt:'Improved',credits:10})};
+  };
+  await t.run('sendEnhance()');
+  await t.run('sendEnhance()');
+  assert.deepEqual(t.posts.map(b=>b.get('delivery')),['inline','status','status']);
+  assert.equal(new Set(t.posts.map(b=>b.get('request_id'))).size,1);
+  t.els['assist-dismiss'].handlers.click();
+  assert.equal(t.els.prompt.value,'portrait');
+  assert.equal(t.sent.length,0);
 });
 
 (async () => {

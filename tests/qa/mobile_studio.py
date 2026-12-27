@@ -13,14 +13,19 @@ with sync_playwright() as pw:
     for mini in (True,False):
         page = browser.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
         page.set_default_timeout(2300)
-        errors,posts=[],[]
+        errors,posts,helper=[],[],[]
         page.on('pageerror',lambda e: errors.append(str(e)))
         def respond(route):
             path = route.request.url.split('?')[0].removeprefix('https://local.test/')
             file = {'miniapp':'index.html','app':'app.html','studio':'app.html','gs-library.js':'docs/gs-library.js','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','gs-music.js':'docs/gs-music.js','gs-music.css':'docs/gs-music.css','themes.css':'themes.css'}.get(path)
             if file:
                 return route.fulfill(path=root/file)
+            if path=='api/miniapp/generate' and mini:
+                data=route.request.post_data_buffer
+                helper.append(data)
+                return route.fulfill(json={'ok': True, 'prompt': 'Новый портрет у моря', 'credits': 10})
             if route.request.method=='POST':
+                if path=='api/miniapp/profile' and helper:return route.fulfill(json={'ok':False})
                 if path=='api/web/theme-event':return route.fulfill(json={'ok':True})
                 posts.append(path)
                 return route.abort()
@@ -48,6 +53,16 @@ with sync_playwright() as pw:
         ta.blur()
         tap(opts)
         if mini:
+            chip = loc('[data-chip="Кинематографичный свет"]')
+            for active in (True, False, True):
+                chip.tap()
+                assert chip.get_attribute('aria-pressed') == str(active).lower()
+                assert ta.input_value().count('Кинематографичный свет') == int(active)
+            tap('.gs-done')
+            assert 'Кинематографичный свет' in loc(opts).inner_text()
+            tap(opts)
+            assert chip.get_attribute('aria-pressed')=='true'
+            chip.tap()
             tap('[data-count="2"]')
             tap('.gs-done')
         else:
@@ -64,6 +79,15 @@ with sync_playwright() as pw:
         assert '2' in (loc(opts).inner_text() if mini else loc('.upills .pcount .ibtn').text_content())
         assert ta.input_value()=='Портрет на берегу моря'
         if mini:
+            page.evaluate("window.Telegram={WebApp:{initData:'test-only'}}")
+            tap('#assist-go')
+            loc('#assist-result').wait_for()
+            assert ta.input_value()=='Портрет на берегу моря'
+            assert loc('#assist-output').input_value()=='Новый портрет у моря'
+            assert len(helper)==1 and b'enhance_prompt' in helper[0] and b'inline' in helper[0] and b'images[]' not in helper[0]
+            tap('#assist-apply')
+            assert ta.input_value()=='Новый портрет у моря'
+            assert len(helper)==1
             tap('#studio-tabs [data-tool=video]')
         else:
             page.evaluate("location.hash='video'")
