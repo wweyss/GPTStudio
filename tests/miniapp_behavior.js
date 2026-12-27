@@ -200,6 +200,7 @@ test('web service: generate uses fetch on the own domain and sendData fallback o
   gh.run("setTool('image')");
   gh.els['prompt'].value = 'cat';
   gh.run('sendGenerate()');
+  gh.run('applyProfile();sendGenerate()');
   assert.strictEqual(gh.posts.length, 0);
   assert.strictEqual(gh.sent.length, 1);
   assert.strictEqual(JSON.parse(gh.sent[0]).action, 'generate');

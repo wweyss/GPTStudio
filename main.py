@@ -1119,7 +1119,8 @@ async def choose_video_model(callback: types.CallbackQuery):
     if not spec:
         await callback.answer("Модель недоступна.", show_alert=True)
         return
-    await navigate(uid, "studio")
+    # A transient media choice must not fall through to image mode after timeout/restart.
+    await navigate(uid, "home")
     video_choice[uid] = spec.key
     await callback.answer(f"Выбрано: {spec.title}")
     await callback.message.answer(f"🎬 {mc.hint_line(spec, prices[spec.key])}\nОпиши видео одним сообщением (до 4000 символов).")
@@ -1139,7 +1140,8 @@ async def choose_music_mode(callback: types.CallbackQuery):
             await navigate(uid, "home")
         await callback.message.answer("Модель недоступна. Выбери другую музыкальную модель.")
         return
-    await navigate(uid, "studio")
+    # A transient media choice must not fall through to image mode after timeout/restart.
+    await navigate(uid, "home")
     music_choice[uid] = spec.key
     token = music_tokens[uid] = secrets.token_hex(8)
     engine = music_engine(spec.key)
@@ -2131,10 +2133,22 @@ async def mini_app_data(message: types.Message):
 
 @router.message(F.text)
 async def chat_message(message: types.Message):
-    await register(message.from_user)
     user_id = message.from_user.id
+    # Invalidate before any async registration or profile lookup can race a button press.
+    video_token = music_token = None
+    if user_id in video_choice:
+        video_token = secrets.token_hex(8)
+        video_pending[user_id] = (video_token,)
+    if user_id in music_choice:
+        music_pending.pop(user_id, None)
+        music_token = music_tokens[user_id] = secrets.token_hex(8)
+    await register(message.from_user)
     section = await db.section(user_id)
-    if section == "studio":
+    if video_token and video_pending.get(user_id) != (video_token,):
+        return
+    if music_token and music_tokens.get(user_id) != music_token:
+        return
+    if section == "studio" or video_token or music_token:
         draft = edit_drafts.get(user_id)
         if draft and draft["photo"] and time.monotonic() <= draft["expires"]:
             if len(message.text.strip()) > 500:
@@ -2142,15 +2156,13 @@ async def chat_message(message: types.Message):
             edit_drafts.pop(user_id, None)
             await run_edit(message, user_id, draft["action"], draft["photo"], message.text.strip(), draft.get("tier", mc.DEFAULT_EDIT_TIER))
         elif user_id in video_choice:
-            video_pending.pop(user_id, None)
             prompt = message.text.strip()
             if not 1 <= len(prompt) <= 4000:
                 await message.answer("Описание должно содержать от 1 до 4000 символов.")
                 return
             key = video_choice[user_id]
             spec = mc.ALL[key]
-            token = secrets.token_hex(8)
-            video_pending[user_id] = (token,)
+            token = video_token
             q = await mc.quote(spec)
             if video_pending.get(user_id) != (token,):
                 return
@@ -2165,8 +2177,6 @@ async def chat_message(message: types.Message):
                     types.InlineKeyboardButton(text=f"Создать за {credits_text(q.credits)}", callback_data=f"video:go:{token}"),
                     types.InlineKeyboardButton(text="Отмена", callback_data=f"video:cancel:{token}")]]))
         elif user_id in music_choice:
-            music_pending.pop(user_id, None)
-            music_tokens[user_id] = secrets.token_hex(8)
             key = music_choice[user_id]
             engine = music_engine(key)
             style, _, lyrics = message.text.strip().partition("\n")

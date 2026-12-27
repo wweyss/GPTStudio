@@ -81,3 +81,35 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             await main.run_video(self.msg, 71, "qa", "test", max_credits=10)
             run.assert_not_awaited()
             self.assertIn("Стоимость", self.msg.answer.await_args.args[0])
+
+    def test_publication_titles(self):
+        from web_platform import short_title
+        self.assertEqual(short_title("Replace the woman in the first reference image on a crosswalk"),
+                         "Уличный портрет на пешеходном переходе")
+        self.assertEqual(short_title("FPV drone tracking shot drifting in Tokyo", "video"), "Ночной дрифт в Токио")
+        self.assertEqual(short_title("Популярный тренд с котом, повтори со своим", "video"), "Видео с твоим котом")
+        self.assertEqual(short_title("some other prompt", "video"), "Идея для видео")
+
+    async def test_old_button_during_registration(self):
+        main.music_choice[71] = "song"
+        main.music_tokens[71] = "abc"
+        main.music_pending[71] = ("song", "old", 10, time.monotonic()+60)
+        cb = SimpleNamespace(from_user=self.msg.from_user, message=self.msg, answer=AsyncMock(), data="music:go:abc")
+        async def register(user):
+            await main.confirm_music(cb)
+        with patch.object(main, "register", register), patch.object(main, "run_music", AsyncMock()) as run:
+            await main.chat_message(self.msg)
+            run.assert_not_awaited()
+
+    async def test_video_timeout_does_not_open_image_preview(self):
+        main.db.section.return_value = "home"
+        main.video_choice[71] = "qa"
+        with (patch.dict(main.mc.ALL, {"qa": SimpleNamespace(title="Test", duration=5)}),
+              patch.object(main.mc, "quote", AsyncMock(return_value=SimpleNamespace(available=True, credits=11))),
+              patch.object(main, "preview_text", AsyncMock()) as preview,
+              patch.object(main, "run_video", AsyncMock()) as run):
+            await main.chat_message(self.msg)
+            main.expire_video_request(71, main.video_pending[71][0])
+            await main.chat_message(self.msg)
+            preview.assert_not_awaited()
+            run.assert_not_awaited()

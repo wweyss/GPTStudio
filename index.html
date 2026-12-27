@@ -307,7 +307,10 @@ async function attachSource(k,file,prompt){
 const changedPrices=new Set();
 let studioItems=null, segments=[], musicKey='';
 function useStudio(profile){
-  if(!Array.isArray(profile.studio)||!profile.studio.length||!webReady())return;
+  if(!Array.isArray(profile.studio)||!profile.studio.length||!webReady()){
+    if(studioItems){studioItems=null;segments=[];refSlots.clear()}
+    return
+  }
   studioItems=new Map(profile.studio.map(i=>[i.key,i]));
   segments=profile.segments||[];
   refSlots.clear();
@@ -465,10 +468,17 @@ function send(payload,opts={}){
   if(!auth){showToast('Открой приложение через кнопку «🚀 Открыть GPT Studio» в меню бота — оттуда задача уйдёт в чат.');return false}
   // Paid actions need a bot-confirmed catalog and a ready (priced, available) model for every model key sent.
   if(opts.rid&&(!catalogConfirmed||![payload.model,payload.target_model,payload.text_model].filter(Boolean).every(k=>{const m=models.find(x=>x.slot===k);return m&&ready(m)}))){showToast('Тарифы не подтверждены. Закрой приложение, отправь боту /start и открой новую кнопку «🚀 Открыть GPT Studio».');return false}
+  if(opts.rid&&opts.button&&locked(opts.button))return false;
+  if(opts.rid&&priceWarning([payload.model,payload.target_model,payload.text_model]))return false;
   const body=JSON.stringify(opts.rid?{...payload,...auth,request_id:requestId()}:{...payload,...auth}),size=enc.encode(body).length;
   if(size>MAX_SEND){showToast('Слишком длинный запрос ('+size+' из '+MAX_SEND+' байт). Сократи текст — он остался в поле.');return false}
   if(opts.button)opts.button.disabled=true;
-  try{tg.sendData(body);if(opts.done)showToast(opts.done);if(opts.close)setTimeout(()=>{try{tg.close()}catch(e){}},700);return true}
+  try{tg.sendData(body);
+    if(opts.rid&&opts.button){
+      cooldown.add(opts.button);
+      setTimeout(()=>{cooldown.delete(opts.button);refreshCatalog()},1500)
+    }
+    if(opts.done)showToast(opts.done);if(opts.close)setTimeout(()=>{try{tg.close()}catch(e){}},700);return true}
   catch(e){if(opts.button)opts.button.disabled=false;showToast('Не удалось отправить запрос. Открой приложение через «🚀 Открыть GPT Studio» в меню бота.');return false}
 }
 function editList(){return models.filter(m=>m.kind==='edit'&&ready(m))}
@@ -497,17 +507,19 @@ function getPending(fp){if(pendingWeb.has(fp.key))return pendingWeb.get(fp.key);
 function storePending(fp,p){pendingWeb.set(fp.key,p);if(fp.persistent){try{sessionStorage.setItem(fp.key,JSON.stringify(p))}catch(e){}}}
 function clearPending(fp){pendingWeb.delete(fp.key);if(fp.persistent){try{sessionStorage.removeItem(fp.key)}catch(e){}}}
 // Web service path: multipart form straight to POST /api/miniapp/generate (the server verifies initData/token, price and balance).
+function priceWarning(keys){
+  const key=keys.find(k=>changedPrices.has(k));
+  if(!key)return false;
+  changedPrices.delete(key);
+  showToast('Стоимость изменилась. Проверь новую цену и нажми ещё раз.');
+  return true
+}
 async function submitWeb(fields,files,opts){
   const auth=httpAuth();
   if(!auth){sessionNotice();return false}
   if(!catalogConfirmed||!opts.models.every(k=>{const m=models.find(x=>x.slot===k);return m&&ready(m)})){showToast('Тарифы не подтверждены. Закрой приложение и открой его заново из бота.');return false}
   if(webSubmitting||locked(opts.button))return false;
-  const priceChanged=opts.models.find(k=>changedPrices.has(k));
-  if(priceChanged){
-    changedPrices.delete(priceChanged);
-    showToast('Стоимость изменилась. Проверь новую цену и нажми ещё раз.');
-    return false
-  }
+  if(priceWarning(opts.models))return false;
   const prices=opts.models.map(k=>models.find(m=>m.slot===k).price);
   if(studioItems&&fields.action!=='enhance_prompt')fields={...fields,delivery:!auth.init_data||$('chat-copy').checked?'both':'library'};
   webSubmitting=true;sendingButton=opts.button;if(opts.button)opts.button.disabled=true;

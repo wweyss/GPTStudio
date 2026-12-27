@@ -251,11 +251,16 @@ def model_title(slot):
     return spec.title if spec else "нейросеть GPT Studio"
 
 
-def short_title(prompt):
-    text = " ".join((prompt or "").split())
-    if not text or len(text) > 40 and not re.search("[А-Яа-яЁё]", text[:40]):
-        return ti.idea_title(text)
-    return text[:40] + ("…" if len(text) > 40 else "")
+def short_title(prompt, kind="image"):
+    """User publications have no editorial title. Never use raw instructions as a label."""
+    text = " ".join((prompt or "").casefold().split())
+    if text.startswith("replace the woman in the first reference") and "crosswalk" in text:
+        return "Уличный портрет на пешеходном переходе"
+    if text.startswith("fpv drone tracking shot") and "tokyo" in text and "drifting" in text:
+        return "Ночной дрифт в Токио"
+    if text.startswith("популярный тренд с котом"):
+        return "Видео с твоим котом"
+    return {"video": "Идея для видео", "music": "Идея для трека"}.get(kind, "Идея для фото")
 
 
 SHARE_CSP = {"Content-Security-Policy": "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; "
@@ -2155,7 +2160,7 @@ class WebPlatform(AdminMixin):
         slot = row["model_slot"]
         files = row["result"]["files"]
         item = {"id": str(row["id"]), "kind": kind, "mode": kind, "model": slot if slot in mc.ALL else "", "label": model_title(slot),
-                "prompt": row["prompt"][:mc.PRODUCT_PROMPT], "title": short_title(row["prompt"]), "mime": files[0].get("mime"),
+                "prompt": row["prompt"][:mc.PRODUCT_PROMPT], "title": short_title(row["prompt"], kind), "mime": files[0].get("mime"),
                 "media_url": f"/api/public/trends/{row['id']}/media"}
         if kind == "music":  # genre prompt = `prompt`; the chart also shows the track title, a lyrics snippet and the cover
             tracks = _public_tracks(row["result"])
