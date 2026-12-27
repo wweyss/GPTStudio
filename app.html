@@ -3504,7 +3504,7 @@ async function refineImage(j,i,dlg){
  if(!dlg.open)return;
  if(!confirm((!max?'Модель принимает только текст. ':files.length-1<n?'Часть исходных фото недоступна или превышает лимит. ':'')+'Заменить текущий черновик фото? Добавьте пожелания и проверьте цену в студии.'))return;
  state.drafts.images={model:j.model,prompt:j.prompt||'',files,preset:'',rid:null,...(old?{ratio:old.ratio,count:old.count}:{})};
- dlg.close();usePrompt(j)
+ dlg.close();if(location.hash==='#images')route();else location.hash='#images'
 }
 function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'mdlg glassdlg lib-dlg lbox','aria-label':'Просмотр работы'});let files=j.files||[],hideCb=onHide;let cur=Math.min(Math.max(0,idx),Math.max(0,files.length-1));
  const media=el('div',{className:'lmedia'}),dim=el('span',{className:'lib-dim'}),zpill=el('div',{className:'lib-zoom',role:'group','aria-label':'Масштаб'});let swipeGo=null;const zoom=lbZoom(media,zpill,d=>{if(swipeGo)swipeGo(d)});
