@@ -29,11 +29,14 @@ class TelegramUXTests(unittest.IsolatedAsyncioTestCase):
             await main.start(message)
             welcome.assert_awaited_once_with(message, None)
 
-    async def test_invalid_music_keeps_choice_and_valid_request_exits_studio(self):
+    async def test_invalid_music_keeps_choice_and_valid_request_requires_confirmation(self):
         message = SimpleNamespace(from_user=SimpleNamespace(id=12), text="a" * 501, answer=AsyncMock())
         db = SimpleNamespace(section=AsyncMock(return_value="studio"))
         with patch.object(main, "register", AsyncMock()), patch.object(main, "db", db), \
                 patch.object(main, "navigate", AsyncMock()) as navigate, \
+                patch.dict(main.music_pending, {}, clear=True), \
+                patch.dict(main.music_tokens, {12: "initial"}, clear=True), \
+                patch.object(main.mc, "quote", AsyncMock(return_value=SimpleNamespace(available=True, credits=40))), \
                 patch.dict(main.music_choice, {12: "ace_step"}, clear=True), \
                 patch.object(main, "run_music", AsyncMock()) as run:
             await main.chat_message(message)
@@ -41,7 +44,13 @@ class TelegramUXTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(main.music_choice[12], "ace_step")
             message.text = "jazz"
             await main.chat_message(message)
-            run.assert_awaited_once_with(message, 12, "ace_step", "jazz")
+            run.assert_not_awaited()
+            navigate.assert_not_awaited()
+            button = message.answer.await_args.kwargs["reply_markup"].inline_keyboard[0][0]
+            callback = SimpleNamespace(message=message, from_user=message.from_user,
+                                       data=button.callback_data, answer=AsyncMock())
+            await main.confirm_music(callback)
+            run.assert_awaited_once_with(message, 12, "ace_step", "jazz", max_credits=40)
             navigate.assert_awaited_once_with(12, "home")
             self.assertNotIn(12, main.music_choice)
 
