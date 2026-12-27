@@ -73,7 +73,7 @@ class DB:
 def message(uid=7):
     msg = MagicMock()
     msg.from_user = SimpleNamespace(id=uid, username=None, full_name="x")
-    for name in ("answer", "answer_photo", "answer_video", "edit_reply_markup"):
+    for name in ("answer", "answer_photo", "answer_video", "edit_text", "edit_reply_markup"):
         setattr(msg, name, AsyncMock())
     return msg
 
@@ -302,9 +302,21 @@ class AssistantTests(Base):
         for part in ("Помощник: DeepSeek V4", "Кот-астронавт", "Списано", "Баланс", "Nano Banana Lite"):
             self.assertIn(part, text)
         data = buttons(self.msg)
-        self.assertEqual([d.split(":")[2] for d in data], ["cp", "x"])
+        if hasattr(main.types, "CopyTextButton"):
+            copy = self.msg.answer.await_args.kwargs["reply_markup"].inline_keyboard[0][0]
+            self.assertEqual(copy.copy_text.text, "Кот-астронавт, мягкий свет")
+            self.assertIsNone(data[0])
+            data = data[1:]
+            self.assertEqual([d.split(":")[2] for d in data], ["x"])
+        else:
+            self.assertEqual([d.split(":")[2] for d in data], ["cp", "x"])
         self.assertTrue(all(len(d.encode()) <= 64 for d in data))
         self.assertNotIn("Кот", "".join(data))
+
+    async def test_partial_helper_refunds(self):
+        self.api.return_value = SimpleNamespace(text="partial", usage={}, finish_reason="length")
+        await self.enhance()
+        self.assertEqual(self.db.names(), ["reserve", "refund"])
 
     async def test_too_long_prompt_is_refused_not_truncated(self):
         self.api.return_value = TextResult("я" * 1001, {})
@@ -330,7 +342,7 @@ class AssistantTests(Base):
         self.api.return_value = TextResult("готовый промпт", {"cost": 0.0001})
         await self.enhance(target_model=target, target_type=kind)
         self.db.events.clear()
-        return buttons(self.msg)[0].split(":")[1]
+        return buttons(self.msg)[-1].split(":")[1]
 
     async def test_old_go_never_generates_without_references(self):
         ident = await self.make_draft()
@@ -377,7 +389,7 @@ class AssistantTests(Base):
     async def test_copy_does_not_consume_the_draft(self):
         ident = await self.make_draft()
         await self.tap(f"dg:{ident}:cp")
-        self.assertIn("готовый промпт", self.msg.answer.await_args.args[0])
+        self.assertIn("готовый промпт", self.msg.edit_text.await_args.args[0])
         self.assertIsNotNone(await request_store.peek("draft", 7, ident))
 
     async def test_busy_user_cannot_start_second_generation(self):
