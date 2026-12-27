@@ -1,3 +1,4 @@
+from unittest import mock
 import asyncio
 import os
 import tempfile
@@ -182,6 +183,20 @@ class RadarTests(unittest.TestCase):
             self.assertFalse(r.enabled())
         finally:
             os.environ.clear(); os.environ.update(old)
+
+    def test_destination_topics_and_fallback(self):
+        base = {"ADMIN_CHAT_ID": "5", "ADMIN_FORUM_CHAT_ID": "", "AD_AGENT_TOPIC_ID": "18", "POST_AGENT_TOPIC_ID": "19", "RADAR_TOPIC_ID": "20"}
+        with mock.patch.dict(os.environ, base):
+            self.assertEqual(r.destination("ad"), (5, {}))   # no forum chat: private chat, topics ignored
+            os.environ["ADMIN_FORUM_CHAT_ID"] = "-1005653648001"
+            self.assertEqual(r.destination("ad"), (-1005653648001, {"message_thread_id": 18}))
+            self.assertEqual(r.destination("post"), (-1005653648001, {"message_thread_id": 19}))
+            self.assertEqual(r.destination("radar"), (-1005653648001, {"message_thread_id": 20}))
+            os.environ["RADAR_TOPIC_ID"] = "1"   # General: no thread id
+            self.assertEqual(r.destination("radar"), (-1005653648001, {}))
+            os.environ["ADMIN_CHAT_ID"] = ""
+            os.environ["AI_RADAR_ENABLED"] = "true"
+            self.assertTrue(r.enabled())   # the forum chat alone is enough
 
 
 if __name__ == "__main__":
