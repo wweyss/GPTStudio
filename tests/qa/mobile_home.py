@@ -18,6 +18,7 @@ with sync_playwright() as pw:
    if '/themes.css' in u:return r.fulfill(path=root/'themes.css',content_type='text/css')
    if '/media' in u:return r.fulfill(body='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="200"><rect width="100%" height="100%" fill="#872343"/></svg>',content_type='image/svg+xml')
    items=[dict(id=i,kind='image',mode='image',title=['Зимний Old Money','Под дождём','В объективе папарацци','Ты в мире GTA VI','Снежная история','Карточка MOTION'][i-1],prompt='Пример '*180,model='banana3',label='Nano Banana 3',media_url='/api/public/site-trends/'+str(i)+'/media') for i in range(1,7)]
+   if '/api/miniapp/catalog' in u:return r.fulfill(json={'ok':True,'c':[['flux',5,0],['banana_pro',22,0],['primary',1,0],['edit_speed',7,0]]})
    if '/api/' in u:return r.fulfill(json={'ok':True,'items':items} if 'site-trends?placement=trend' in u else {'ok':False})
    r.abort()
   t.route('**/*',route)
@@ -63,6 +64,17 @@ with sync_playwright() as pw:
    with t.expect_file_chooser() as picker:
     h.locator('.upload').click()
    picker.value.set_files(dict(name='test.png',mimeType='image/png',buffer=t.screenshot()))
+   assert t.locator('#studio-gen').is_visible()
+   assert t.locator('#studio-edit').is_hidden()
+   assert t.locator('#ref-prev img').count()==1
+   assert t.locator('#gen-select').input_value()=='banana_pro'
+   assert t.locator('#prompt').input_value()=='Проверка'
+   assert t.locator('#edit-previews img').count()==0
+   t.locator('.bottom [data-view=home]').click()
+   h.locator('[data-k=edit]').click()
+   with t.expect_file_chooser() as picker:
+    h.locator('.upload').click()
+   picker.value.set_files(dict(name='edit.png',mimeType='image/png',buffer=t.screenshot()))
    assert t.locator('#studio-edit').is_visible()
    assert t.locator('#edit-previews img').count()==1
    assert t.locator('#edit-prompt').input_value()=='Проверка'
