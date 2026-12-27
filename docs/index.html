@@ -125,9 +125,9 @@ dialog.attlb{max-width:94vw;max-height:90vh;padding:12px;border:1px solid var(--
 #assist-output{width:100%;max-height:30vh;overflow:auto}
 </style>
 <script defer src="/gs-presets.js?v=2"></script>
-<script defer src="/gs-mobile.js?v=8"></script>
+<script defer src="/gs-mobile.js?v=9"></script>
 <script defer src="/gs-studio.js?v=3"></script>
-<script defer src="/gs-library.js?v=6"></script>
+<script defer src="/gs-library.js?v=7"></script>
 <link rel="stylesheet" href="themes.css?v=20261218-2">
 <link rel="icon" href="favicon.svg?v=4" type="image/svg+xml">
 <style>
@@ -279,6 +279,29 @@ function rich(el,text){text=String(text);el.textContent=text;if(!text.includes(C
 function creditValue(v){return Number.isSafeInteger(v)&&v>=0}
 // Names, descriptions and icons are static (META, checked against models_catalog.py by tests). Prices and statuses come only
 // from the signed bot payload: d.c = [[key, price, flags]] (flags: 1 soon, 2 unavailable). The old d.catalog format still works.
+const sources={video:null,music:null};
+async function attachSource(k,file,prompt){
+ const audio=k==='music',frame=!audio&&file.type.startsWith('image/');
+ const slot=audio?'sample':frame?'start_frame':'ref_video';
+ const choices=models.filter(m=>ready(m)&&m.kind===k&&(audio?m.slot==='suno':m.inputs?.includes(slot)&&!m.motion&&!m.vmodel));
+ const m=choices.find(x=>x.slot===(audio?musicKey:genKeys.video))||choices[0];
+ if(!m)throw Error('Нет доступной модели для этого файла.');
+ if(!file.size||file.size>(audio?20:frame?10:50)*1048576)throw Error('Проверь размер файла.');
+ let sec=0;
+ if(!frame){
+  const media=document.createElement(audio?'audio':'video'),url=URL.createObjectURL(file);
+  try{sec=await new Promise((ok,no)=>{media.onloadedmetadata=()=>ok(media.duration);media.onerror=()=>no(Error('Не удалось прочитать файл'));media.src=url})}finally{URL.revokeObjectURL(url)}
+  if(!Number.isFinite(sec)||sec<(audio?3:2)||sec>(audio?120:30))throw Error(audio?'MP3 или WAV, 3–120 с, до 20 МБ':'MP4, 2–30 с, до 50 МБ');
+  if(!audio&&!m.refsecprices?.[Math.ceil(sec)])throw Error('Цена видео не подтверждена.');
+ }
+ if(!confirm('Открыть '+(m.name||m.slot)+' с файлом '+file.name+' и заменить текущие вложения этого режима?'))return;
+ const input=$(audio?'music-prompt':'prompt');if(prompt)input.value=prompt;
+ if(!audio){genDur=0;if(genFrame)URL.revokeObjectURL(genFrame.url);genFrame=frame?{file,url:URL.createObjectURL(file)}:null;renderFramePrev()}
+ sources[k]=frame?null:{file,slot,sec,model:m.slot};
+ openModel(m.slot);showView('studio');input.dispatchEvent(new Event('input',{bubbles:true}));
+ const id='source-'+k;$(id)?.remove();
+ if(!frame){const btn=document.createElement('button');btn.id=id;btn.className='outline spaced';btn.textContent=(audio?'Кавер · ':'Видео · ')+file.name+' · '+Math.ceil(sec)+' с ×';btn.onclick=()=>{sources[k]=null;btn.remove();renderGen()};input.after(btn)}
+}
 let studioItems=null, segments=[], musicKey='';
 function useStudio(profile){
   if(!Array.isArray(profile.studio)||!profile.studio.length||!webReady())return;
@@ -379,7 +402,8 @@ $('music-select').addEventListener('change',()=>{musicKey=$('music-select').valu
 $('music-go').addEventListener('click',()=>{
   const prompt=$('music-prompt').value.trim(),lyrics=$('music-lyrics').value.trim();
   if(!prompt)return showToast('Опиши стиль музыки.');
-  if(musicKey)return submitWeb({action:'generate',model:musicKey,prompt,lyrics},[],{button:$('music-go'),models:[musicKey]})
+  if(sources.music&&musicKey!=='suno')return showToast('Удали запись или выбери Suno.');
+  if(musicKey)return submitWeb({action:'generate',model:musicKey,prompt,lyrics},[],{button:$('music-go'),models:[musicKey],source:sources.music})
 });
 function refreshCatalog(){renderMusic();const text=models.filter(m=>m.kind==='text'),featured=[text.find(m=>m.paidOnly&&ready(m)),text.find(m=>m.bonusOk&&ready(m)),models.find(m=>m.kind==='image'&&ready(m))].filter(Boolean);renderModels('featured-list',featured);paintSortBars();renderFilter();renderTools();renderGen();renderText();renderEdit()}
 let authExpired=false,expiredCredential='';
@@ -447,12 +471,13 @@ async function submitWeb(fields,files,opts){
   webSubmitting=true;if(opts.button)opts.button.disabled=true;
   let ok=false,fp,p,previous=false;
   try{
-    fp=await pendingFingerprint(fields,[...files,...(opts.docs||[])],auth);p=getPending(fp);previous=!!p;
+    fp=await pendingFingerprint(fields,[...files,...(opts.docs||[]),...(opts.source?[opts.source.file]:[])],auth);p=getPending(fp);previous=!!p;
     // The durable server claim lasts 2 hours. Never retry an unresolved ID beyond a conservative 1-hour window.
     if(p&&Date.now()-p.at>=3600000){showToast('Статус старого запроса неизвестен. Проверь результат в чате и историю баланса перед новой задачей.');return false}
     if(!p){p={id:requestId(),at:Date.now()};storePending(fp,p)}
     const fd=new FormData();fd.append('initData',auth.init_data||'');if(auth.token)fd.append('token',auth.token);
     for(const k of Object.keys(fields))fd.append(k,fields[k]);fd.append('request_id',p.id);
+    if(opts.source)fd.append(opts.source.slot,opts.source.file);
     for(const f of files)fd.append('images[]',f,f.name||'photo');for(const f of opts.docs||[])fd.append('files[]',f,f.name||'file');
     const r=await fetch(WEBPATH,{method:'POST',body:fd});let j={};try{j=await r.json()}catch(e){}
     if((r.ok&&j.ok)||(r.status===409&&j.code==='request_already_accepted')){
@@ -549,6 +574,7 @@ function addReferences(files){
 function sendGenerate(){if(assistantBusy)return showToast('Дождись ответа помощника.');if(!$('assist-result').hidden){$('assist-result').scrollIntoView?.({block:'center'});return showToast('Выбери вариант запроса перед запуском.')}const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;
   if(studioItems){
     const video=genKind()==='video',segment=longSlot(cur);
+    if(video&&sources.video&&(genFrame||genDur||cur.slot!==sources.video.model))return showToast('Проверь модель, убери кадр или видео и выбери стандартную длину.');
     if(video&&genDur&&!segment)return showToast('Выбери стандартную длину видео.');
     if(video&&genFrame&&!cur.inputs?.includes('start_frame'))return showToast('Эта модель не поддерживает стартовый кадр.');
     if(!video&&genRefs.length>photoLimit(cur))return showToast('Слишком много фото для этой модели.');
@@ -556,7 +582,7 @@ function sendGenerate(){if(assistantBusy)return showToast('Дождись отв
     const fields={action:'generate',model:video&&genDur?segment.key:cur.slot,prompt};
     if(video&&genDur)fields.duration=genDur;
     if(!video){fields.ratio=genRatio;fields.count=genCount}
-    return submitWeb(fields,sent.map(x=>x.file),{button:$('gen-go'),models:[cur.slot]}).then(ok=>{
+    return submitWeb(fields,sent.map(x=>x.file),{button:$('gen-go'),models:[cur.slot],source:video?sources.video:null}).then(ok=>{
       if(!ok)return false;
       for(const x of sent)URL.revokeObjectURL(x.url);
       if(video&&sent.includes(genFrame)){genFrame=null;renderFramePrev()}
@@ -707,7 +733,7 @@ function renderGenOpts(){const video=genKind()==='video',ext=extGen();$('opt-cou
     n.hidden=!video;n.textContent=genDur?genDur+' сек · несколько фрагментов':'Длительность указана рядом с моделью.';
     if(!cur)return;
     $('gen-note').textContent=video?(cur.audio?'Видео со звуком':'Видео без звука'):'Формат · '+genRatio;
-    const cost=video?(genDur?segment.price*genDur/10:cur.price):(cur.refprices?.[genRefs.length]??cur.price)*genCount;
+    const cost=video&&sources.video&&cur.slot===sources.video.model?cur.refsecprices[Math.ceil(sources.video.sec)]:video?(genDur?segment.price*genDur/10:cur.price):(cur.refprices?.[genRefs.length]??cur.price)*genCount;
     rich($('gen-go'),'Сгенерировать · '+cost+' '+COIN);
     $('assist-go').disabled=assistantBusy||!has(META,cur.slot)||!textList().length;
     return

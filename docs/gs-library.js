@@ -177,7 +177,7 @@
     status.textContent = ''
   }
   async function post(data, file = false) {
-    const initData = window.Telegram?.WebApp?.initData
+    const initData = (typeof launchData==='function'?launchData():window.Telegram?.WebApp?.initData)
     if (!initData || authExpired)
       throw Error('Для просмотра работ открой приложение в Telegram заново.')
     const res = await fetch('/api/miniapp/history' + (file ? '/file' : ''), {
@@ -373,6 +373,7 @@
     attributes: true,
     attributeFilter: ['hidden'],
   })
+  if(new URLSearchParams(location.search).get('library')==='1')window.addEventListener('DOMContentLoaded',()=>showView('history'))
   mobile.addEventListener('change', layout)
   layout()
 })()
@@ -382,7 +383,7 @@
   const header = document.querySelector('.shell > .header')
   const historyView = document.getElementById('view-history')
   if (!header || !historyView || typeof showView !== 'function' ||
-      typeof isWeb !== 'function' || !isWeb() || !window.Telegram?.WebApp?.initData) return
+      typeof isWeb !== 'function' || !isWeb() || !(typeof launchData==='function'?launchData():window.Telegram?.WebApp?.initData)) return
   const el = (tag, text, cls) => {
     const n = document.createElement(tag)
     if (text) n.textContent = text
@@ -459,7 +460,7 @@
   async function poll() {
     clearTimeout(timer)
     if (document.hidden || inFlight) return
-    const proof = window.Telegram?.WebApp?.initData
+    const proof = (typeof launchData==='function'?launchData():window.Telegram?.WebApp?.initData)
     if (!proof || (typeof authExpired !== 'undefined' && authExpired)) {
       items = [];render();status.textContent = 'Открой приложение заново из Telegram.';return
     }
@@ -472,14 +473,14 @@
     try {
       const res = await fetch('/api/miniapp/queue', {method:'POST', credentials:'omit', redirect:'error', signal:c.signal,
         headers:{'Content-Type':'application/json'}, body:JSON.stringify({initData:proof})})
-      if (window.Telegram?.WebApp?.initData !== proof || (typeof authExpired !== 'undefined' && authExpired)) {items = [];render();return}
+      if ((typeof launchData==='function'?launchData():window.Telegram?.WebApp?.initData) !== proof || (typeof authExpired !== 'undefined' && authExpired)) {items = [];render();return}
       if (res.status === 401 || res.status === 403) {
         blockedProof = proof;items = [];render();status.textContent = res.status === 401 ? 'Открой приложение заново из Telegram.' : 'Сначала отправь боту /start.';return
       }
       if (!res.ok) throw Error('queue unavailable')
       const body = await res.json()
       if (!body.ok || !Array.isArray(body.items)) throw Error('queue invalid')
-      if (window.Telegram?.WebApp?.initData !== proof || (typeof authExpired !== 'undefined' && authExpired)) {items = [];render();return}
+      if ((typeof launchData==='function'?launchData():window.Telegram?.WebApp?.initData) !== proof || (typeof authExpired !== 'undefined' && authExpired)) {items = [];render();return}
       items = body.items.filter(x => x && typeof x.id === 'string' && typeof x.status === 'string')
       render();status.textContent = items.length ? '' : 'Пока нет задач.'
     } catch (e) {
