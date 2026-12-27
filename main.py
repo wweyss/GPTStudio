@@ -36,6 +36,9 @@ import music_provider
 import provider_routing
 import openrouter_pricing
 import daily_reports
+import ad_agent
+import ad_links
+import post_agent
 import ai_radar
 import competitor_prices
 import openrouter_monitor
@@ -1727,6 +1730,19 @@ async def refunded_payment(message: types.Message):
                     log.info("referral revoke notice to %s was not delivered", referrer)
 
 
+def post_edit_reply(message: types.Message):
+    return (post_agent_ref is not None and message.reply_to_message is not None and message.from_user is not None
+            and message.from_user.id in admin_ids() and bool(message.text) and post_agent_ref.owns(message.reply_to_message.message_id))
+
+
+@router.message(post_edit_reply)
+async def post_agent_edit(message: types.Message):
+    if await post_agent_ref.edit(message.reply_to_message.message_id, message.text.strip()):
+        await message.reply("Принял, переписываю…")
+    else:
+        await message.reply("Этот пост уже не редактируется.")
+
+
 @router.message(F.text == HISTORY)
 async def history(message: types.Message):
     await register(message.from_user)
@@ -2261,6 +2277,34 @@ async def other_media(message: types.Message):
     await message.answer("Сейчас принимается только текст и фото для фоторедактора.", reply_markup=menu())
 
 
+@router.callback_query(F.data.regexp(r"^ad:(go|no|pub|kit):[0-9a-f]{8}$"))
+async def ad_agent_button(callback: types.CallbackQuery):
+    if callback.from_user.id not in admin_ids() or ad_agent_ref is None:   # the server decides: the button text is never trusted
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    _, action, iid = callback.data.split(":")
+    note, markup = await ad_agent_ref.press(action, iid, callback.from_user.id)
+    await callback.answer(note)
+    try:
+        await callback.message.edit_reply_markup(reply_markup=markup)
+    except TelegramAPIError:
+        pass
+
+
+@router.callback_query(F.data.regexp(r"^pp:(go|no|re|pub):[0-9a-f]{8}$"))
+async def post_agent_button(callback: types.CallbackQuery):
+    if callback.from_user.id not in admin_ids() or post_agent_ref is None:   # the server decides: the button text is never trusted
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    _, action, iid = callback.data.split(":")
+    note, markup = await post_agent_ref.press(action, iid, callback.from_user.id)
+    await callback.answer(note)
+    try:
+        await callback.message.edit_reply_markup(reply_markup=markup)
+    except TelegramAPIError:
+        pass
+
+
 @router.callback_query()
 async def old_button(callback: types.CallbackQuery):
     await callback.answer("Кнопка устарела. Открой /menu.", show_alert=True)
@@ -2773,6 +2817,44 @@ def start_ai_radar(bot):
     return asyncio.create_task(ai_radar.monitor_loop(lambda text: bot.send_message(target, text, parse_mode="HTML", disable_web_page_preview=True)))
 
 
+ad_agent_ref = post_agent_ref = None
+
+
+def ad_links_ref():
+    """Tracked links through marketing/ (resolved lazily: the web platform starts after the agents)."""
+    def marketing():
+        platform = bot_platform.get("p")
+        return getattr(platform, "marketing", None) if platform is not None else None
+    return ad_links.Links(db, marketing)
+
+
+async def platform_text(system, prompt):
+    """One cheap text answer at the platform's own cost, like web_triage: never billed to a user (ad and post agents)."""
+    if not ai_config:
+        raise AIError("unavailable")
+    slug = enhance_prices_ref.model("fast") if enhance_prices_ref is not None else mc.TEXT_BY_KEY[WEB_ENHANCE_MODELS["fast"]].model
+    return (await generate_with_usage(ai_config, slug, "fast", [], prompt, system=system, max_tokens=2500, temperature=0.9)).text
+
+
+def start_post_agent(bot):
+    """Nightly channel post topics to ADMIN_CHAT_ID; confirm -> draft -> admin edits -> channel (post_agent.py). Off unless POST_AGENT_ENABLED."""
+    global post_agent_ref
+    if not post_agent.enabled():
+        return None
+    post_agent_ref = post_agent.PostAgent(bot, platform_text, links=ad_links_ref())
+    return asyncio.create_task(post_agent_ref.loop())
+
+
+def start_ad_agent(bot):
+    """Nightly reel ideas to ADMIN_CHAT_ID with approve buttons (ad_agent.py): off unless AD_AGENT_ENABLED, ADMIN_CHAT_ID, AD_AGENT_TELEGRAM_ID are set."""
+    global ad_agent_ref
+    if not ad_agent.enabled() or telegram_jobs is None:
+        return None
+
+    ad_agent_ref = ad_agent.AdAgent(bot, db, telegram_jobs, platform_text, admin_ids, links=ad_links_ref())
+    return asyncio.create_task(ad_agent_ref.loop())
+
+
 async def history_cleanup_loop(database, interval=3600):
     """Hourly TTL sweep: soft-hide history older than each user's retention (max 30 days). Never deletes rows."""
     log = logging.getLogger(__name__)
@@ -2871,6 +2953,8 @@ async def main():
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard, telegram_delivery=telegram_copy)
                 telegram_jobs = jobs
                 await jobs.start()
+            ad_task = start_ad_agent(bot)
+            post_task = start_post_agent(bot)
             try:
                 platform = WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard,
                                        triager=web_triage, user_notify=notify_user,
@@ -2908,8 +2992,13 @@ async def main():
                     monitor.cancel()
                 if radar:
                     radar.cancel()
+                if ad_task:
+                    ad_task.cancel()
+                if post_task:
+                    post_task.cancel()
+                    ad_agent_ref.close()
                 await shutdown_web_service(web_runner, jobs)
-                await asyncio.gather(avatar_sync, cleanup, stars_sync, price_sync, *([monitor] if monitor else []), *([radar] if radar else []), return_exceptions=True)
+                await asyncio.gather(avatar_sync, cleanup, stars_sync, price_sync, *([monitor] if monitor else []), *([radar] if radar else []), *([ad_task] if ad_task else []), *([post_task] if post_task else []), return_exceptions=True)
     finally:
         await db.close()
 
