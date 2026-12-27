@@ -167,6 +167,24 @@ class MiniLibraryTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.close)
         self.url = "/api/miniapp/history"
 
+    async def test_draft_owner_and_expired_identity(self):
+        from unittest.mock import AsyncMock, MagicMock
+        path = "/api/studio/drafts"
+        for proof in ("bad", signed(age=7200)):
+            r = await self.client.post(path, json={"op":"list", "initData":proof})
+            self.assertEqual(r.status, 401)
+        self.db.telegram_account.assert_not_awaited()
+        self.db.engine = MagicMock()
+        conn = self.db.engine.begin.return_value.__aenter__.return_value
+        result = MagicMock()
+        result.scalar.return_value = None
+        conn.execute = AsyncMock(return_value=result)
+        r = await self.client.post(path, json={"op":"read","initData":signed(),"uid":82,"id":"foreign"})
+        self.assertEqual(r.status, 404)
+        statement, values = conn.execute.await_args.args
+        self.assertIn("owner_id=:uid", str(statement))
+        self.assertEqual(values["uid"], 81)
+
     async def test_untrusted_or_missing_identity(self):
         for body, expected in [
             ({"token": "fake"}, 401), ({"initData": signed(age=7200)}, 401),

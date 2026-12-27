@@ -159,7 +159,10 @@ def menu():
     app_url = (build_profile_url(base_url, web_profile(profiles[uid]), os.getenv("BOT_TOKEN", ""))
                if uid in profiles else safe_webapp_url(base_url))
     if app_url:
-        markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=app_url))])
+        if "github.io" in base_url:
+            markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=app_url))])
+        else:
+            markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть GPT Studio")])
     return markup
 
 
@@ -181,10 +184,11 @@ async def price_map():
     return {item["key"]: item for item in await mc.storefront()}
 
 
-async def chat_buttons(mode, user_id):
+async def chat_buttons(mode, user_id, prices=None):
     routes = available_routes(user_id)
     slot = mc.text_spec(await db.model_slot(user_id))
-    prices = await price_map() if routes else {}
+    if prices is None:
+        prices = await price_map() if routes else {}
     rows = [[types.InlineKeyboardButton(
         text=("✓ " if slot and slot.key == key else "") + f"{spec.title}{actual_suffix(prices[key])} — {mc.price_label(prices[key])}",
         callback_data=f"model:{key}")] for key, spec in routes.items()]
@@ -328,6 +332,15 @@ async def profile_middleware(handler, event, data):
     snapshot is dropped so menu() falls back to the plain page instead of showing an outdated balance.
     """
     user = getattr(event, "from_user", None)
+    if getattr(event, "text", None) in (CHAT, CATALOG, STUDIO, HISTORY):
+        # Each menu handler registers the user and loads a fresh profile itself.
+        try:
+            return await asyncio.wait_for(handler(event, data), timeout=10)
+        except asyncio.TimeoutError:
+            return await event.answer("Студия долго отвечает. Попробуй ещё раз через несколько секунд.")
+        except Exception:
+            logging.getLogger(__name__).exception("Menu navigation failed")
+            return await event.answer("Не удалось открыть раздел. Попробуй ещё раз.")
     if user and not user.is_bot:
         current_uid.set(user.id)
         try:
@@ -742,6 +755,18 @@ async def support_submit(message: types.Message, support_id: int, support_force:
 
 
 @router.message(CommandStart())
+@router.message(F.text == "🚀 Открыть GPT Studio")
+async def open_full_studio(message: types.Message):
+    # Inline WebApp launches provide signed initData for private library access.
+    url = safe_webapp_url(os.getenv("MINI_APP_URL", ""))
+    if not url or message.chat.type != "private":
+        await message.answer("Открой студию из меню в личном чате с ботом.")
+        return
+    await message.answer("Фото, видео, музыка и библиотека", reply_markup=types.InlineKeyboardMarkup(
+        inline_keyboard=[[types.InlineKeyboardButton(text="Открыть студию", web_app=types.WebAppInfo(url=url))],
+                         [types.InlineKeyboardButton(text="Пополнить баланс", callback_data="topup:menu")]]))
+
+
 @router.message(Command("menu"))
 @router.message(F.text == HOME)
 async def start(message: types.Message, command: CommandObject | None = None):
@@ -818,7 +843,7 @@ async def chat(message: types.Message):
     await message.answer(
         f"💬 AI-диалоги\nРежим: {MODES[mode]}\n\n"
         + (f"Модель: {model_name(selected)}\n{mc.hint_line(selected, prices[selected.key])}\nИтог зависит от длины ответа." if selected else "AI временно недоступен."),
-        reply_markup=await chat_buttons(mode, user_id),
+        reply_markup=await chat_buttons(mode, user_id, prices),
     )
 
 
@@ -1747,6 +1772,11 @@ async def post_agent_edit(message: types.Message):
 async def history(message: types.Message):
     await register(message.from_user)
     await navigate(message.from_user.id, "history")
+    url = safe_webapp_url(os.getenv("MINI_APP_URL", ""))
+    if url and "github.io" not in url:
+        await message.answer("Работы аккаунта · фото, правка, видео и музыка", reply_markup=types.InlineKeyboardMarkup(
+            inline_keyboard=[[types.InlineKeyboardButton(text="Открыть библиотеку", web_app=types.WebAppInfo(
+                url=url.split("#")[0]+("&" if "?" in url else "?")+"library=1"))]]))
     prompts = await db.recent_prompts(message.from_user.id)
     lines = [f"• {r['content'][:180]}" for r in prompts]
     await message.answer(
@@ -2191,7 +2221,19 @@ async def context_choice(callback: types.CallbackQuery):
 
 # ------------------------------------------------------------------ prompt assistant
 
-def draft_buttons(ident):
+def checked_enhancement(result):
+    reason = getattr(result, "finish_reason", "")
+    if reason and reason not in ("stop", "completed", "end_turn"):
+        raise AIError("Помощник не закончил ответ. Попробуй сократить идею.")
+    if not result.text.strip() or len(result.text.encode("utf-16-le")) // 2 > MAX_MEDIA_PROMPT:
+        raise AIError("Не удалось составить запрос до 1000 символов. Сократи идею.")
+
+
+def draft_buttons(ident, prompt=""):
+    if prompt and len(prompt.encode("utf-16-le")) <= 512 and hasattr(types, "CopyTextButton"):
+        return types.InlineKeyboardMarkup(inline_keyboard=[
+            [types.InlineKeyboardButton(text="📋 Скопировать промпт", copy_text=types.CopyTextButton(text=prompt))],
+            [types.InlineKeyboardButton(text="❌ Отмена", callback_data=f"dg:{ident}:x")]])
     return types.InlineKeyboardMarkup(inline_keyboard=[
         [types.InlineKeyboardButton(text="📋 Скопировать промпт", callback_data=f"dg:{ident}:cp")],
         [types.InlineKeyboardButton(text="❌ Отмена", callback_data=f"dg:{ident}:x")]])
@@ -2220,10 +2262,7 @@ async def run_enhance(message, uid, p, *, inline=None):
 
         async def call():
             result = await generate_with_usage(ai_config, q.model, "fast", [], p["idea"], system=system, max_tokens=600, chain=mc.text_chain(config))
-            if inline and (not result.text.strip() or len(result.text.encode("utf-16-le")) // 2 > MAX_MEDIA_PROMPT):
-                raise AIError("Не удалось составить запрос до 1000 символов. Сократи идею.")
-            if len(result.text) > MAX_MEDIA_PROMPT:
-                raise AIError("Помощник составил слишком длинный промпт. Попробуй сократить идею.")
+            checked_enhancement(result)
             return result
 
         async def deliver(result, final, balance_after):
@@ -2235,7 +2274,7 @@ async def run_enhance(message, uid, p, *, inline=None):
                 f"✨ Помощник: {q.display}\n\nПромпт для {kind} · {target.title}:\n\n{result.text}\n\n"
                 "Скопируй промпт в студию и проверь прикреплённые фото перед запуском. Генерация ещё не началась."
                 + balance_footer(final, balance_after),
-                reply_markup=draft_buttons(ident))
+                reply_markup=draft_buttons(ident, result.text))
         await paid_text(message, uid, config, q, f"Помощник промптов · {q.display}", cap, call, deliver, prompt=p["idea"])
     finally:
         busy.discard(uid)
@@ -2262,7 +2301,8 @@ async def draft_action(callback: types.CallbackQuery):
             await callback.answer("Черновик устарел.", show_alert=True)
             return
         await callback.answer()
-        await callback.message.answer("Промпт (нажми, чтобы скопировать):\n\n<code>" + html.escape(data["prompt"]) + "</code>", parse_mode="HTML")
+        await callback.message.edit_text("Нажми на текст для копирования. Генерация не запускалась.\n\n<code>" +
+                                         html.escape(data["prompt"]) + "</code>", parse_mode="HTML")
         return
     if action == "x":
         if not await request_store.take("draft", uid, ident):
@@ -2424,8 +2464,7 @@ async def web_enhance(mode, kind, prompt, style=None):
         system += f" Пользователь выбрал визуальный стиль: {style}. Выдержи промпт в этом стиле, не копируя описание стиля дословно."
     result = await generate_with_usage(ai_config, model, "fast", [], prompt, system=system, max_tokens=500,
                                        temperature=WEB_ENHANCE_TEMPERATURE[mode])
-    if len(result.text) > MAX_MEDIA_PROMPT:
-        raise AIError("too long")
+    checked_enhancement(result)
     api_usd, estimated = api_cost(result.usage, rates, extra)
     return result.text, api_usd, estimated, model
 
