@@ -130,7 +130,7 @@ def main():
             pg.click("#st-go")
             pg.wait_for_selector(".cverr", timeout=5000)
             txt = pg.inner_text(".cverr")
-            check(tag + "error plate: reason + refund + report button", "фильтром безопасности" in txt and "монетки возвращены" in txt and "Пожаловаться на ошибку" in txt, txt)
+            check(tag + "error plate: reason + refund + report button", "правилам безопасности" in txt and "монетки возвращены" in txt and "Пожаловаться на ошибку" in txt, txt)
             check(tag + "error plate has no «Кредиты»", "Кредиты" not in txt and "banana_pro" not in txt)
             pg.wait_for_timeout(600)  # the canvas fade-in must be over
             if args.shots:
