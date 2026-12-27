@@ -228,7 +228,7 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
 <textarea id="assist-output" maxlength="1000" rows="5"></textarea>
 <button type="button" class="cta full spaced" id="assist-apply">Применить</button>
 <button type="button" class="outline full spaced" id="assist-dismiss">Оставить свой текст</button>
-</div></div><div class="notice"><span id="gen-note"></span> Оплата — с основного баланса. Описание передаётся сторонним AI-сервисам. Приложение можно закрыть. При ошибке монетки возвращаются.</div><button class="outline spaced" id="save-draft" style="width:100%">Сохранить как черновик</button></div>
+</div></div><div class="notice"><span id="gen-note"></span> Оплата — с основного баланса. Описание передаётся сторонним AI-сервисам. Приложение можно закрыть. При ошибке монетки возвращаются.</div><button class="outline spaced" id="cloud-save">Черновики аккаунта</button><button class="outline spaced" id="save-draft" style="width:100%">Сохранить как черновик</button></div>
 <div id="studio-chat" hidden><div class="box"><label class="smalllabel" for="text-select">Нейросеть</label><select id="text-select" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="text-select-pick"></div><p id="text-hint" class="selecthint" aria-live="polite"></p><p id="text-desc" class="muted"></p><p class="feedback" id="text-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><label for="text-prompt">Твой запрос</label><textarea id="text-prompt" maxlength="3000" rows="6" placeholder="Напиши вопрос или задачу"></textarea><div class="counter" id="text-count">0 / 3000</div><div id="text-att"><label class="filepick" id="att-pick" for="att-file">📎 Прикрепить фото или файл</label><input class="sr" id="att-file" type="file" multiple accept="image/jpeg,image/png,image/webp,.txt,.md,.csv,.json,.py,.js,.html,.pdf,.docx"><div class="attprev" id="att-prev"></div><p class="muted" id="att-note" aria-live="polite"></p><button type="button" class="outline" id="att-switch" hidden></button></div><p class="feedback" id="text-error" role="alert" hidden></p><button class="cta full" id="text-go">Отправить <svg><use href="#i-arrow"/></svg></button></div><div class="notice warning"><span id="text-note"></span> Запрос передаётся стороннему AI-сервису. Стоимость списывается по фактическому использованию.</div><div class="box"><p>Продолжай в Telegram: там действуют выбранная нейросеть, согласие на передачу данных и тестовые ограничения.</p><button class="outline spaced" data-bot="open_chat" style="width:100%">Открыть чаты в боте</button></div></div>
 <div id="studio-edit" hidden><div class="box"><label class="smalllabel" for="edit-tier">Уровень обработки</label><select id="edit-tier" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="edit-tier-pick"></div><p id="edit-hint" class="selecthint" aria-live="polite"></p><p class="feedback" id="edit-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><span class="smalllabel">Сценарий</span><div id="edit-presets" role="group" aria-label="Сценарий"></div><label for="edit-prompt">Что изменить</label><textarea id="edit-prompt" maxlength="500" rows="3" placeholder="Уточни задачу (необязательно)"></textarea><div class="counter" id="edit-count">0 / 500</div></div><div class="box"><span class="smalllabel">Фото (1 или 2)</span><div id="edit-previews"></div><label class="filepick" id="edit-pick" for="edit-files">📎 Добавить фото</label><input class="sr" type="file" id="edit-files" accept="image/*" multiple><p class="muted" id="edit-files-note">Добавь 1 или 2 фото (JPG, PNG, WEBP, до 10 МБ)</p><p class="feedback" id="edit-error" role="alert" hidden></p><button class="cta full spaced" id="edit-go" disabled>Отправить на правку</button></div><div class="notice">Оплата — с основного баланса. Фото передаются сторонним AI-сервисам. При ошибке монетки возвращаются.</div></div>
 <div id="studio-music" hidden>
@@ -552,7 +552,7 @@ function renderRefs(){
   const video=genKind()==='video',ok=photoLimit(genCurrent())>=Math.max(1,genRefs.length);
   if(studioItems&&!video)renderGenOpts();
   $('gen-frame').hidden=!video||!!(studioItems&&!genFrame&&!genCurrent()?.inputs?.includes('start_frame'));$('gen-refs').hidden=video;
-  if(video){$('save-draft').textContent='Сохранить как черновик';return}
+  if(video){$('save-draft').textContent='Сохранить текст на время сессии';return}
   const alt=photoModel(Math.max(1,genRefs.length)),switcher=$('ref-switch');
   switcher.hidden=ok||!alt;
   switcher.textContent=alt?'Выбрать '+alt.name:'';
@@ -571,7 +571,7 @@ function renderRefs(){
     wrap.append(im,x);box.append(wrap)
   });
   if(genRefs.length&&!ok)$('gen-go').disabled=true;
-  $('save-draft').textContent='Сохранить как черновик';
+  $('save-draft').textContent='Сохранить текст на время сессии';
 }
 $('ref-file').addEventListener('change',e=>{
   const files=Array.from(e.target.files||[]);e.target.value='';
@@ -763,8 +763,9 @@ document.querySelectorAll('#count-row [data-count]').forEach(b=>b.addEventListen
 document.querySelectorAll('#dur-row [data-dur]').forEach(b=>b.addEventListener('click',()=>{genDur=+b.dataset.dur;renderGen()}));
 $('frame-file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type)){showToast('Поддерживаются фото JPG, PNG и WEBP.');return}if(f.size>MAX_FILE||f.size<=0){showToast('Фото должно быть не больше 10 МБ.');return}if(genFrame){try{URL.revokeObjectURL(genFrame.url)}catch(x){}}genFrame={file:f,url:URL.createObjectURL(f)};renderFramePrev();renderGen()});
 $('gen-go').addEventListener('click',sendGenerate);$('assist-go').addEventListener('click',sendEnhance);$('text-go').addEventListener('click',sendText);
+$('cloud-save').onclick=()=>accountDrafts(true,genKind());
 $('account-drafts').onclick=()=>accountDrafts(true,null);
-$('save-draft').addEventListener('click',()=>{if(isWeb())return accountDrafts(true,genKind());const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.');if(!prompt)return;drafts.unshift({prompt,type:genKind()});drafts=drafts.slice(0,20);showToast('Черновик сохранён без списания '+COIN);showView('history')});
+$('save-draft').addEventListener('click',()=>{const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.');if(!prompt)return;drafts.unshift({prompt,type:genKind()});drafts=drafts.slice(0,20);showToast('Черновик сохранён без списания '+COIN);showView('history')});
 $('clear-drafts').addEventListener('click',()=>{drafts=[];renderDrafts();showToast('Черновики очищены')});
 function syncStyles(){
   const parts=$('prompt').value.split(',').map(x=>x.trim().toLowerCase());
