@@ -233,6 +233,29 @@ class SchemaTests(WebCase):
         self.assertNotIn("openrouter", text.lower())
 
 
+class DraftKeyboardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_old_generate_callbacks_never_charge_or_consume_the_draft(self):
+        import request_store
+        message = SimpleNamespace(edit_reply_markup=AsyncMock(), answer=AsyncMock())
+        callback = SimpleNamespace(message=message, from_user=SimpleNamespace(id=7), answer=AsyncMock())
+        with patch.object(request_store, "_client", return_value=None), patch.object(request_store, "_memory", {}), \
+                patch.object(main, "run_image", AsyncMock()) as image, patch.object(main, "run_video", AsyncMock()) as video:
+            for kind in ("photo", "video"):
+                draft = {"type": kind, "model": "banana_pro" if kind == "photo" else "veo", "price": 223, "prompt": "портрет"}
+                ident = await request_store.put("draft", 7, draft)
+                callback.data = f"dg:{ident}:go"
+                for _ in range(2):
+                    await main.draft_action(callback)
+                self.assertEqual(await request_store.peek("draft", 7, ident), draft)
+                buttons = message.edit_reply_markup.await_args.kwargs["reply_markup"].inline_keyboard
+                self.assertEqual([b.callback_data for row in buttons for b in row], [f"dg:{ident}:cp", f"dg:{ident}:x"])
+                callback.data = f"dg:{ident}:cp"
+                await main.draft_action(callback)
+                self.assertIn("портрет", message.answer.await_args.args[0])
+            image.assert_not_awaited()
+            video.assert_not_awaited()
+
+
 class SubmitTests(unittest.IsolatedAsyncioTestCase):
     """main.web_submit: server-side price / balance / replay / busy checks before a background job starts."""
 

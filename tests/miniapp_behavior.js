@@ -386,6 +386,36 @@ test('Helper sends text only, keeps photos and refuses an empty prompt', async (
   assert.equal(t.run('genRefs.length'),1);
 });
 
+test('Nano Banana Pro: apply improved prompt, then explicitly submit both original references', async () => {
+  const t=web();
+  t.ctx.document.dispatchEvent=()=>{};
+  t.ctx.pics=[fakeFile('portrait.png'),fakeFile('style.png')];
+  t.run(`applyProfile();useStudio({studio:[
+    {key:'primary',kind:'text',name:'DeepSeek',price:10},
+    {key:'flux',kind:'image',name:'Lite',price:73},
+    {key:'banana_pro',kind:'image',name:'Nano Banana Pro',price:223,ref:true,maxrefs:4}
+  ]});profileModels({});openModel('banana_pro');addReferences(pics);genRatio='3:4';genCount=2;renderGen()`);
+  t.els.prompt.value='portrait';
+  t.ctx.fetch=async (url,{body})=>{
+    t.posts.push(body);
+    return {status:200,ok:true,json:async()=>({ok:true,prompt:'Improved',credits:10})};
+  };
+  await t.run('sendEnhance()');
+  assert.equal(t.posts[0].get('delivery'),'inline');
+  assert.equal(t.posts[0].getAll('images[]').length,0);
+  await t.run('sendGenerate()');
+  t.els['assist-apply'].handlers.click();
+  assert.equal(t.posts.length,1);
+  assert.equal(t.run('genRefs.length'),2);
+  assert.equal(t.sent.length+t.closed.length,0);
+  await t.run('sendGenerate()');
+  assert.equal(t.posts.length,2);
+  const body=t.posts[1];
+  assert.deepEqual(['action','model','prompt','ratio','count'].map(k=>body.get(k)),
+    ['generate','banana_pro','Improved','3:4','2']);
+  assert.deepStrictEqual(body.getAll('images[]'),t.ctx.pics);
+});
+
 test('Style toggle removes old duplicates, preserves prose and respects prompt limit', () => {
   const t=web();
   t.els.prompt.value='Аниме в кино, Аниме, аниме';
