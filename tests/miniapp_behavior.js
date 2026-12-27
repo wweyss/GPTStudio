@@ -506,6 +506,30 @@ test('Suno submit follows style limits immediately', () => {
   assert.ok(!t.els['music-go'].disabled);
 });
 
+test('Selected model stays unavailable through redraw without losing text',()=>{
+  const t=web();
+  t.run("applyProfile();openModel('flux');$('prompt').value='keep';models=models.filter(m=>m.slot!=='flux');refreshCatalog()");
+  assert.equal(t.run('genCurrent()'),null);
+  assert.equal(t.els.prompt.value,'keep');
+  assert.ok(t.els['gen-go'].disabled);
+});
+
+test('Accepted generation remains locked through profile redraw',async()=>{
+  const t=web();
+  t.run("applyProfile();openModel('flux');$('prompt').value='keep'");
+  await t.run("sendGenerate()");
+  t.run("applyProfile();renderGen()");
+  assert.ok(t.els['gen-go'].disabled);
+  await t.run("sendGenerate()");
+  assert.equal(t.posts.length,1);
+});
+
+test('Reference warning survives switching tools',()=>{
+  const t=web({search:'?data='+b64(profile([...PRICED,['banana3',20,0]]))});
+  t.run("applyProfile();openModel('flux');addReferences([{name:'a',type:'image/png',size:10}]);setTool('image')");
+  assert.equal(t.els.toast.hidden,false);
+});
+
 (async () => {
   for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
   console.log(n + ' JS tests passed');

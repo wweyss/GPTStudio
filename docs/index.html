@@ -304,6 +304,7 @@ async function attachSource(k,file,prompt){
  if(audio)musicLimits();
  if(!frame){const btn=document.createElement('button');btn.id=id;btn.className='outline spaced';btn.textContent=(audio?'Кавер · ':'Видео · ')+file.name+' · '+Math.ceil(sec)+' с ×';btn.onclick=()=>{sources[k]=null;btn.remove();if(audio)musicLimits();else renderGen()};input.after(btn)}
 }
+const changedPrices=new Set();
 let studioItems=null, segments=[], musicKey='';
 function useStudio(profile){
   if(!Array.isArray(profile.studio)||!profile.studio.length||!webReady())return;
@@ -315,6 +316,19 @@ function useStudio(profile){
   $('copy-option').hidden=!httpAuth()?.init_data;
 }
 function profileModels(d){
+  const selected=[genKeys.image,genKeys.video,textKey,musicKey].filter(Boolean);
+  const old=models.filter(m=>selected.includes(m.slot)&&ready(m));
+  replaceCatalog(d);
+  for(const prev of old){
+    const next=models.find(m=>m.slot===prev.slot);
+    if(!next||!ready(next))showToast(prev.name+' больше недоступна. Выбери другую модель.');
+    else if(next.price!==prev.price){
+      changedPrices.add(prev.slot);
+      showToast(prev.name+': стоимость изменилась с '+prev.price+' до '+next.price+' 🪙.');
+    }
+  }
+}
+function replaceCatalog(d){
   if(studioItems){
     models=Array.from(studioItems.values(),i=>({...i,slot:i.key,category:cats[i.kind],tool:toolOf[i.kind],
       rec:i.recommended,isNew:i.is_new,paidOnly:i.paid_only,bonusOk:i.bonus_ok,unavail:i.unavailable,
@@ -355,16 +369,16 @@ function paintPills(id,list,cur){const sel=$(id),root=$(id+'-pick');if(!root)ret
   btn.addEventListener('click',()=>{const on=!root.classList.contains('open');root.classList.toggle('open',on);btn.setAttribute('aria-expanded',String(on))});
   root.append(btn,panel)}
 document.addEventListener('click',e=>{document.querySelectorAll('.mpick.open').forEach(r=>{if(!r.contains(e.target)){r.classList.remove('open')}})});
-function fillSelect(id,list,cur){const sel=$(id);sel.replaceChildren();for(const m of list){const o=document.createElement('option');o.value=m.slot;o.textContent=m.name;sel.append(o)}if(cur)sel.value=cur.slot;paintPills(id,list,cur)}
+function fillSelect(id,list,cur){const sel=$(id);sel.replaceChildren();for(const m of list){const o=document.createElement('option');o.value=m.slot;o.textContent=m.name;sel.append(o)}if(cur)sel.value=cur.slot;else sel.selectedIndex=-1;paintPills(id,list,cur)}
 function ready(m){return !m.unconfirmed&&!m.soon&&!m.unavail&&m.price>0}
 function kindSummary(kind,fallback){const list=models.filter(m=>m.kind===kind);if(!list.length)return fallback;if(list.every(m=>m.soon))return 'Скоро';const prices=list.filter(ready).map(m=>m.price);return prices.length?'от '+Math.min(...prices)+' '+COIN:fallback}
 function renderTools(){rich($('tool-image-sub'),kindSummary('image','Генерация в боте'));rich($('tool-chat-sub'),kindSummary('text','Текст и идеи'));rich($('tool-video-sub'),kindSummary('video','Видео в боте'));rich($('tool-music-sub'),kindSummary('music','Музыка в боте'))}
 function logo(m){const s=document.createElement('span');s.className='logo'+(m.brand==='anthropic'?' claude':'');const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#b-'+(/Astra/.test(m.n||m.name||'')?'astra':BRANDS.has(m.brand)?m.brand:'spark'));svg.append(use);s.append(svg);return s}
 function genKind(){return tool==='video'?'video':'image'}
 function genList(){return models.filter(m=>(m.kind===genKind())&&ready(m))}
-function genCurrent(){const l=genList();return l.find(m=>m.slot===genKeys[genKind()])||l[0]||null}
+function genCurrent(){const l=genList();return (genKeys[genKind()]?l.find(m=>m.slot===genKeys[genKind()]):l[0])||null}
 function textList(){return models.filter(m=>m.kind==='text'&&ready(m))}
-function textCurrent(){const l=textList();return l.find(m=>m.slot===textKey)||l[0]||null}
+function textCurrent(){const l=textList();return (textKey?l.find(m=>m.slot===textKey):l[0])||null}
 function renderGen(){
   $('prompt').maxLength=studioItems?4000:1000;
   syncStyles();
@@ -380,7 +394,7 @@ function renderGen(){
   for(const m of texts){const o=document.createElement('option');o.value=m.slot;o.textContent=m.name+' • '+priceLabel(m);sel.append(o)}
   sel.value=texts.some(m=>m.slot===keep)?keep:(texts.find(m=>m.slot==='primary')||texts.find(m=>m.slot==='gemini')||texts[0]||{}).slot||'';assistKey=sel.value;rich($('assist-hint'),hintFor(texts.find(m=>m.slot===sel.value)));
   $('assist-go').disabled=assistantBusy||!cur||!texts.length;
-  const go=$('gen-go');go.disabled=!cur;rich(go,cur?'Сгенерировать · '+cur.price+' '+COIN+(studioItems?'':' (результат придёт в чат)'):'Сгенерировать');
+  const go=$('gen-go');go.disabled=!cur||locked(go);rich(go,cur?'Сгенерировать · '+cur.price+' '+COIN+(studioItems?'':' (результат придёт в чат)'):'Сгенерировать');
   $('prompt-count').textContent=$('prompt').value.length+' / '+$('prompt').maxLength;
   if(!studioItems||video)renderGenOpts();
   renderRefs();
@@ -390,7 +404,7 @@ function renderText(){
   fillSelect('text-select',list,cur);rich($('text-hint'),hintFor(cur));
   $('text-empty').hidden=!!list.length;$('text-desc').textContent=cur?cur.desc:'';
   $('text-note').textContent=cur?(cur.paidOnly?'Только для основного баланса. ':'Можно оплатить бонусными монетками. ')+'Цена «от» — старт запроса, итог зависит от длины ответа и истории.':'';
-  $('text-go').disabled=!cur;$('text-count').textContent=$('text-prompt').value.length+' / 3000';if(typeof renderAtt==='function')renderAtt();
+  $('text-go').disabled=!cur||locked($('text-go'));$('text-count').textContent=$('text-prompt').value.length+' / 3000';if(typeof renderAtt==='function')renderAtt();
 }
 function musicLimits(){
   const style=$('music-prompt'), lyrics=$('music-lyrics');
@@ -403,15 +417,15 @@ function musicLimits(){
   const hint=sources.music?'Кавер доступен только в Suno.':ace||max?'Без текста — инструментальная музыка.':'Без текста Suno сочинит слова. Для инструментала укажи «без слов».';
   const problem=x>a?'Сократи описание стиля.':y>b?'Сократи текст песни.':'';
   $('music-limits').textContent='Стиль '+x+' / '+a+' · Слова '+y+' / '+b+'. '+(problem||hint);
-  $('music-go').disabled=!!problem||!x||!musicKey||!!(sources.music&&musicKey!=='suno')||authExpired||webSubmitting;
+  $('music-go').disabled=!!problem||!x||!musicKey||!!(studioItems&&!models.some(m=>m.slot===musicKey&&ready(m)))||!!(sources.music&&musicKey!=='suno')||locked($('music-go'));
   return problem;
 }
 for(const id of ['music-prompt','music-lyrics'])$(id).addEventListener('input',musicLimits);
 function renderMusic(){
   $('music-form').hidden=!studioItems;$('music-legacy').hidden=!!studioItems;
   if(!studioItems)return;
-  const list=models.filter(m=>m.kind==='music'&&ready(m)),cur=list.find(m=>m.slot===musicKey)||list[0];
-  musicKey=cur?.slot||'';musicLimits();fillSelect('music-select',list,cur);
+  const list=models.filter(m=>m.kind==='music'&&ready(m)),cur=musicKey?list.find(m=>m.slot===musicKey):list[0];
+  if(cur)musicKey=cur.slot;musicLimits();if(!cur)$('music-go').disabled=true;fillSelect('music-select',list,cur);
   rich($('music-hint'),cur?hintFor(cur):'Музыкальные модели временно недоступны.');
 
   rich($('music-go'),cur?'Создать музыку · '+priceLabel(cur):'Создать музыку');
@@ -463,12 +477,14 @@ function renderEditFiles(){const box=$('edit-previews');box.replaceChildren();ed
 function renderEdit(){const list=editList(),cur=editCurrent();if(cur)editTier=cur.slot.replace('edit_','');fillSelect('edit-tier',list,cur);rich($('edit-hint'),hintFor(cur));
   const box=$('edit-presets');box.replaceChildren();for(const [k,l] of EDIT_PRESETS){const b=document.createElement('button');b.type='button';b.dataset.preset=k;b.setAttribute('aria-pressed',String(k===editPreset));b.textContent=l;box.append(b)}
   const p=EDIT_PRESETS.find(x=>x[0]===editPreset);$('edit-prompt').placeholder=p[2]?'Опиши, что изменить (обязательно)':'Уточни задачу (необязательно)';
-  $('edit-empty').hidden=!!list.length;const go=$('edit-go');go.disabled=!cur;rich(go,cur?'Отправить на правку · '+cur.price+' '+COIN:'Отправить на правку');$('edit-count').textContent=$('edit-prompt').value.length+' / 500';renderEditFiles()}
+  $('edit-empty').hidden=!!list.length;const go=$('edit-go');go.disabled=!cur||locked(go);rich(go,cur?'Отправить на правку · '+cur.price+' '+COIN:'Отправить на правку');$('edit-count').textContent=$('edit-prompt').value.length+' / 500';renderEditFiles()}
 function addFiles(files){for(const f of Array.from(files||[])){if(editFiles.length>=2){showToast('Можно прикрепить не больше 2 фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)){showToast('Поддерживаются фото JPG, PNG и WEBP.');continue}if(f.size>MAX_FILE||f.size<=0){showToast('Фото должно быть не больше 10 МБ.');continue}editFiles.push({file:f,url:URL.createObjectURL(f)})}$('edit-error').hidden=true;renderEditFiles()}
 function removeFile(i){const f=editFiles[i];if(!f)return;try{URL.revokeObjectURL(f.url)}catch(e){}editFiles.splice(i,1);renderEditFiles()}
 function isWeb(){const h=location.hostname||'';return !!h&&h!=='localhost'&&h!=='127.0.0.1'&&!/\.github\.io$/i.test(h)}
 function webReady(){return !!httpAuth()}
 // A request ID identifies one logical submission. Keep it through an uncertain response, never silently retry with a new ID.
+const cooldown=new WeakSet();
+function locked(button){return webSubmitting||cooldown.has(button)||authExpired}
 const pendingWeb=new Map(),fileKeys=new WeakMap();let fileSeq=0,webSubmitting=false;
 async function pendingFingerprint(fields,files,auth){
   const uid=window.Telegram?.WebApp?.initDataUnsafe?.user?.id||readProfile()?.id||auth.token||auth.init_data;
@@ -485,7 +501,14 @@ async function submitWeb(fields,files,opts){
   const auth=httpAuth();
   if(!auth){sessionNotice();return false}
   if(!catalogConfirmed||!opts.models.every(k=>{const m=models.find(x=>x.slot===k);return m&&ready(m)})){showToast('Тарифы не подтверждены. Закрой приложение и открой его заново из бота.');return false}
-  if(webSubmitting)return false;
+  if(locked(opts.button))return false;
+  const priceChanged=opts.models.find(k=>changedPrices.has(k));
+  if(priceChanged){
+    changedPrices.delete(priceChanged);
+    showToast('Стоимость изменилась. Проверь новую цену и нажми ещё раз.');
+    return false
+  }
+  const prices=opts.models.map(k=>models.find(m=>m.slot===k).price);
   if(studioItems&&fields.action!=='enhance_prompt')fields={...fields,delivery:!auth.init_data||$('chat-copy').checked?'both':'library'};
   webSubmitting=true;if(opts.button)opts.button.disabled=true;
   let ok=false,fp,p,previous=false;
@@ -494,6 +517,11 @@ async function submitWeb(fields,files,opts){
     // The durable server claim lasts 2 hours. Never retry an unresolved ID beyond a conservative 1-hour window.
     if(p&&Date.now()-p.at>=3600000){showToast('Статус старого запроса неизвестен. Проверь результат в чате и историю баланса перед новой задачей.');return false}
     if(!p){p={id:requestId(),at:Date.now()};storePending(fp,p)}
+    if(!catalogConfirmed||!opts.models.every((k,i)=>models.some(m=>m.slot===k&&ready(m)&&m.price===prices[i]))){
+      if(!previous)clearPending(fp);
+      showToast('Модель или стоимость изменились. Проверь каталог.');
+      return false
+    }
     const fd=new FormData();fd.append('initData',auth.init_data||'');if(auth.token)fd.append('token',auth.token);
     for(const k of Object.keys(fields))fd.append(k,fields[k]);fd.append('request_id',p.id);
     if(opts.source)fd.append(opts.source.slot,opts.source.file);
@@ -511,7 +539,21 @@ async function submitWeb(fields,files,opts){
       showToast((j&&j.error)||'Статус запроса неизвестен. Повтори тот же запрос для безопасной проверки.');
     }
   }catch(e){showToast('Нет связи с сервисом. Повтори тот же запрос — его ID сохранён.')}
-  finally{webSubmitting=false;if(opts.button)setTimeout(()=>{opts.button.disabled=authExpired;if(opts.button===$('music-go'))musicLimits()},ok?1500:0)}
+  finally{
+    webSubmitting=false;
+    const b=opts.button;
+    if(b){
+      if(ok)cooldown.add(b);
+      setTimeout(()=>{
+        cooldown.delete(b);
+        b.disabled=locked(b);
+        if(b===$('music-go'))musicLimits();
+        if(b===$('gen-go'))renderGen();
+        if(b===$('text-go'))renderText();
+        if(b===$('edit-go'))renderEdit();
+      },ok?1500:0)
+    }
+  }
   return ok
 }
 function sendEdit(){const cur=editCurrent();if(!cur)return;const p=EDIT_PRESETS.find(x=>x[0]===editPreset),prompt=$('edit-prompt').value.trim(),err=$('edit-error');
@@ -535,7 +577,7 @@ function showView(name){if(!views.includes(name))return;view=name;views.forEach(
 let ideaKind='image';
 const ideas={image:{},video:{}};
 function clearFormErrors(){
-  for(const id of ['style-error','prompt-error','text-error','edit-error','toast'])$(id).hidden=true;
+  for(const id of ['style-error','prompt-error','text-error','edit-error'])$(id).hidden=true;
 }
 function switchIdea(next){
   if(next===ideaKind)return;
@@ -650,7 +692,7 @@ function addReferences(files){
   if(files.some(f=>!/^image\/(jpeg|png|webp)$/.test(f.type))){showToast('Выбери JPG, PNG или WebP.');return false}
   if(files.some(f=>!f.size||f.size>MAX_FILE)||[...files,...genRefs.map(r=>r.file)].reduce((n,f)=>n+f.size,0)>24*1024*1024){showToast('До 10 МБ на фото и 24 МБ суммарно.');return false}
   for(const file of files)genRefs.push({file,url:URL.createObjectURL(file)});
-  if(genKeys.image!==model.slot)showToast('Для фото выбрана '+model.name+'. Проверь стоимость перед запуском.');
+  if(genKeys.image!==model.slot)showToast('Для фото выбрана '+model.name+' · '+model.price+' 🪙. Проверь стоимость перед запуском.');
   genKeys.image=model.slot;
   return true
 }
@@ -834,7 +876,7 @@ function renderGenOpts(){const video=genKind()==='video',ext=extGen();$('opt-cou
     return
   }
   const n=$('opt-note');n.hidden=!ext&&!video;n.textContent=ext?'Черновик перенесётся в веб-студию после входа через тот же Telegram. Проверь модель и цену перед запуском. Длинные видео: HappyWan и Seedance.':'Стандартная длина определяется моделью и указана в её описании. Длинные видео и стартовый кадр — в веб-студии.';
-  const cur=genCurrent(),go=$('gen-go');if(ext&&cur){go.disabled=false;go.textContent='Открыть в веб-студии'}}
+  const cur=genCurrent(),go=$('gen-go');if(ext&&cur){go.disabled=locked(go);go.textContent='Открыть в веб-студии'}}
 function renderFramePrev(){const box=$('frame-prev');box.replaceChildren();if(!genFrame)return;const d=document.createElement('div');d.className='thumb';const im=document.createElement('img');im.alt='Стартовый кадр';im.src=genFrame.url;const x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Убрать кадр');x.onclick=()=>{try{URL.revokeObjectURL(genFrame.url)}catch(e){}genFrame=null;renderFramePrev();renderGen()};d.append(im,x);box.append(d)}
 document.querySelectorAll('#ratio-row [data-ratio]').forEach(b=>b.addEventListener('click',()=>{genRatio=b.dataset.ratio;renderGen()}));
 document.querySelectorAll('#count-row [data-count]').forEach(b=>b.addEventListener('click',()=>{genCount=+b.dataset.count;renderGen()}));

@@ -587,12 +587,13 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       if (!files.length) return
       if(key==='video'||key==='music'){attachSource(key,files[0],ta.value).catch(e=>{notice.textContent=e.message});return}
       if (key === 'image') {
+        setTool('image')
         const input = document.getElementById('prompt')
         if (ta.value && input.value && input.value !== ta.value && !confirm('Заменить текущий текст в студии?')) return
         if (!addReferences(files)) return
         if (ta.value) input.value = ta.value
         input.dispatchEvent(new Event('input', { bubbles: true }))
-        setTool('image')
+        renderGen()
         showView('studio')
         document.getElementById('gen-select').closest('.box').scrollIntoView({block:'start'})
         return
