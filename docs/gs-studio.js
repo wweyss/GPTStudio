@@ -208,7 +208,8 @@
         ? 'Видео · ' +
           selected.textContent +
           (id('frame-prev').children.length ? ' · кадр добавлен' : '')
-        : 'Фото · ' + selected.textContent + ' · стили'
+        : 'Фото · ' + selected.textContent + ' · ' +
+          (Array.from(chips.querySelectorAll('[aria-pressed=true]'), n => n.dataset.chip).join(', ') || 'без стилей')
     }
     b.onclick = () =>
       openSheet(
@@ -216,6 +217,9 @@
         video() ? [[opts]] : [[opts], [chips, 'Добавить стиль в запрос']],
         b,
       )
+    new MutationObserver(update).observe(chips, {
+      subtree: true, attributes: true, attributeFilter: ['aria-pressed'],
+    })
     new MutationObserver(update).observe(opts, {
       subtree: true,
       attributes: true,

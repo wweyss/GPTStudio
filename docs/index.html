@@ -118,10 +118,15 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 .att .arm{position:absolute;top:50%;right:4px;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;padding:0;background:transparent;color:var(--muted);font-size:15px}
 .att.bad{border-color:#ff8a80}.att.bad small{color:#ff8a80}.att.busy{opacity:.6}
 dialog.attlb{max-width:94vw;max-height:90vh;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text)}dialog.attlb::backdrop{background:rgba(0,0,0,.6)}dialog.attlb img{display:block;max-width:100%;max-height:78vh;margin:0 auto 10px;border-radius:12px}
+#chips button[aria-pressed=true]{background:rgba(var(--ac),.22);border-color:var(--ac-hi);color:var(--text)}
+#chips button[aria-pressed=true]::before{content:"✓ ";color:var(--ac-hi)}
+#assist-result,#assist-status{scroll-margin-bottom:210px}
+#assist-result{padding-bottom:10px}
+#assist-output{width:100%;max-height:30vh;overflow:auto}
 </style>
 <script defer src="/gs-presets.js?v=2"></script>
 <script defer src="/gs-mobile.js?v=8"></script>
-<script defer src="/gs-studio.js?v=2"></script>
+<script defer src="/gs-studio.js?v=3"></script>
 <script defer src="/gs-library.js?v=6"></script>
 <link rel="stylesheet" href="themes.css?v=20261218-2">
 <link rel="icon" href="favicon.svg?v=4" type="image/svg+xml">
@@ -216,7 +221,14 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
 <p class="muted" id="ref-note" aria-live="polite"></p>
 <button type="button" class="outline" id="ref-switch" hidden></button>
 </div>
-<div id="gen-frame" hidden><span class="smalllabel">Стартовый кадр</span><label class="filepick" id="frame-pick" for="frame-file">+ Стартовый кадр</label><input class="sr" type="file" id="frame-file" accept="image/jpeg,image/png,image/webp"><div id="frame-prev"></div></div><div class="chips" id="chips" aria-label="Стили"><button data-chip="Фотореализм 8K">Фотореализм 8K</button><button data-chip="Кинематографичный свет">Кинематографичный свет</button><button data-chip="Аниме">Аниме</button><button data-chip="3D рендер">3D рендер</button></div><p class="feedback" id="prompt-error" role="alert" hidden></p></div><div class="box" id="gen-opts"><div id="opt-ratio"><span class="smalllabel">Формат изображения</span><div class="optrow" id="ratio-row" role="group" aria-label="Формат изображения"><button type="button" data-ratio="auto" aria-pressed="false">Авто</button><button type="button" data-ratio="1:1" aria-pressed="true">1:1</button><button type="button" data-ratio="4:5" aria-pressed="false">4:5</button><button type="button" data-ratio="3:4" aria-pressed="false">3:4</button><button type="button" data-ratio="4:3" aria-pressed="false">4:3</button><button type="button" data-ratio="16:9" aria-pressed="false">16:9</button><button type="button" data-ratio="9:16" aria-pressed="false">9:16</button></div></div><div id="opt-count"><span class="smalllabel">Количество фото</span><div class="optrow" id="count-row" role="group" aria-label="Количество фото"><button type="button" data-count="1" aria-pressed="true">1 шт.</button><button type="button" data-count="2" aria-pressed="false">2 шт.</button><button type="button" data-count="4" aria-pressed="false">4 шт.</button></div></div><div id="opt-video" hidden><span class="smalllabel">Длительность</span><div class="optrow" id="dur-row" role="group" aria-label="Длительность видео"><button type="button" data-dur="0" aria-pressed="true">По модели</button><button type="button" data-dur="20" aria-pressed="false">20 сек</button><button type="button" data-dur="30" aria-pressed="false">30 сек</button><button type="button" data-dur="60" aria-pressed="false">60 сек</button></div></div><p class="muted" id="opt-note" hidden></p></div><div class="box"><h3>✨ Помощник запросов</h3><p class="muted">Помощник улучшает только текст. Фото останутся в форме и не передаются помощнику. Помощник оплачивается отдельно по фактическому использованию; генерация запускается только после твоего подтверждения в чате.</p><label for="assist-model" class="smalllabel">Нейросеть помощника</label><select id="assist-model"></select><p id="assist-hint" class="selecthint" aria-live="polite"></p><button class="outline spaced" id="assist-go" style="width:100%">✨ Улучшить текст запроса</button></div><div class="notice"><span id="gen-note"></span> Оплата — с основного баланса. Описание передаётся сторонним AI-сервисам. Приложение можно закрыть. При ошибке монетки возвращаются.</div><button class="outline spaced" id="save-draft" style="width:100%">Сохранить как черновик</button></div>
+<div id="gen-frame" hidden><span class="smalllabel">Стартовый кадр</span><label class="filepick" id="frame-pick" for="frame-file">+ Стартовый кадр</label><input class="sr" type="file" id="frame-file" accept="image/jpeg,image/png,image/webp"><div id="frame-prev"></div></div><div class="chips" id="chips" aria-label="Стили"><button data-chip="Фотореализм 8K">Фотореализм 8K</button><button data-chip="Кинематографичный свет">Кинематографичный свет</button><button data-chip="Аниме">Аниме</button><button data-chip="3D рендер">3D рендер</button><span id="style-error" class="feedback" role="alert" hidden></span></div><p class="feedback" id="prompt-error" role="alert" hidden></p></div><div class="box" id="gen-opts"><div id="opt-ratio"><span class="smalllabel">Формат изображения</span><div class="optrow" id="ratio-row" role="group" aria-label="Формат изображения"><button type="button" data-ratio="auto" aria-pressed="false">Авто</button><button type="button" data-ratio="1:1" aria-pressed="true">1:1</button><button type="button" data-ratio="4:5" aria-pressed="false">4:5</button><button type="button" data-ratio="3:4" aria-pressed="false">3:4</button><button type="button" data-ratio="4:3" aria-pressed="false">4:3</button><button type="button" data-ratio="16:9" aria-pressed="false">16:9</button><button type="button" data-ratio="9:16" aria-pressed="false">9:16</button></div></div><div id="opt-count"><span class="smalllabel">Количество фото</span><div class="optrow" id="count-row" role="group" aria-label="Количество фото"><button type="button" data-count="1" aria-pressed="true">1 шт.</button><button type="button" data-count="2" aria-pressed="false">2 шт.</button><button type="button" data-count="4" aria-pressed="false">4 шт.</button></div></div><div id="opt-video" hidden><span class="smalllabel">Длительность</span><div class="optrow" id="dur-row" role="group" aria-label="Длительность видео"><button type="button" data-dur="0" aria-pressed="true">По модели</button><button type="button" data-dur="20" aria-pressed="false">20 сек</button><button type="button" data-dur="30" aria-pressed="false">30 сек</button><button type="button" data-dur="60" aria-pressed="false">60 сек</button></div></div><p class="muted" id="opt-note" hidden></p></div><div class="box"><h3>✨ Помощник запросов</h3><p class="muted">Помощник получает только текст и оплачивается отдельно по фактическому использованию. Выбери вариант здесь. Генерация начнётся только по кнопке «Сгенерировать».</p><label for="assist-model" class="smalllabel">Нейросеть помощника</label><select id="assist-model"></select><p id="assist-hint" class="selecthint" aria-live="polite"></p><button class="outline spaced" id="assist-go" style="width:100%">✨ Улучшить текст запроса</button>
+<p id="assist-status" class="muted" role="status"></p>
+<div id="assist-result" hidden>
+<label for="assist-output" class="smalllabel">Улучшенный запрос</label>
+<textarea id="assist-output" maxlength="1000" rows="5"></textarea>
+<button type="button" class="cta full spaced" id="assist-apply">Применить</button>
+<button type="button" class="outline full spaced" id="assist-dismiss">Оставить свой текст</button>
+</div></div><div class="notice"><span id="gen-note"></span> Оплата — с основного баланса. Описание передаётся сторонним AI-сервисам. Приложение можно закрыть. При ошибке монетки возвращаются.</div><button class="outline spaced" id="save-draft" style="width:100%">Сохранить как черновик</button></div>
 <div id="studio-chat" hidden><div class="box"><label class="smalllabel" for="text-select">Нейросеть</label><select id="text-select" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="text-select-pick"></div><p id="text-hint" class="selecthint" aria-live="polite"></p><p id="text-desc" class="muted"></p><p class="feedback" id="text-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><label for="text-prompt">Твой запрос</label><textarea id="text-prompt" maxlength="3000" rows="6" placeholder="Напиши вопрос или задачу"></textarea><div class="counter" id="text-count">0 / 3000</div><div id="text-att"><label class="filepick" id="att-pick" for="att-file">📎 Прикрепить фото или файл</label><input class="sr" id="att-file" type="file" multiple accept="image/jpeg,image/png,image/webp,.txt,.md,.csv,.json,.py,.js,.html,.pdf,.docx"><div class="attprev" id="att-prev"></div><p class="muted" id="att-note" aria-live="polite"></p><button type="button" class="outline" id="att-switch" hidden></button></div><p class="feedback" id="text-error" role="alert" hidden></p><button class="cta full" id="text-go">Отправить <svg><use href="#i-arrow"/></svg></button></div><div class="notice warning"><span id="text-note"></span> Запрос передаётся стороннему AI-сервису. Стоимость списывается по фактическому использованию.</div><div class="box"><p>Продолжай в Telegram: там действуют выбранная нейросеть, согласие на передачу данных и тестовые ограничения.</p><button class="outline spaced" data-bot="open_chat" style="width:100%">Открыть чаты в боте</button></div></div>
 <div id="studio-edit" hidden><div class="box"><label class="smalllabel" for="edit-tier">Уровень обработки</label><select id="edit-tier" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="edit-tier-pick"></div><p id="edit-hint" class="selecthint" aria-live="polite"></p><p class="feedback" id="edit-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><span class="smalllabel">Сценарий</span><div id="edit-presets" role="group" aria-label="Сценарий"></div><label for="edit-prompt">Что изменить</label><textarea id="edit-prompt" maxlength="500" rows="3" placeholder="Уточни задачу (необязательно)"></textarea><div class="counter" id="edit-count">0 / 500</div></div><div class="box"><span class="smalllabel">Фото (1 или 2)</span><div id="edit-previews"></div><label class="filepick" id="edit-pick" for="edit-files">📎 Добавить фото</label><input class="sr" type="file" id="edit-files" accept="image/*" multiple><p class="muted" id="edit-files-note">Добавь 1 или 2 фото (JPG, PNG, WEBP, до 10 МБ)</p><p class="feedback" id="edit-error" role="alert" hidden></p><button class="cta full spaced" id="edit-go" disabled>Отправить на правку</button></div><div class="notice">Оплата — с основного баланса. Фото передаются сторонним AI-сервисам. При ошибке монетки возвращаются.</div></div>
 <div id="studio-music" hidden>
@@ -329,6 +341,7 @@ function genCurrent(){const l=genList();return l.find(m=>m.slot===genKeys[genKin
 function textList(){return models.filter(m=>m.kind==='text'&&ready(m))}
 function textCurrent(){const l=textList();return l.find(m=>m.slot===textKey)||l[0]||null}
 function renderGen(){
+  syncStyles();
   const list=genList(),cur=genCurrent(),video=genKind()==='video';
   fillSelect('gen-select',list,cur);rich($('gen-hint'),hintFor(cur));
   $('gen-empty').hidden=!!list.length;
@@ -340,7 +353,7 @@ function renderGen(){
   const sel=$('assist-model'),keep=assistKey||sel.value,texts=textList();sel.replaceChildren();
   for(const m of texts){const o=document.createElement('option');o.value=m.slot;o.textContent=m.name+' • '+priceLabel(m);sel.append(o)}
   sel.value=texts.some(m=>m.slot===keep)?keep:(texts.find(m=>m.slot==='primary')||texts.find(m=>m.slot==='gemini')||texts[0]||{}).slot||'';assistKey=sel.value;rich($('assist-hint'),hintFor(texts.find(m=>m.slot===sel.value)));
-  $('assist-go').disabled=!cur||!texts.length;
+  $('assist-go').disabled=assistantBusy||!cur||!texts.length;
   const go=$('gen-go');go.disabled=!cur;rich(go,cur?'Сгенерировать · '+cur.price+' '+COIN+(studioItems?'':' (результат придёт в чат)'):'Сгенерировать');
   $('prompt-count').textContent=$('prompt').value.length+' / 1000';
   if(!studioItems||video)renderGenOpts();
@@ -533,7 +546,7 @@ function addReferences(files){
   genKeys.image=model.slot;
   return true
 }
-function sendGenerate(){const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;
+function sendGenerate(){if(assistantBusy)return showToast('Дождись ответа помощника.');if(!$('assist-result').hidden){$('assist-result').scrollIntoView?.({block:'center'});return showToast('Выбери вариант запроса перед запуском.')}const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;
   if(studioItems){
     const video=genKind()==='video',segment=longSlot(cur);
     if(video&&genDur&&!segment)return showToast('Выбери стандартную длину видео.');
@@ -563,10 +576,67 @@ function sendGenerate(){const prompt=validText('prompt','prompt-error','Снач
     }
   }
   if(extGen())return openWebStudio(prompt,cur);if(webReady())return submitWeb({action:'generate',model:cur.slot,prompt,...(genKind()==='image'?{ratio:genRatio}:{})},[],{button:$('gen-go'),models:[cur.slot]});if(genKind()==='image'&&genRatio!=='1:1'){showToast('Для выбора формата открой Mini App из меню бота.');return}send({action:'generate',type:genKind()==='video'?'video':'photo',model:cur.slot,prompt},{rid:true,button:$('gen-go'),done:'Задача отправлена в чат!',close:true})}
-function sendEnhance(){const idea=validText('prompt','prompt-error','Сначала опиши идею — помощник доработает её.'),cur=genCurrent();if(!idea)return showToast('Сначала напиши идею в поле «Твоя идея».');
-  if(!cur||!$('assist-model').value)return showToast('Сейчас помощник недоступен.');
-  if(isWeb()&&!webReady()&&!webappAuth())return sessionNotice();
-  if(webReady())return submitWeb({action:'enhance_prompt',model:$('assist-model').value,target_model:cur.slot,prompt:idea},[],{button:$('assist-go'),models:[cur.slot,$('assist-model').value]});send({action:'enhance_prompt',target_type:genKind()==='video'?'video':'photo',target_model:cur.slot,text_model:$('assist-model').value,idea},{rid:true,button:$('assist-go'),done:'Помощник работает — запрос придёт в чат!',close:true})}
+let assistantBusy=false,assistantSource='';
+function assistStatus(text){
+  $('assist-status').textContent=text
+}
+async function sendEnhance(){
+  if(assistantBusy||webSubmitting||!$('assist-result').hidden)return;
+  const idea=validText('prompt','prompt-error','Сначала опиши идею — помощник доработает её.');
+  if(!idea)return showToast('Сначала напиши идею в поле «Твоя идея».');
+  const cur=genCurrent(),model=$('assist-model').value,auth=httpAuth();
+  if(!auth)return sessionNotice();
+  if(!catalogConfirmed||!cur||!has(META,cur.slot)||!textList().some(m=>m.slot===model))return showToast('Сейчас помощник недоступен.');
+  const fields={action:'enhance_prompt',model,target_model:cur.slot,prompt:idea,delivery:'inline'};
+  const btn=$('assist-go');
+  assistantBusy=true;btn.disabled=true;btn.textContent='Улучшаю…';
+  assistStatus('Готовлю вариант. Текст и фото останутся в форме.');
+  try{
+    const fp=await pendingFingerprint(fields,[],auth);
+    let pending=getPending(fp);
+    if(pending&&Date.now()-pending.at>=3600000){
+      assistStatus('Статус старого запроса неизвестен. Проверь баланс перед новой попыткой.');return
+    }
+    if(!pending){pending={id:requestId(),at:Date.now()};storePending(fp,pending)}
+    for(let i=0;i<60;i++){
+      const fd=new FormData();
+      fd.append('initData',auth.init_data||'');if(auth.token)fd.append('token',auth.token);
+      fd.append('request_id',pending.id);
+      for(const [k,v] of Object.entries(fields))fd.append(k,k==='delivery'&&pending.accepted?'status':v);
+      const r=await fetch(WEBPATH,{method:'POST',body:fd});
+      const j=await r.json();
+      if(r.status===401){expireAuth();assistStatus('Сессия истекла. Исходный текст сохранён в форме.');return}
+      if((r.status===202&&j.pending)||j.code==='request_already_accepted'){
+        pending.accepted=true;storePending(fp,pending);
+        await new Promise(resolve=>setTimeout(resolve,i<4?1500:3000));continue
+      }
+      if(!r.ok||!j.ok){
+        if(r.status===200||[400,402,403,404,409,413,415,422].includes(r.status))clearPending(fp);
+        assistStatus(j.error||'Не удалось улучшить текст. Исходный запрос сохранён.');return
+      }
+      if(typeof j.prompt!=='string'||!j.prompt.trim()||j.prompt.length>1000)throw Error();
+      clearPending(fp);assistantSource=idea;
+      btn.hidden=true;$('assist-output').value=j.prompt;$('assist-result').hidden=false;
+      assistStatus('Вариант готов. Списано: '+j.credits+' '+COIN+'. Можно отредактировать перед применением.');
+      if(view==='studio'&&$('prompt').value.trim()===idea)$('assist-result').scrollIntoView?.({block:'nearest'});
+      if(typeof document.visibilityState==='string')setTimeout(()=>loadServerProfile(),1500);
+      return
+    }
+    assistStatus('Ответ задерживается. Нажми ещё раз для проверки того же запроса.')
+  }catch(e){assistStatus('Не получили ответ. Нажми ещё раз с тем же текстом для проверки запроса.')}
+  finally{assistantBusy=false;btn.disabled=authExpired||!genCurrent()||!textList().length||!has(META,genCurrent().slot);btn.textContent='✨ Улучшить текст запроса'}
+}
+function dismissAssistant(){
+  $('assist-go').hidden=false;$('assist-result').hidden=true;$('assist-output').value='';assistStatus('')
+}
+$('assist-dismiss').addEventListener('click',dismissAssistant);
+$('assist-apply').addEventListener('click',()=>{
+  const text=$('assist-output').value.trim(),input=$('prompt');
+  if(!text||text.length>1000)return assistStatus('Введите от 1 до 1000 символов.');
+  if(input.value.trim()!==assistantSource&&!confirm('Заменить изменённый текст в поле «Твоя идея»?'))return;
+  input.value=text;input.dispatchEvent(new Event('input'));dismissAssistant();
+  input.scrollIntoView?.({block:'center'})
+});
 const ATT_DOC=/\.(txt|md|csv|json|py|js|html|pdf|docx)$/i,ATT_IMG=/\.(jpe?g|png|webp)$/i,ATT_MAX=4,DOC_MAX=5*1024*1024;
 function attKind(f){return /^image\/(jpeg|png|webp)$/.test(f.type)||(!f.type&&ATT_IMG.test(f.name))?'image':ATT_DOC.test(f.name||'')?'doc':null}
 function attSize(n){return n>=1048576?(n/1048576).toFixed(1)+' МБ':Math.max(1,Math.round(n/1024))+' КБ'}
@@ -639,7 +709,7 @@ function renderGenOpts(){const video=genKind()==='video',ext=extGen();$('opt-cou
     $('gen-note').textContent=video?(cur.audio?'Видео со звуком':'Видео без звука'):'Формат · '+genRatio;
     const cost=video?(genDur?segment.price*genDur/10:cur.price):(cur.refprices?.[genRefs.length]??cur.price)*genCount;
     rich($('gen-go'),'Сгенерировать · '+cost+' '+COIN);
-    $('assist-go').disabled=!has(META,cur.slot)||!textList().length;
+    $('assist-go').disabled=assistantBusy||!has(META,cur.slot)||!textList().length;
     return
   }
   const n=$('opt-note');n.hidden=!ext&&!video;n.textContent=ext?'Черновик перенесётся в веб-студию после входа через тот же Telegram. Проверь модель и цену перед запуском. Длинные видео: HappyWan и Seedance.':'Стандартная длина определяется моделью и указана в её описании. Длинные видео и стартовый кадр — в веб-студии.';
@@ -652,7 +722,22 @@ $('frame-file').addEventListener('change',e=>{const f=e.target.files&&e.target.f
 $('gen-go').addEventListener('click',sendGenerate);$('assist-go').addEventListener('click',sendEnhance);$('text-go').addEventListener('click',sendText);
 $('save-draft').addEventListener('click',()=>{const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.');if(!prompt)return;drafts.unshift({prompt,type:genKind()});drafts=drafts.slice(0,20);showToast('Черновик сохранён без списания '+COIN);showView('history')});
 $('clear-drafts').addEventListener('click',()=>{drafts=[];renderDrafts();showToast('Черновики очищены')});
-$('prompt').addEventListener('input',()=>{$('prompt-error').hidden=true;$('prompt-count').textContent=$('prompt').value.length+' / 1000'});
+function syncStyles(){
+  const parts=$('prompt').value.split(',').map(x=>x.trim().toLowerCase());
+  document.querySelectorAll('#chips [data-chip]').forEach(b=>b.setAttribute('aria-pressed',String(parts.includes(b.dataset.chip.toLowerCase()))));
+  $('style-error').hidden=true
+}
+function toggleStyle(style){
+  const input=$('prompt'),v=input.value,parts=v.split(',');
+  const keep=parts.filter(x=>x.trim().toLowerCase()!==style.toLowerCase());
+  const next=keep.length!==parts.length?keep.join(',').trimStart():v.trimEnd()+(v.trim()?(v.trimEnd().endsWith(',')?' ':', '):'')+style;
+  if(next.length>1000){
+    $('style-error').textContent='Для стиля не хватает места. Сократи запрос.';
+    $('style-error').hidden=false;return
+  }
+  input.value=next;input.dispatchEvent(new Event('input'))
+}
+$('prompt').addEventListener('input',()=>{syncStyles();$('prompt-error').hidden=true;$('prompt-count').textContent=$('prompt').value.length+' / 1000'});
 $('text-prompt').addEventListener('input',()=>{$('text-error').hidden=true;$('text-count').textContent=$('text-prompt').value.length+' / 3000'});
 $('assist-model').addEventListener('change',()=>{assistKey=$('assist-model').value;rich($('assist-hint'),hintFor(textList().find(m=>m.slot===assistKey)))});
 $('gen-select').addEventListener('change',()=>{genKeys[genKind()]=$('gen-select').value;renderGen()});
@@ -670,7 +755,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   if(b.dataset.model){openModel(b.dataset.model);return}
   if(b.dataset.draft){const x=drafts[Number(b.dataset.draft)];if(x){$('prompt').value=x.prompt;setTool(x.type==='video'?'video':'image');showView('studio')}return}
   if(b.id==='bonus-filter'){bonusOnly=!bonusOnly;renderFilter();return}
-  if(b.dataset.chip){const t=$('prompt'),v=t.value.trim(),n=(v?v+', ':'')+b.dataset.chip;t.value=n.slice(0,1000);t.dispatchEvent(new Event('input'));t.focus();return}
+  if(b.dataset.chip){toggleStyle(b.dataset.chip);return}
   if(b.dataset.view)showView(b.dataset.view);if(b.dataset.tool)setTool(b.dataset.tool);
   if(b.dataset.filter){filter=b.dataset.filter;renderFilter()}
   if(b.dataset.bot)send({action:b.dataset.bot})});

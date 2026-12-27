@@ -2182,7 +2182,7 @@ def draft_buttons(ident, price):
         [types.InlineKeyboardButton(text="❌ Отмена", callback_data=f"dg:{ident}:x")]])
 
 
-async def run_enhance(message, uid, p):
+async def run_enhance(message, uid, p, *, inline=None):
     """Isolated, history-free prompt helper: charged by actual usage; generation is a separate paid step."""
     config = mc.TEXT_BY_KEY[p["text_model"]]
     target = mc.ALL[p["target_model"]]
@@ -2205,11 +2205,16 @@ async def run_enhance(message, uid, p):
 
         async def call():
             result = await generate_with_usage(ai_config, q.model, "fast", [], p["idea"], system=system, max_tokens=600, chain=mc.text_chain(config))
+            if inline and (not result.text.strip() or len(result.text.encode("utf-16-le")) // 2 > MAX_MEDIA_PROMPT):
+                raise AIError("Не удалось составить запрос до 1000 символов. Сократи идею.")
             if len(result.text) > MAX_MEDIA_PROMPT:
                 raise AIError("Помощник составил слишком длинный промпт. Попробуй сократить идею.")
             return result
 
         async def deliver(result, final, balance_after):
+            if inline:
+                await inline(result.text, final)
+                return
             ident = await request_store.put("draft", uid, {
                 "type": p["target_type"], "model": target.key, "prompt": result.text, "idea": p["idea"], "price": tq.credits})
             await message.answer(
@@ -2405,6 +2410,36 @@ async def web_triage(system, prompt):
     return result.text
 
 
+class MiniPromptReply:
+    """Collect paid_text notices locally. Never send a Telegram message."""
+
+    def __init__(self):
+        self.error = "Не удалось улучшить запрос. Исходный текст сохранён."
+
+    async def answer(self, text, **kwargs):
+        if not text.startswith("⏳"):
+            self.error = text
+
+
+async def inline_enhance(uid, ident, params):
+    reply = MiniPromptReply()
+    delivered = False
+
+    async def deliver(text, credits):
+        nonlocal delivered
+        # Persist before capture. A storage failure follows paid_text's refund path.
+        await request_store.save_enhancement(uid, ident, {"ok": True, "prompt": text, "credits": credits})
+        delivered = True
+
+    try:
+        await run_enhance(reply, uid, params, inline=deliver)
+    except Exception:
+        logging.getLogger(__name__).exception("Mini App prompt helper failed")
+    finally:
+        if not delivered:
+            await request_store.save_enhancement(uid, ident, {"ok": False, "error": reply.error})
+
+
 async def web_submit(uid, form):
     """Validate and start one Mini App job. Prices, availability and balance are checked here on the server and again
     inside Reserve -> API -> Capture / Refund; the client only names a model and a scenario."""
@@ -2417,6 +2452,19 @@ async def web_submit(uid, form):
         if account is None:
             return 403, {"ok": False, "error": "Сначала отправь боту /start."}
         return await telegram_jobs.submit(account, form, telegram_id=uid)
+    inline = form.get("_enhance_delivery") if form["action"] == "enhance_prompt" else None
+    if inline:
+        tid = uid
+        if telegram_jobs is not None:
+            uid = await db.telegram_account(tid)
+            if uid is None:
+                return 403, {"ok": False, "error": "Сначала отправь боту /start."}
+        ident = f"{tid}:{form['request_id']}"
+        cached = await request_store.peek("enhancement", uid, ident)
+        if cached is not None:
+            return (202 if cached.get("pending") else 200), cached
+        if inline == "status":
+            return 404, {"ok": False, "error": "Результат недоступен. Проверь баланс перед новым запросом."}
     row = await db.balances(uid)
     if not row:
         return 403, {"ok": False, "error": "Сначала отправь боту /start."}
@@ -2471,6 +2519,15 @@ async def web_submit(uid, form):
         return 503, {"ok": False, "error": "Сервис обновляется. Повтори запрос после восстановления связи."}
     if not await db.claim_request(uid, form["request_id"]):
         return 409, {"ok": False, "code": "request_already_accepted", "error": "Этот запрос уже принят."}
+    if inline:
+        pending = {"ok": True, "pending": True}
+        await request_store.save_enhancement(uid, ident, pending)
+        params = {"target_type": "photo" if target.kind == "image" else "video",
+                  "target_model": target.key, "text_model": spec.key, "idea": prompt}
+        task = asyncio.create_task(inline_enhance(uid, ident, params))
+        web_tasks.add(task)
+        task.add_done_callback(web_tasks.discard)
+        return 202, pending
     if action == "photo_edit":
         async def work(chat):
             await run_edit(chat, uid, form["edit_preset"], form["images"], prompt, form["edit_tier"])
