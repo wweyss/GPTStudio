@@ -1236,6 +1236,7 @@ body.collapsed .ustage.bgon>.lshow.bgblur,body.collapsed .ustage.bgon::before{le
 .lib .lgrid:not(.lview-list)>*:not(.lcell){grid-column:1/-1}
 .lib .lgrid:not(.lview-list) .lcell,body.libmode .lib .lgrid:not(.lview-list) .lcell,.lib .lgrid:not(.lview-list) .lcell.lbatch{min-height:0;height:100%;aspect-ratio:auto;border-radius:16px;overflow:hidden;border:0;background:#141416}
 .lib .lgrid:not(.lview-list) .lcell.lbatch .bgrid{height:100%}
+.lib .lgrid:not(.lview-list) .lcell:not(.lbatch)>img,.lib .lgrid:not(.lview-list) .lcell:not(.lbatch)>video{object-fit:contain}
 body[data-active-view=trends] .tmas:not(.twall) .tmc{margin:0;height:100%;border-radius:16px;overflow:hidden;break-inside:auto}
 body[data-active-view=trends] .tmas:not(.twall) .tmw{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto!important}
 .lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+1),body[data-active-view=trends] .tmas:not(.twall)>.tmc:nth-child(9n+1),.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+8),body[data-active-view=trends] .tmas:not(.twall)>.tmc:nth-child(9n+8){grid-row:span 2}
@@ -4247,7 +4248,9 @@ function libraryView(v){let tab='lib',q='',kind='visual',order='new',fold='';win
    const fresh=d.items.filter(j=>j.action!=='text_request'),byId=new Map(items.map(e=>[String(e.j.id),e]));
    const mk=j=>{cell(j);return items.pop()};
    fresh.forEach(j=>{const e=byId.get(String(j.id));if(!e||e.j.status===j.status)return;const n=mk(j),i=items.indexOf(e);e.c.replaceWith(n.c);if(i>=0)items.splice(i,1,n);if(selected.delete(e)){selected.add(n);syncPick(n)}if(lastEnt===e)lastEnt=n});
-   const add=fresh.filter(j=>!byId.has(String(j.id)));
+   // после «В корзину» сервер отдаёт в первых 24 ещё и более старую работу — её не подмешиваем наверх
+   const oldest=order==='new'&&items.length?Math.min(...items.map(e=>Date.parse(e.j.created_at)||Infinity)):0;
+   const add=fresh.filter(j=>!byId.has(String(j.id))&&!(order==='new'&&items.length&&(Date.parse(j.created_at)||0)<=oldest));
    if(add.length&&(order==='new'||!more.children.length)){[...grid.children].forEach(n=>{if(!n.classList.contains('lcell'))n.remove()});
     if(order==='new'){add.slice().reverse().forEach(j=>{const n=mk(j);grid.prepend(n.c);items.unshift(n)})}
     else add.forEach(j=>{const n=mk(j);grid.append(n.c);items.push(n)});
