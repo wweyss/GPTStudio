@@ -210,28 +210,50 @@ REEL_SIZES = {"9:16": (1080, 1920), "16:9": (1920, 1080)}
 CROSSFADE_SECONDS = 0.5
 
 
-async def join_clips(paths: list[str], out_path: str, ratio: str, crossfade: bool = False) -> None:
+async def join_clips(paths: list[str], out_path: str, ratio: str, crossfade: bool = False, trims: list | None = None) -> None:
     """Scene clips of different models (other sizes / codecs) -> one MP4 of the reel size. Every clip is scaled and padded to the
-    frame, optionally with a short crossfade between scenes. Sound is kept only when EVERY clip has it. Inputs are never modified."""
+    frame, optionally with a short crossfade between scenes. Sound is kept only when EVERY clip has it. Inputs are never modified.
+    `trims[n]` = None (whole clip) or the keep-segments [(start, end), ...] of clip n, clamped to its real length."""
     if len(paths) < 2 or ratio not in REEL_SIZES:
         raise StitchError("nothing to join")
     infos = [await probe(p) for p in paths]
     if not all(i["video"] and i["duration"] > 0 for i in infos):
         raise StitchError("unreadable clip")
-    fade = CROSSFADE_SECONDS if crossfade and min(i["duration"] for i in infos) > 2 * CROSSFADE_SECONDS else 0
+    pieces = []   # (input index, start, end, trimmed)
+    for n, info in enumerate(infos):
+        t = trims[n] if trims and n < len(trims) else None
+        segs = [(max(0.0, float(a)), min(info["duration"], float(b))) for a, b in t] if t else [(0.0, info["duration"])]
+        segs = [(a, b) for a, b in segs if b - a >= 0.3]
+        if not segs:
+            raise StitchError("trim too short")
+        pieces += [(n, a, b, bool(t)) for a, b in segs]
+    durations = [b - a for _, a, b, _ in pieces]
+    fade = CROSSFADE_SECONDS if crossfade and min(durations) > 2 * CROSSFADE_SECONDS else 0
     sound = all(i["audio"] for i in infos)
     width, height = REEL_SIZES[ratio]
     parts, args = [], []
+    uses = {n: sum(1 for p in pieces if p[0] == n) for n in range(len(paths))}
     for n, path in enumerate(paths):
         args += ["-i", path]
-        parts.append(f"[{n}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
-                     f"setsar=1,fps={REEL_FPS},format=yuv420p[v{n}]")
+        if uses[n] > 1:
+            parts.append(f"[{n}:v]split={uses[n]}" + "".join(f"[sv{n}_{k}]" for k in range(uses[n])))
+            if sound:
+                parts.append(f"[{n}:a]asplit={uses[n]}" + "".join(f"[sa{n}_{k}]" for k in range(uses[n])))
+    seen = {}
+    for idx, (n, start, end, trimmed) in enumerate(pieces):
+        k = seen[n] = seen.get(n, -1) + 1
+        vin, ain = (f"[sv{n}_{k}]", f"[sa{n}_{k}]") if uses[n] > 1 else (f"[{n}:v]", f"[{n}:a]")
+        cut = f"trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS," if trimmed else ""
+        parts.append(f"{vin}{cut}scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
+                     f"setsar=1,fps={REEL_FPS},format=yuv420p[v{idx}]")
         if sound:
-            parts.append(f"[{n}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a{n}]")
+            acut = f"atrim=start={start:.3f}:end={end:.3f},asetpts=PTS-STARTPTS," if trimmed else ""
+            parts.append(f"{ain}{acut}aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a{idx}]")
+    count = len(pieces)
     if fade:
         video, audio, passed = "v0", "a0", 0.0
-        for n in range(1, len(paths)):
-            passed += infos[n - 1]["duration"] - fade   # start of the n-th transition on the joined timeline
+        for n in range(1, count):
+            passed += durations[n - 1] - fade   # start of the n-th transition on the joined timeline
             parts.append(f"[{video}][v{n}]xfade=transition=fade:duration={fade}:offset={passed:.3f}[x{n}]")
             video = f"x{n}"
             if sound:
@@ -239,12 +261,12 @@ async def join_clips(paths: list[str], out_path: str, ratio: str, crossfade: boo
                 audio = f"y{n}"
     else:
         video, audio = "vv", "aa"
-        inputs = "".join(f"[v{n}]" + (f"[a{n}]" if sound else "") for n in range(len(paths)))
-        parts.append(f"{inputs}concat=n={len(paths)}:v=1:a={1 if sound else 0}[vv]" + ("[aa]" if sound else ""))
+        inputs = "".join(f"[v{n}]" + (f"[a{n}]" if sound else "") for n in range(count))
+        parts.append(f"{inputs}concat=n={count}:v=1:a={1 if sound else 0}[vv]" + ("[aa]" if sound else ""))
     maps = ["-map", f"[{video}]"] + (["-map", f"[{audio}]"] if sound else ["-an"])
     await _ffmpeg("-y", *args, "-filter_complex", ";".join(parts), *maps, "-c:v", "libx264", "-pix_fmt", "yuv420p",
                   *(["-c:a", "aac"] if sound else []), "-movflags", "+faststart", "-f", "mp4", out_path,
-                  timeout=REEL_FFMPEG_TIMEOUT * len(paths))
+                  timeout=REEL_FFMPEG_TIMEOUT * count)
     if not os.path.isfile(out_path) or os.path.getsize(out_path) <= 0:
         raise StitchError("empty output")
 REEL_FPS = 30
