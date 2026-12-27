@@ -302,7 +302,7 @@ class AssistantTests(Base):
         for part in ("Помощник: DeepSeek V4", "Кот-астронавт", "Списано", "Баланс", "Nano Banana Lite"):
             self.assertIn(part, text)
         data = buttons(self.msg)
-        self.assertEqual([d.split(":")[2] for d in data], ["go", "cp", "x"])
+        self.assertEqual([d.split(":")[2] for d in data], ["cp", "x"])
         self.assertTrue(all(len(d.encode()) <= 64 for d in data))
         self.assertNotIn("Кот", "".join(data))
 
@@ -332,25 +332,24 @@ class AssistantTests(Base):
         self.db.events.clear()
         return buttons(self.msg)[0].split(":")[1]
 
-    async def test_go_generates_once_with_shown_price(self):
+    async def test_old_go_never_generates_without_references(self):
         ident = await self.make_draft()
-        price = (await mc.quote(mc.ALL["flux"])).credits
-        with patch.object(main, "generate_image", AsyncMock(return_value=ImageResult(b"png"))) as gen:
-            await self.tap(f"dg:{ident}:go")
-            self.assertEqual(gen.await_args.args[2], "готовый промпт")
-            self.assertEqual(self.db.events[0], ("reserve", price, True))
-            cb = await self.tap(f"dg:{ident}:go")  # double tap / redelivery
-            self.assertTrue(cb.answer.await_args.kwargs["show_alert"])
-            gen.assert_awaited_once()
-        self.msg.answer_photo.assert_awaited_once()
+        with patch.object(main, "generate_image", AsyncMock()) as gen:
+            for _ in range(2):
+                cb = await self.tap(f"dg:{ident}:go")
+                self.assertTrue(cb.answer.await_args.kwargs["show_alert"])
+                self.assertIn("не запущена", cb.answer.await_args.args[0])
+            gen.assert_not_awaited()
+        self.msg.answer_photo.assert_not_awaited()
+        self.assertEqual(self.db.events, [])
 
-    async def test_video_draft_uses_video_pipeline(self):
+    async def test_old_video_go_cannot_drop_the_start_frame(self):
         ident = await self.make_draft("seedance", "video")
-        from ai_provider import VideoResult
-        with patch.object(main, "generate_video", AsyncMock(return_value=VideoResult(b"mp4", Decimal("0.4")))) as gen:
+        with patch.object(main, "generate_video", AsyncMock()) as gen:
             await self.tap(f"dg:{ident}:go")
-        self.assertEqual(gen.await_args.args[1:3], ("готовый промпт", "bytedance/seedance-2.5"))
-        self.msg.answer_video.assert_awaited_once()
+            gen.assert_not_awaited()
+        self.msg.answer_video.assert_not_awaited()
+        self.assertEqual(self.db.events, [])
 
     async def test_foreign_cancelled_and_expired_drafts(self):
         ident = await self.make_draft()
@@ -365,16 +364,15 @@ class AssistantTests(Base):
             gen.assert_not_awaited()
         self.assertEqual(self.db.events, [])
 
-    async def test_price_increase_requires_new_confirmation(self):
+    async def test_old_go_cannot_reissue_a_paid_button_after_price_increase(self):
         ident = await self.make_draft()
-        shown = (await mc.quote(mc.ALL["flux"])).credits
+        self.msg.answer.reset_mock()
         with patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(900))), patch.object(main, "generate_image", AsyncMock()) as gen:
             await self.tap(f"dg:{ident}:go")
             gen.assert_not_awaited()
         self.assertEqual(self.db.events, [])
-        new_buttons = buttons(self.msg)
-        self.assertNotEqual(new_buttons[0].split(":")[1], ident)
-        self.assertGreater(int(self.msg.answer.await_args.kwargs["reply_markup"].inline_keyboard[0][0].text.split("🪙")[1].split(")")[0]), shown)
+        self.msg.answer.assert_not_awaited()
+        self.assertIsNotNone(await request_store.peek("draft", 7, ident))
 
     async def test_copy_does_not_consume_the_draft(self):
         ident = await self.make_draft()
