@@ -2813,8 +2813,8 @@ def start_ai_radar(bot):
     """Free release radar (ai_radar.py): off unless AI_RADAR_ENABLED and ADMIN_CHAT_ID are set."""
     if not ai_radar.enabled():
         return None
-    target = ai_radar.chat_id()
-    return asyncio.create_task(ai_radar.monitor_loop(lambda text: bot.send_message(target, text, parse_mode="HTML", disable_web_page_preview=True)))
+    target, extra = ai_radar.destination("radar")
+    return asyncio.create_task(ai_radar.monitor_loop(lambda text: bot.send_message(target, text, parse_mode="HTML", disable_web_page_preview=True, **extra)))
 
 
 ad_agent_ref = post_agent_ref = None

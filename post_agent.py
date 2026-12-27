@@ -32,7 +32,7 @@ POST_SYSTEM = (
 
 
 def enabled():
-    return ad_agent._on("POST_AGENT_ENABLED") and ai_radar.chat_id() is not None
+    return ad_agent._on("POST_AGENT_ENABLED") and ai_radar.destination("post")[0] is not None
 
 
 def state_path():
@@ -108,7 +108,8 @@ class PostAgent:
 
     async def _send(self, text, markup=None, *, plain=False):
         try:
-            return await self.bot.send_message(ai_radar.chat_id(), text, reply_markup=markup, **({} if plain else {"parse_mode": "HTML"}))
+            target, extra = ai_radar.destination("post")
+            return await self.bot.send_message(target, text, reply_markup=markup, **extra, **({} if plain else {"parse_mode": "HTML"}))
         except Exception:
             log.warning("post agent message was not delivered", exc_info=True)
 
