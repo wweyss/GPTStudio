@@ -137,6 +137,10 @@ with sync_playwright() as pw:
             else:
                 dock.wait_for()
                 assert dock.locator('button').count()==5
+                library = dock.get_by_role('button', name='Библиотека', exact=True)
+                assert library.locator('svg use').get_attribute('href')=='#i-bookshelf'
+                assert library.evaluate("b=>b.querySelector('svg').getBBox().width>0")
+                assert dock.locator('[data-slot=studio]').evaluate('b=>Math.abs(b.getBoundingClientRect().left+b.offsetWidth/2-innerWidth/2)<1')
                 assert dock.evaluate('d=>[...d.children].every(b=>b.offsetHeight>=44&&b.offsetWidth>=44&&b.scrollWidth<=b.offsetWidth+1)')
         if name=='index':
             tap('trends')
@@ -153,6 +157,8 @@ with sync_playwright() as pw:
                 tap(slot)
                 active(slot)
                 assert page.locator('#view-'+slot).is_visible()
+                if slot=='history':
+                    assert page.locator('#view-history h1').inner_text()=='Библиотека'
             tap('trends')
             page.set_viewport_size({'width':960,'height':800})
             page.locator('.bottom [data-view=models]').wait_for()
