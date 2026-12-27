@@ -3441,6 +3441,27 @@ function lbZoom(media,pill,swipe){const MIN=1,MAX=4,P=new Map();let img=null,s=1
   g=null;pinch=null};
  media.addEventListener('pointerup',end);media.addEventListener('pointercancel',e=>{P.clear();g=null;pinch=null});
  return{attach(n){img=n||null;s=1;x=0;y=0;g=null;last=null;pinch=null;P.clear();pill.hidden=!img;if(img)paint();else{media.classList.remove('zm','zt')}}}}
+async function refineImage(j,i,dlg){
+ const model=studioModels('images').find(m=>m.key===j.model&&!m.unavailable&&!m.soon);
+ if(!model)return toast('Исходная модель недоступна');
+ const old=state.sent[j.id],files=[],max=model.ref?(model.maxrefs||1):0;
+ const read=async url=>{
+  const r=await fetch(url,{credentials:'same-origin'});
+  if(!r.ok)throw Error();
+  const b=await r.blob();
+  if(!/^image\/(jpeg|png|webp)$/.test(b.type)||b.size>10485760)throw Error();
+  return new File([b],'ref.'+b.type.split('/')[1],{type:b.type})
+ };
+ if(max)try{files.push(await read(dlUrl(j,0,i)))}catch{return toast('Результат недоступен для вложения')}
+ const n=Math.max(old?.files?.length||0,j.input_refs||0);
+ for(let k=0;k<n&&files.length<max;k++){
+  try{files.push(old?.files?.[k]||await read('/api/history/'+encodeURIComponent(j.id)+'/input/'+k))}catch{break}
+ }
+ if(!dlg.open)return;
+ if(!confirm((!max?'Модель принимает только текст. ':files.length-1<n?'Часть исходных фото недоступна или превышает лимит. ':'')+'Заменить текущий черновик фото? Добавьте пожелания и проверьте цену в студии.'))return;
+ state.drafts.images={model:j.model,prompt:j.prompt||'',files,preset:'',rid:null,...(old?{ratio:old.ratio,count:old.count}:{})};
+ dlg.close();usePrompt(j)
+}
 function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'mdlg glassdlg lib-dlg lbox','aria-label':'Просмотр работы'});let files=j.files||[],hideCb=onHide;let cur=Math.min(Math.max(0,idx),Math.max(0,files.length-1));
  const media=el('div',{className:'lmedia'}),dim=el('span',{className:'lib-dim'}),zpill=el('div',{className:'lib-zoom',role:'group','aria-label':'Масштаб'});let swipeGo=null;const zoom=lbZoom(media,zpill,d=>{if(swipeGo)swipeGo(d)});
  const dl=el('button',{type:'button',className:'lib-dl',textContent:'Скачать',onclick:()=>downloadWork(j,cur)});
@@ -3458,6 +3479,7 @@ function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'mdlg
   else if(f&&f.mime.startsWith('image/')){const im=el('img',{src:dlUrl(j,1,i),alt:'Результат',className:'zoomable',draggable:false});im.onload=()=>{dim.textContent=im.naturalWidth+'×'+im.naturalHeight;zoom.attach(im)};media.append(im);zoom.attach(im)}else{zoom.attach(null);if(f&&f.mime.startsWith('video/'))media.append(el('video',{src:dlUrl(j,1,i),controls:true,preload:'metadata'}));else if(f&&f.mime.startsWith('audio/')){if(window.GSMusic){const tl=trackList(j),pc=GSMusic.playerCard(gpEngine(()=>tl,media),{});pc.classList.add('lb-pc');media.append(pc)}else media.append(audioPlayer(j,{preload:'metadata'}))}}
   dl.hidden=!f;const isImg=!!(f&&f.mime.startsWith('image/'));photoOnly.forEach(b=>b.hidden=!isImg);if(strip)strip.querySelectorAll('button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))};
  const act=el('div',{className:'pact lib-pills'},ib('q','redo','Повторить запрос',()=>{dlg.close();usePrompt(j)}),cpb),act2=el('div',{className:'pact lib-pills2'});
+ if(jobSection(j)==='images')act.append(el('button',{type:'button',className:'btn sm',textContent:'Доработать',onclick:()=>refineImage(j,cur,dlg)}));
  const side=el('div',{className:'lib-side'});
  const fill=()=>{strip=files.length>1&&!files.some(x=>x.mime.startsWith('audio/'))?el('div',{className:'sortbar',role:'group','aria-label':'Фото'}):null;stripSlot.replaceChildren();
   if(strip){files.forEach((f,i)=>strip.append(el('button',{type:'button',textContent:'Фото '+(i+1),'aria-pressed':'false',onclick:()=>show(i)})));stripSlot.append(strip)}
@@ -4350,8 +4372,8 @@ function reviewPlate(j){const b=el('button',{type:'button',className:'cvpill cvr
  return el('div',{className:'cvwait cvreview',role:'status'},el('span',{className:'cvspin','aria-hidden':'true'}),el('span',{className:'cvrev-t',textContent:'Генерация занимает больше обычного. Если результат так и не появился, отправьте задачу на ручную проверку — мы проверим статус у провайдера и вернём монетки или прикрепим готовый файл'}),b)}
 const reportable=j=>!!j&&(j.status==='failed'||j.status==='needs_review'||j.error==='needs_review');
 function reportBtn(j,cls){return el('button',{type:'button',className:cls,textContent:'Пожаловаться',onclick:e=>{e.stopPropagation();reportJob(j,e.currentTarget)}})}
-async function reportJob(j,btn){if(btn)btn.disabled=true;const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'job_error',job_id:String(j.id)})});
- if(r.ok){toast('Жалоба отправлена. Спасибо!');if(btn)btn.textContent='✓ Жалоба отправлена'}else{if(btn)btn.disabled=false;toast(r.error||'Не удалось отправить жалобу.')}}
+async function reportJob(j,btn){if(!j||!j.id||btn?.disabled)return;const review=j.status==='needs_review'||j.error==='needs_review';if(btn)btn.disabled=true;const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:review?'job_review':'job_error',job_id:String(j.id)})});
+ if(r.ok){toast(review?'Отправлено на проверку':'Жалоба отправлена. Спасибо!');if(btn)btn.textContent='✓ Жалоба отправлена'}else{if(btn)btn.disabled=false;toast(r.error||'Не удалось отправить жалобу.')}}
 function altFor(k,m,n){const ok=x=>x&&m&&x.key!==m.key&&!x.unavailable&&!x.soon&&(x.maxrefs||0)>=Math.max(1,n)&&x.portrait!==false&&(k!=='images'||x.ref);
  const pref=m&&state.catalog.find(i=>i.key===m.alt);if(ok(pref))return pref;
  return studioModels(k).filter(ok).sort((a,b)=>(b.recommended?1:0)-(a.recommended?1:0))[0]||null}
@@ -4499,7 +4521,7 @@ async function loadFeed(){clearTimeout(feedT);if(!feedEl)return;const box=feedEl
  const rev=!j&&candidates.find(x=>x.status==='needs_review'&&!cvClosed.has(x.id));
  const key=j?j.id+':'+j.status:rev?'rev:'+rev.id:waiting?'wait:'+acts.map(x=>x.id).join(','):'';
  if(box.dataset.k!==key){box.dataset.k=key;box.textContent='';
-  if(j){box.classList.add('cv');box.hidden=false;box.append(canvas(j));fitCanvas(box);if(j.status==='succeeded')delete state.sent[j.id]}
+  if(j){box.classList.add('cv');box.hidden=false;box.append(canvas(j));fitCanvas(box);/* keep recent inputs for refinement */}
   else if(rev){box.classList.remove('cv');box.hidden=false;box.append(reviewPlate(rev))}
   else{box.classList.remove('cv');box.hidden=!waiting;if(waiting)box.append(queuePill(acts))}}
  if(changed)refresh().then(trialSync);if(active&&!document.hidden)feedT=setTimeout(loadFeed,d.ok?3500:10000)}
