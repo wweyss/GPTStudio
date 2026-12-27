@@ -757,6 +757,7 @@ class Steps:
         except Exception as error:
             log.warning("reel step %s/%s failed: %s: %.200s", step, scene, type(error).__name__, getattr(error, "raw", "") or "")
             entry["failed"] = True
+            self.last_error = f"{error} {getattr(error, 'raw', '') or ''}"[:300]   # lets classify_error show the real reason (e.g. a real-person photo)
             await self.save()
             return None
         entry.update(done, provider=holder.get("provider"), fallback=bool(holder.get("fallback")))
@@ -823,7 +824,7 @@ async def _scene(jobs, job, params, steps):
     for number, (first, last) in enumerate(pairs, 1):
         entry = await steps.run("video", number, price, animate_for(first, last))
         if entry is None:
-            raise AIError("reel scene failed")   # no half scene: the whole reserve is returned
+            raise AIError("reel scene failed: " + (getattr(steps, "last_error", "") or ""))   # no half scene: the whole reserve is returned
         entries.append(entry)
     if len(entries) == 1:
         files = [{"key": entries[0]["key"], "mime": "video/mp4", "name": "scene.mp4"}]
