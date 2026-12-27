@@ -3,6 +3,7 @@ command lines. In-memory DB, mocked providers and mocked ffmpeg: nothing paid is
 import asyncio
 import json
 import os
+import pathlib
 import tempfile
 import unittest
 import uuid
@@ -709,12 +710,14 @@ class StitchTests(TimelineCase):
     async def test_bad_schema_and_mixed_formats(self):
         a, b = await self.two()
         c = await self.made(ratio="16:9")
-        for bad in ([a], [a, a], [a, "x"], [a] * 13, "not-json"):
+        for bad in ([a], [a, "x"], [a] * 13, "not-json"):
             payload = bad if isinstance(bad, str) else json.dumps(bad)
             response = await self.post(self.form(**{"action": "reel_stitch", "model": None, "prompt": None, "clips": payload}))
             self.assertEqual(response.status, 400, bad)
         self.assertEqual((await self.stitch([a, b], crossfade="2"))[0].status, 400)
         self.assertEqual((await self.stitch([a, c]))[0].status, 400)
+        self.assertEqual((await self.stitch([a, a]))[0].status, 202)   # a pasted copy of a scene reuses its clip
+        self.assertEqual((await self.stitch([a, b], trims=json.dumps([[[0, 0.2]], None])))[0].status, 400)
 
     async def test_retry_reserves_once_and_not_enough_coins_is_402(self):
         a, b = await self.two()
@@ -770,6 +773,22 @@ class JoinCommandTests(unittest.IsolatedAsyncioTestCase):
                 mock.patch.object(video_stitch, "probe", mock.AsyncMock(side_effect=infos)):
             await video_stitch.join_clips(["a.mp4", "b.mp4", "c.mp4"][:len(infos)], os.path.join(tmp, "out.mp4"), "9:16", crossfade)
         return calls[0]
+
+    async def test_trims_cut_a_middle_fragment_and_join_the_rest(self):
+        info = {"duration": 5.0, "video": True, "audio": True}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(video_stitch, "_ffmpeg", mock.AsyncMock(side_effect=lambda *a, **k: pathlib.Path(a[-1]).write_bytes(b"x"))) as ff, \
+                mock.patch.object(video_stitch, "probe", mock.AsyncMock(side_effect=[info, info])):
+            await video_stitch.join_clips(["a.mp4", "b.mp4"], os.path.join(tmp, "out.mp4"), "9:16", False, trims=[[(0, 1.5), (3, 5)], None])
+        graph = ff.call_args.args[ff.call_args.args.index("-filter_complex") + 1]
+        self.assertIn("split=2", graph)
+        self.assertIn("trim=start=0.000:end=1.500", graph)
+        self.assertIn("trim=start=3.000:end=5.000", graph)
+        self.assertIn("concat=n=3:", graph)   # two kept pieces of clip 1 + clip 2
+
+    def test_trim_schema_rejects_overlaps_and_slivers(self):
+        self.assertEqual(reel._parse_trims("[null,[[0,2],[3,5]]]", 2), [None, [(0.0, 2.0), (3.0, 5.0)]])
+        for bad in ("[[[0,0.2]],null]", "[[[0,3],[2,4]],null]", "[null]", "x", "[[[0,1]]]"):
+            self.assertIsNone(reel._parse_trims(bad, 2), bad)
 
     async def test_crossfade_chain_offsets_and_audio(self):
         info = {"duration": 5.0, "video": True, "audio": True}

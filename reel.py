@@ -48,6 +48,8 @@ FORMATS = ("9:16", "16:9")
 VARIANT_HINT = ". Alternative composition: a different camera angle and framing of the same moment."
 MAX_SCENES, DEFAULT_SCENES = 6, 4
 MAX_CLIPS = 12
+MAX_SEGMENTS = 4
+MIN_TRIM = 0.5   # shortest piece of a trimmed scene, seconds
 STITCH_SLOT, STITCH_MODEL, STITCH_CREDITS = "stitch", "local/stitch", 5   # ffmpeg on our own server: a flat fee, no provider cost (a known zero)
 MAX_IDEA = 2000
 MAX_VISUAL, MAX_NARRATION = 900, 300
@@ -131,7 +133,7 @@ def preset_card(key):
 
 def video_choices():
     """[{key, title, pace}] the step-1 video model selector offers (only models that are sold and take a start frame)."""
-    return [{"key": k, "title": mc.ALL[k].title, "pace": pace} for k, pace in VIDEO_CHOICES.items() if k in mc.ALL and not mc.ALL[k].hidden]
+    return [{"key": k, "title": mc.ALL[k].title, "pace": pace, "seconds": mc.ALL[k].duration} for k, pace in VIDEO_CHOICES.items() if k in mc.ALL and not mc.ALL[k].hidden]
 
 
 async def preset_quotes(jobs, uid):
@@ -237,6 +239,28 @@ def _uuid(value, form_error, message):
         raise form_error(message) from None
 
 
+def _parse_trims(raw, count):
+    """'[null | [[a,b],...], ...]' -> per clip None or ascending, non-overlapping keep-segments of >= MIN_TRIM seconds; None if malformed."""
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, list) or len(data) != count:
+            return None
+        out = []
+        for entry in data:
+            if entry is None:
+                out.append(None)
+                continue
+            segs = [(round(float(a), 2), round(float(b), 2)) for a, b in entry]
+            ok = 1 <= len(segs) <= MAX_SEGMENTS and all(0 <= a < b <= 600 and b - a >= MIN_TRIM for a, b in segs) \
+                and all(segs[n][1] <= segs[n + 1][0] for n in range(len(segs) - 1))
+            if not ok:
+                return None
+            out.append(segs)
+        return out if any(out) else [None] * count
+    except (ValueError, TypeError):
+        return None
+
+
 def _validate_timeline(fields, form_error):
     action, out = fields["action"], {"action": fields["action"], "request_id": fields["request_id"]}
     if action == STITCH:
@@ -247,11 +271,14 @@ def _validate_timeline(fields, form_error):
         if not isinstance(ids, list) or not 2 <= len(ids) <= MAX_CLIPS or not all(isinstance(i, str) for i in ids):
             raise form_error(f"Для склейки нужно от 2 до {MAX_CLIPS} готовых сцен.")
         ids = [_uuid(i, form_error, "Некорректная сцена.") for i in ids]
-        if len(set(ids)) != len(ids):
-            raise form_error("Сцена не может повторяться в склейке.")
         if fields.get("crossfade", "0") not in ("0", "1"):
             raise form_error("Некорректный переход.")
-        return {**out, "prompt": "", "clips": ids, "crossfade": fields.get("crossfade", "0") == "1"}
+        trims = None
+        if fields.get("trims"):
+            trims = _parse_trims(fields["trims"], len(ids))
+            if trims is None:
+                raise form_error(f"Обрезка: фрагменты от {MIN_TRIM} с, по порядку и без наложений.")
+        return {**out, "prompt": "", "clips": ids, "crossfade": fields.get("crossfade", "0") == "1", "trims": trims}
     prompt = fields.get("prompt", "").strip()
     spec = mc.ALL.get(fields.get("model", ""))
     if not 1 <= len(prompt) <= MAX_VISUAL:
@@ -286,7 +313,7 @@ def validate_form(fields, form_error, hero=False):
     action, prompt = fields["action"], fields.get("prompt", "").strip()
     allowed = {"initData", "token", "action", "request_id", "prompt", "model"}
     allowed |= ({"ratio", "count", "genre", "hero", "variants", "vmodel"} if action == DRAFT else {"ratio", "prev", "draft", "scene", "keyframes", "camera"} if action == SCENE
-                else {"clips", "crossfade"} if action == STITCH else {"draft", "voice", "narrations", "picks", "subs"})
+                else {"clips", "crossfade", "trims"} if action == STITCH else {"draft", "voice", "narrations", "picks", "subs"})
     if set(fields) - allowed:
         raise form_error("Неподдерживаемый параметр.")
     if action in CLIP_ACTIONS:
@@ -567,8 +594,10 @@ async def _submit_timeline(jobs, uid, form):
         steps, total, usd = quote_stitch()
         ratio, main = clips[0]["format"], steps["stitch"]
         prompt = f"Склейка: {len(clips)} сцен"
-        params.update(clips=[c["key"] for c in clips], crossfade=form["crossfade"], seconds=round(sum(c["seconds"] for c in clips), 2))
-        sig = hashlib.sha256(json.dumps([form["clips"], form["crossfade"]]).encode()).hexdigest()
+        trims = form.get("trims") if form.get("trims") and any(form["trims"]) else None
+        params.update(clips=[c["key"] for c in clips], crossfade=form["crossfade"], trims=trims,
+                      seconds=round(sum(sum(b - a for a, b in t) if t else c["seconds"] for c, t in zip(clips, trims or [None] * len(clips))), 2))
+        sig = hashlib.sha256(json.dumps([form["clips"], form["crossfade"], trims]).encode()).hexdigest()
     if jobs.guard is not None and await jobs.guard.user_over_limit(uid, total):
         return 429, {"ok": False, "error": aa.ERR_USER_LIMIT.format(limit=jobs.guard.user_cr_per_hour)}
     keys = [{"key": jobs.storage.save(data, mime), "mime": mime} for data, mime in frames]
@@ -860,7 +889,8 @@ async def _stitch(jobs, job, params):
         raise AIError("stitch clip is gone")
     key, tmp = jobs.storage.new_target("video/mp4")
     try:
-        await video_stitch.join_clips(paths, tmp, params["ratio"], bool(params.get("crossfade")))
+        extra = {"trims": params["trims"]} if params.get("trims") else {}
+        await video_stitch.join_clips(paths, tmp, params["ratio"], bool(params.get("crossfade")), **extra)
         jobs.storage.commit(key, tmp)
     except Exception as error:
         try:
