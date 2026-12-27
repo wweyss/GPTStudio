@@ -785,11 +785,13 @@ async def _image_once(config: AIConfig, body, url: str = URL) -> ImageResult:
 
 
 async def _image_post(config: AIConfig, body, url: str = URL) -> ImageResult:
+    answered = False   # set once the provider replied: a connect timeout BEFORE that means nothing was sent
     try:
         async with client_session(120) as session:
             async with session.post(
                 url, proxy=proxy_url(), headers=headers(config), json=body, allow_redirects=False,
             ) as response:
+                answered = True
                 if response.status in RETRY_STATUSES:
                     exc = TransientError("GPTStudio временно перегружен. Попробуй позже.")
                     exc.raw = (await _status_error(response, "")).raw  # raw HTTP status + provider text stay for the admin
@@ -809,6 +811,12 @@ async def _image_post(config: AIConfig, body, url: str = URL) -> ImageResult:
                 return replace(result, api_usd=cost) if cost else result
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось создать изображение. Попробуй позже.") from None
+    except aiohttp.ConnectionTimeoutError as e:
+        if answered:
+            exc = UnknownOutcome("Не удалось создать изображение.")
+            exc.raw = f"{type(e).__name__}: {e}"[:300]
+            raise exc from None
+        raise TransientError("Не удалось создать изображение. Попробуй позже.") from None   # never connected: refund, no review
     except (aiohttp.ClientError, TimeoutError) as e:
         exc = UnknownOutcome("Не удалось создать изображение.")  # the paid request may still be processed: no re-send
         exc.raw = f"{type(e).__name__}: {e}"[:300]   # the admin log must never be blank for a timeout / network error

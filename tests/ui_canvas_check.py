@@ -34,7 +34,7 @@ def api(path):
         if STATE["status"] == "failed":
             job = {"id": JOB, "action": "generate", "model": "banana_pro", "model_name": "Nano Banana Pro", "prompt": "кот", "status": "failed",
                    "credits": None, "refunded": True, "created_at": "2026-01-01T10:00:00+00:00", "files": [], "text": None,
-                   "error": "Запрос отклонён фильтром безопасности нейросети — монетки возвращены на баланс"}
+                   "error": "Нейросеть отклонила запрос по правилам безопасности — так бывает и с безобидными запросами. Переформулируйте описание или выберите другую модель — монетки возвращены на баланс"}
         else:
             job = {"id": JOB, "action": "generate", "model": "banana_pro", "model_name": "Nano Banana Pro", "prompt": "кот", "status": "succeeded",
                    "credits": 80, "refunded": False, "created_at": "2026-01-01T10:00:00+00:00",

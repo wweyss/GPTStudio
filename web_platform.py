@@ -3289,6 +3289,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/web/topup", self.topup)
         add("GET", "/api/web/price-test", self.price_test)
         add("GET", "/api/public/job-input/{token}", self.job_input)
+        add("HEAD", "/api/public/job-input/{token}", self.job_input)   # providers (VModel) read the size with HEAD before fetching
         add("GET", "/api/web/topup/status", self.topup_status)
         add("GET", "/api/web/topup/resume", self.topup_resume)
         add("POST", "/api/web/topup/yookassa", self.topup_yookassa)
