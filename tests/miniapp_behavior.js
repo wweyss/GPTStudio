@@ -314,6 +314,65 @@ test('Mini App chat attachments: text without files keeps the old multipart requ
   assert.deepEqual([body.getAll('images[]'), body.getAll('files[]')], [[], []]);
 });
 
+test('Home references: select by capacity and price, preserve an explicit compatible choice and drafts', () => {
+  const t=web();
+  t.run(`applyProfile();
+    useStudio({studio:[
+      {key:'flux',kind:'image',price:1},
+      {key:'banana3',kind:'image',price:2,ref:true,maxrefs:1},
+      {key:'seedream',kind:'image',price:10,ref:true,maxrefs:4,refprices:[10,11,45]},
+      {key:'banana_pro',kind:'image',price:30,ref:true,maxrefs:4},
+      {key:'offline',kind:'image',price:1,ref:true,maxrefs:4,unavailable:true}
+    ]});profileModels({});setTool('image')`);
+  t.ctx.pics=[fakeFile('a.png'),fakeFile('b.png')];
+  t.els.prompt.value='portrait';
+  assert(t.run('addReferences(pics)'));
+  assert.equal(t.run('genCurrent().slot'),'banana_pro');
+  t.run("setTool('edit');setTool('image');openModel('seedream')");
+  assert.equal(t.run('photoModel(2).slot'),'seedream');
+  assert.equal(t.run('editFiles.length'),0);
+  assert(!t.run('addReferences([...pics,...pics])'));
+  assert.equal(t.run('genRefs.length'),2);
+  assert.equal(t.els.prompt.value,'portrait');
+  assert.equal(t.posts.length,0);
+});
+
+test('HTTP session: no sendData bridge required, no fallback after rejected initData', async () => {
+  const token='v1.test.'+'0'.repeat(32);
+  const t=web({platform:'unknown',initData:'',search:'?tok='+token+'&data='+b64(profile([...PRICED,['banana_pro',22,0]]))});
+  delete t.ctx.Telegram;
+  t.run('applyProfile()');
+  assert.equal(t.run('httpAuth().token'),token);
+  t.ctx.location.hash='#tgWebAppData=bad%26proof';
+  t.ctx.pics=[fakeFile('a.png')];
+  t.els.prompt.value='portrait';
+  t.run("addReferences(pics);setTool('image')");
+  const calls=[];
+  t.ctx.fetch=async (url,opts)=>{calls.push(opts.body);return {status:401,ok:false,json:async()=>({})}};
+  await t.run('sendGenerate()');
+  assert.equal(calls[0].get('initData'),'bad&proof');
+  assert.equal(calls[0].get('token'),null);
+  assert.equal(t.run('webReady()'),false);
+  await t.run('sendGenerate()');
+  assert.equal(calls.length,1);
+  assert.equal(t.run('genRefs.length'),1);
+  assert.equal(t.els.prompt.value,'portrait');
+  assert.equal(web({initData:'',search:'?tok=invalid'}).run('webReady()'),false);
+});
+
+test('Helper sends text only, keeps photos and refuses an empty prompt', async () => {
+  const t=web({platform:'unknown',search:'?data='+b64(profile([...PRICED,['banana_pro',22,0]]))});
+  t.ctx.pics=[fakeFile('a.png')];
+  t.run("applyProfile();addReferences(pics);setTool('image');sendEnhance()");
+  assert.equal(t.posts.length,0);
+  t.els.prompt.value='portrait';
+  await t.run('sendEnhance()');
+  assert.equal(t.posts[0].body.get('action'),'enhance_prompt');
+  assert.equal(t.posts[0].body.get('target_model'),'banana_pro');
+  assert.equal(t.posts[0].body.getAll('images[]').length,0);
+  assert.equal(t.run('genRefs.length'),1);
+});
+
 (async () => {
   for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
   console.log(n + ' JS tests passed');

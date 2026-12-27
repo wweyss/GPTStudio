@@ -79,20 +79,21 @@ with sync_playwright() as pw:
             header.get_by_role('button',name='Чистый фон',pressed=True).wait_for()
             header.get_by_role('button',name='Идеи').click()
             header.get_by_role('button',name='Идеи',pressed=True).wait_for()
-            # Simulate the existing feed visibility transition without payment
-            # or calling any real generation endpoint.
-            feed=page.locator('#st-feed')
-            # Re-append until the header hides: a late studio re-render on slow
-            # CI can replace #st-feed right after the mode click.
-            for _ in range(5):
-                feed.evaluate("f=>{if(!f.childElementCount)f.append(document.createElement('div'));f.hidden=false}")
-                try:
-                    header.wait_for(state='hidden', timeout=1000)
-                    break
-                except Exception:
-                    pass
+            # Let the real feed renderer toggle visibility. A late empty history
+            # response used to erase the manually injected child between assertions.
+            history = '**/api/miniapp/history?limit=20*'
+            def review_history(route):
+                route.fulfill(json={'ok': True, 'items': [{'id': 42, 'status': 'needs_review'}]})
+            page.route(history, review_history)
+            page.evaluate("() => loadFeed()")
+            feed = page.locator('#st-feed')
+            feed.locator('.cvrev').wait_for(state='attached')
+            assert not feed.evaluate('f=>f.hidden')
             header.wait_for(state='hidden')
-            feed.evaluate("f=>{f.replaceChildren();f.hidden=true}")
+            page.unroute(history, review_history)
+            page.evaluate("() => loadFeed()")
+            feed.locator('.cvrev').wait_for(state='detached')
+            assert feed.evaluate('f=>f.hidden')
             header.wait_for(state='visible')
             page.evaluate("location.hash='chat'")
             header.wait_for(state='hidden')

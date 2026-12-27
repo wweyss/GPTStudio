@@ -315,7 +315,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([u for u in external if not u.startswith("https://gptstudioai.ru/legal/")], ["https://telegram.org/js/telegram-web-app.js"])   # legal pages are the only own-site links
         self.assertEqual({u.rsplit("/", 1)[1] for u in external if u.startswith("https://gptstudioai.ru/legal/")}, {"offer", "tariffs", "privacy", "terms", "requisites"})
         self.assertNotIn("innerHTML", html)
-        for need in ("d?.c", "d.catalog", "Доступно с бонусного счёта", "genKeys", "TextEncoder", "enhance_prompt", "text_request", "request_id", "✨ Сначала составить идеальный запрос"):
+        for need in ("d?.c", "d.catalog", "Доступно с бонусного счёта", "genKeys", "TextEncoder", "enhance_prompt", "text_request", "request_id", "✨ Улучшить текст запроса"):
             self.assertIn(need, html)
         for brand in ("openai", "anthropic", "google", "deepseek", "qwen", "perplexity", "grok", "flux", "kling", "camera", "editor", "music"):
             self.assertIn(f'id="b-{brand}"', html)
