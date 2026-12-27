@@ -296,10 +296,10 @@ async function attachSource(k,file,prompt){
   if(!audio&&!m.refsecprices?.[Math.ceil(sec)])throw Error('Цена видео не подтверждена.');
  }
  if(!confirm('Открыть '+(m.name||m.slot)+' с файлом '+file.name+' и заменить текущие вложения этого режима?'))return;
- const input=$(audio?'music-prompt':'prompt');if(prompt)input.value=prompt;
+ const input=$(audio?'music-prompt':'prompt');
  if(!audio){genDur=0;if(genFrame)URL.revokeObjectURL(genFrame.url);genFrame=frame?{file,url:URL.createObjectURL(file)}:null;renderFramePrev()}
  sources[k]=frame?null:{file,slot,sec,model:m.slot};
- openModel(m.slot);showView('studio');input.dispatchEvent(new Event('input',{bubbles:true}));
+ openModel(m.slot);if(prompt)input.value=prompt;showView('studio');input.dispatchEvent(new Event('input',{bubbles:true}));
  const id='source-'+k;$(id)?.remove();
  if(audio)musicLimits();
  if(!frame){const btn=document.createElement('button');btn.id=id;btn.className='outline spaced';btn.textContent=(audio?'Кавер · ':'Видео · ')+file.name+' · '+Math.ceil(sec)+' с ×';btn.onclick=()=>{sources[k]=null;btn.remove();if(audio)musicLimits();else renderGen()};input.after(btn)}
@@ -403,6 +403,7 @@ function musicLimits(){
   const hint=sources.music?'Кавер доступен только в Suno.':ace||max?'Без текста — инструментальная музыка.':'Без текста Suno сочинит слова. Для инструментала укажи «без слов».';
   const problem=x>a?'Сократи описание стиля.':y>b?'Сократи текст песни.':'';
   $('music-limits').textContent='Стиль '+x+' / '+a+' · Слова '+y+' / '+b+'. '+(problem||hint);
+  $('music-go').disabled=!!problem||!x||!musicKey||!!(sources.music&&musicKey!=='suno')||authExpired||webSubmitting;
   return problem;
 }
 for(const id of ['music-prompt','music-lyrics'])$(id).addEventListener('input',musicLimits);
@@ -412,7 +413,7 @@ function renderMusic(){
   const list=models.filter(m=>m.kind==='music'&&ready(m)),cur=list.find(m=>m.slot===musicKey)||list[0];
   musicKey=cur?.slot||'';musicLimits();fillSelect('music-select',list,cur);
   rich($('music-hint'),cur?hintFor(cur):'Музыкальные модели временно недоступны.');
-  $('music-go').disabled=!cur;
+
   rich($('music-go'),cur?'Создать музыку · '+priceLabel(cur):'Создать музыку');
 }
 $('music-select').addEventListener('change',()=>{musicKey=$('music-select').value;renderMusic()});
@@ -510,7 +511,7 @@ async function submitWeb(fields,files,opts){
       showToast((j&&j.error)||'Статус запроса неизвестен. Повтори тот же запрос для безопасной проверки.');
     }
   }catch(e){showToast('Нет связи с сервисом. Повтори тот же запрос — его ID сохранён.')}
-  finally{webSubmitting=false;if(opts.button)setTimeout(()=>{opts.button.disabled=authExpired},ok?1500:0)}
+  finally{webSubmitting=false;if(opts.button)setTimeout(()=>{opts.button.disabled=authExpired;if(opts.button===$('music-go'))musicLimits()},ok?1500:0)}
   return ok
 }
 function sendEdit(){const cur=editCurrent();if(!cur)return;const p=EDIT_PRESETS.find(x=>x[0]===editPreset),prompt=$('edit-prompt').value.trim(),err=$('edit-error');
@@ -531,11 +532,32 @@ $('pay-package').addEventListener('click',()=>{if(!selectedPackage)return;if(!$(
 function showToast(text,ok){const t=$('toast');t.className=ok?'toast ok':'toast';rich(t,text);t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,3600)}
 function syncBar(){$('gen-bar').hidden=!(view==='studio'&&(tool==='image'||tool==='video'))}
 function showView(name){if(!views.includes(name))return;view=name;views.forEach(v=>$('view-'+v).hidden=v!==name);document.querySelectorAll('.bottom [data-view]').forEach(b=>b.dataset.view===(name==='topup'?'profile':name)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(name==='history')renderDrafts();syncBar();window.scrollTo(0,0)}
-function setTool(name){if(!tools.includes(name))return;tool=name;$('video-presets').hidden=name!=='video';$('studio-gen').hidden=!(name==='image'||name==='video');$('studio-chat').hidden=name!=='chat';$('studio-edit').hidden=name!=='edit';$('studio-music').hidden=name!=='music';document.querySelectorAll('#studio-tabs [data-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===name)));if(name==='image'||name==='video')renderGen();if(name==='chat')renderText();if(name==='edit')renderEdit();if(name==='music')renderMusic();syncBar()}
+let ideaKind='image';
+const ideas={image:{},video:{}};
+function clearFormErrors(){
+  for(const id of ['style-error','prompt-error','text-error','edit-error','toast'])$(id).hidden=true;
+}
+function switchIdea(next){
+  if(next===ideaKind)return;
+  Object.assign(ideas[ideaKind],{prompt:$('prompt').value,source:assistantSource,
+    output:$('assist-output').value,visible:!$('assist-result').hidden,status:$('assist-status').textContent});
+  ideaKind=next;
+  const draft=ideas[next];
+  $('prompt').value=draft.prompt||'';
+  assistantSource=draft.source||'';
+  $('assist-output').value=draft.output||'';
+  $('assist-result').hidden=!draft.visible;
+  $('assist-go').hidden=!!draft.visible;
+  assistStatus(draft.status||'');
+}
+function setTool(name){if(!tools.includes(name))return;
+  clearFormErrors();
+  if(name==='image'||name==='video')switchIdea(name);
+  tool=name;$('video-presets').hidden=name!=='video';$('studio-gen').hidden=!(name==='image'||name==='video');$('studio-chat').hidden=name!=='chat';$('studio-edit').hidden=name!=='edit';$('studio-music').hidden=name!=='music';document.querySelectorAll('#studio-tabs [data-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===name)));if(name==='image'||name==='video')renderGen();if(name==='chat')renderText();if(name==='edit')renderEdit();if(name==='music')renderMusic();syncBar()}
 // A catalog card opens the matching studio mode with this model selected.
-function openModel(slot){const m=models.find(x=>x.slot===slot);if(!m)return;if(m.kind==='text'){textKey=slot;setTool('chat')}else if(m.kind==='video'){genKeys.video=slot;setTool('video')}else if(m.kind==='edit'){editTier=slot.replace('edit_','');setTool('edit')}else if(m.kind==='music'){musicKey=slot;setTool('music')}else{if(m.kind==='image')genKeys.image=slot;setTool('image')}showView('studio')}
-function renderModels(target,items){$(target).replaceChildren();if(!items.length){const box=document.createElement('div');box.className='empty';box.textContent=models.length?'Ничего не найдено. Измени поиск или фильтр.':'Список нейросетей загружается из бота. Открой приложение кнопкой в боте.';$(target).append(box);return}for(const m of items){const btn=document.createElement('button');btn.className='model';btn.dataset.model=m.slot;const copy=document.createElement('span');copy.className='modelcopy';const title=document.createElement('b');title.textContent=m.name;if(m.isNew||m.rec){const bd=document.createElement('span');bd.className='mbadges';if(m.isNew){const x=document.createElement('span');x.className='mb new';x.textContent='NEW';bd.append(x)}if(m.rec){const x=document.createElement('span');x.className='mb rec';x.textContent='Рекомендуем';bd.append(x)}title.append(bd)}const desc=document.createElement('small');desc.textContent=m.desc;copy.append(title,desc);const price=document.createElement('small');price.className='price-note';rich(price,priceLabel(m));copy.append(price);if(m.paidOnly||m.bonusOk){const note=document.createElement('small');note.className='paid-note';note.textContent=m.paidOnly?'Только для основного баланса':'Доступно с бонусного счёта';copy.append(note)}const status=document.createElement('span');status.className='tag '+m.state;status.textContent=m.status;btn.append(logo(m),copy,status);$(target).append(btn)}}
-function renderFilter(){const q=query.trim().toLowerCase();renderModels('model-list',sortList(models.filter(m=>(filter==='all'||(filter==='ready'?ready(m):m.category===filter))&&(!bonusOnly||m.bonusOk)&&(!q||(m.name+' '+m.desc).toLowerCase().includes(q)))));document.querySelectorAll('#model-tabs [data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));$('bonus-filter').setAttribute('aria-pressed',String(bonusOnly))}
+function openModel(slot){const m=models.find(x=>x.slot===slot);if(!m||!ready(m))return showToast('Эта нейросеть сейчас недоступна. Выбери другую.');if(m.kind==='text'){textKey=slot;setTool('chat')}else if(m.kind==='video'){genKeys.video=slot;setTool('video')}else if(m.kind==='edit'){editTier=slot.replace('edit_','');setTool('edit')}else if(m.kind==='music'){musicKey=slot;setTool('music')}else{if(m.kind==='image')genKeys.image=slot;setTool('image')}showView('studio')}
+function renderModels(target,items){$(target).replaceChildren();if(!items.length){const box=document.createElement('div');box.className='empty';box.textContent=models.length?'Ничего не найдено. Измени поиск или фильтр.':'Список нейросетей загружается из бота. Открой приложение кнопкой в боте.';$(target).append(box);return}for(const m of items){const btn=document.createElement('button');btn.className='model';btn.dataset.model=m.slot;btn.disabled=!ready(m);const copy=document.createElement('span');copy.className='modelcopy';const title=document.createElement('b');title.textContent=m.name;if(m.isNew||m.rec){const bd=document.createElement('span');bd.className='mbadges';if(m.isNew){const x=document.createElement('span');x.className='mb new';x.textContent='NEW';bd.append(x)}if(m.rec){const x=document.createElement('span');x.className='mb rec';x.textContent='Рекомендуем';bd.append(x)}title.append(bd)}const desc=document.createElement('small');desc.textContent=m.desc;copy.append(title,desc);const price=document.createElement('small');price.className='price-note';rich(price,priceLabel(m));copy.append(price);if(m.paidOnly||m.bonusOk){const note=document.createElement('small');note.className='paid-note';note.textContent=m.paidOnly?'Только для основного баланса':'Доступно с бонусного счёта';copy.append(note)}const status=document.createElement('span');status.className='tag '+m.state;status.textContent=m.status;btn.append(logo(m),copy,status);$(target).append(btn)}}
+function renderFilter(){const q=query.trim().toLowerCase();renderModels('model-list',sortList(models.filter(m=>(filter==='all'||(filter==='ready'?ready(m):m.category===filter))&&(sortKey!=='cheap'||ready(m))&&(!bonusOnly||(ready(m)&&m.bonusOk))&&(!q||(m.name+' '+m.desc).toLowerCase().includes(q)))));document.querySelectorAll('#model-tabs [data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));$('bonus-filter').setAttribute('aria-pressed',String(bonusOnly))}
 function validText(id,errId,empty){const p=$(id).value.trim();$(errId).hidden=!!p;if(!p){$(errId).textContent=empty;$(id).focus();return null}return p}
 async function accountDrafts(mini,k){
  const dlg=document.createElement('dialog');dlg.className='attlb';
@@ -569,7 +591,7 @@ async function accountDrafts(mini,k){
    const ref=file=>({file,url:URL.createObjectURL(file)});
    if(video){if(genFrame)URL.revokeObjectURL(genFrame.url);genFrame=files.length?ref(files[0]):null;genDur=d.duration;renderFramePrev();if(typeof sources!=='undefined')sources.video=null;document.getElementById('source-video')?.remove()}
    else{genRefs.forEach(x=>URL.revokeObjectURL(x.url));genRefs=files.map(ref);genRatio=d.ratio;genCount=d.count}
-   $('prompt').value=d.prompt;openModel(d.model);showView('studio')
+   openModel(d.model);$('prompt').value=d.prompt;renderGen();showView('studio')
   }else{state.drafts[section]={prompt:d.prompt,model:d.model,files,ratio:d.ratio,count:d.count,long:d.duration,preset:'',rid:null};if(location.hash==='#'+section)route();else location.hash='#'+section}
   dlg.close()
  }
@@ -632,7 +654,7 @@ function addReferences(files){
   genKeys.image=model.slot;
   return true
 }
-function sendGenerate(){if(assistantBusy)return showToast('Дождись ответа помощника.');if(!$('assist-result').hidden){$('assist-result').scrollIntoView?.({block:'center'});return showToast('Выбери вариант запроса перед запуском.')}const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;
+function sendGenerate(){if(assistantBusy&&assistantOrigin===ideaKind)return showToast('Дождись ответа помощника.');if(!$('assist-result').hidden){$('assist-result').scrollIntoView?.({block:'center'});return showToast('Выбери вариант запроса перед запуском.')}const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;
   if(studioItems){
     const video=genKind()==='video',segment=longSlot(cur);
     if(video&&sources.video&&(genFrame||genDur||cur.slot!==sources.video.model))return showToast('Проверь модель, убери кадр или видео и выбери стандартную длину.');
@@ -663,7 +685,7 @@ function sendGenerate(){if(assistantBusy)return showToast('Дождись отв
     }
   }
   if(extGen())return openWebStudio(prompt,cur);if(webReady())return submitWeb({action:'generate',model:cur.slot,prompt,...(genKind()==='image'?{ratio:genRatio}:{})},[],{button:$('gen-go'),models:[cur.slot]});if(genKind()==='image'&&genRatio!=='1:1'){showToast('Для выбора формата открой Mini App из меню бота.');return}send({action:'generate',type:genKind()==='video'?'video':'photo',model:cur.slot,prompt},{rid:true,button:$('gen-go'),done:'Задача отправлена в чат!',close:true})}
-let assistantBusy=false,assistantSource='';
+let assistantOrigin='',assistantBusy=false,assistantSource='';
 function assistStatus(text){
   $('assist-status').textContent=text
 }
@@ -676,13 +698,18 @@ async function sendEnhance(){
   if(!catalogConfirmed||!cur||!has(META,cur.slot)||!textList().some(m=>m.slot===model))return showToast('Сейчас помощник недоступен.');
   const fields={action:'enhance_prompt',model,target_model:cur.slot,prompt:idea,delivery:'inline'};
   const btn=$('assist-go');
+  const origin=assistantOrigin=ideaKind;
+  const report=text=>{
+    ideas[origin].status=text;
+    if(origin===ideaKind)assistStatus(text)
+  };
   assistantBusy=true;btn.disabled=true;btn.textContent='Улучшаю…';
-  assistStatus('Готовлю вариант. Текст и фото останутся в форме.');
+  report('Готовлю вариант. Текст и фото останутся в форме.');
   try{
     const fp=await pendingFingerprint(fields,[],auth);
     let pending=getPending(fp);
     if(pending&&Date.now()-pending.at>=3600000){
-      assistStatus('Статус старого запроса неизвестен. Проверь баланс перед новой попыткой.');return
+      report('Статус старого запроса неизвестен. Проверь баланс перед новой попыткой.');return
     }
     if(!pending){pending={id:requestId(),at:Date.now()};storePending(fp,pending)}
     for(let i=0;i<60;i++){
@@ -692,25 +719,32 @@ async function sendEnhance(){
       for(const [k,v] of Object.entries(fields))fd.append(k,k==='delivery'&&pending.accepted?'status':v);
       const r=await fetch(WEBPATH,{method:'POST',body:fd});
       const j=await r.json();
-      if(r.status===401){expireAuth();assistStatus('Сессия истекла. Исходный текст сохранён в форме.');return}
+      if(r.status===401){expireAuth();report('Сессия истекла. Исходный текст сохранён в форме.');return}
       if((r.status===202&&j.pending)||j.code==='request_already_accepted'){
         pending.accepted=true;storePending(fp,pending);
         await new Promise(resolve=>setTimeout(resolve,i<4?1500:3000));continue
       }
       if(!r.ok||!j.ok){
         if(r.status===200||[400,402,403,404,409,413,415,422].includes(r.status))clearPending(fp);
-        assistStatus(j.error||'Не удалось улучшить текст. Исходный запрос сохранён.');return
+        report(j.error||'Не удалось улучшить текст. Исходный запрос сохранён.');return
       }
       if(typeof j.prompt!=='string'||!j.prompt.trim()||j.prompt.length>1000)throw Error();
-      clearPending(fp);assistantSource=idea;
+      clearPending(fp);
+      if(origin!==ideaKind){
+        Object.assign(ideas[origin],{source:idea,output:j.prompt,visible:true});
+        report('Вариант готов. Списано: '+j.credits+' '+COIN+'.');
+        if(typeof document.visibilityState==='string')setTimeout(()=>loadServerProfile(),1500);
+        return
+      }
+      assistantSource=idea;
       btn.hidden=true;$('assist-output').value=j.prompt;$('assist-result').hidden=false;
-      assistStatus('Вариант готов. Списано: '+j.credits+' '+COIN+'. Можно отредактировать перед применением.');
+      report('Вариант готов. Списано: '+j.credits+' '+COIN+'. Можно отредактировать перед применением.');
       if(view==='studio'&&$('prompt').value.trim()===idea)$('assist-result').scrollIntoView?.({block:'nearest'});
       if(typeof document.visibilityState==='string')setTimeout(()=>loadServerProfile(),1500);
       return
     }
-    assistStatus('Ответ задерживается. Нажми ещё раз для проверки того же запроса.')
-  }catch(e){assistStatus('Не получили ответ. Нажми ещё раз с тем же текстом для проверки запроса.')}
+    report('Ответ задерживается. Нажми ещё раз для проверки того же запроса.')
+  }catch(e){report('Не получили ответ. Нажми ещё раз с тем же текстом для проверки запроса.')}
   finally{assistantBusy=false;btn.disabled=authExpired||!genCurrent()||!textList().length||!has(META,genCurrent().slot);btn.textContent='✨ Улучшить текст запроса'}
 }
 function dismissAssistant(){
@@ -829,8 +863,8 @@ function toggleStyle(style){
 $('prompt').addEventListener('input',()=>{syncStyles();$('prompt-error').hidden=true;$('prompt-count').textContent=$('prompt').value.length+' / '+$('prompt').maxLength});
 $('text-prompt').addEventListener('input',()=>{$('text-error').hidden=true;$('text-count').textContent=$('text-prompt').value.length+' / 3000'});
 $('assist-model').addEventListener('change',()=>{assistKey=$('assist-model').value;rich($('assist-hint'),hintFor(textList().find(m=>m.slot===assistKey)))});
-$('gen-select').addEventListener('change',()=>{genKeys[genKind()]=$('gen-select').value;renderGen()});
-$('text-select').addEventListener('change',()=>{textKey=$('text-select').value;renderText()});$('att-file').addEventListener('change',e=>{const f=Array.from(e.target.files||[]);e.target.value='';if(f.length&&!attLock)addAtt(f)});window.addEventListener('pagehide',()=>textAtt.forEach(dropAtt));
+$('gen-select').addEventListener('change',()=>{clearFormErrors();genKeys[genKind()]=$('gen-select').value;renderGen()});
+$('text-select').addEventListener('change',()=>{clearFormErrors();textKey=$('text-select').value;renderText()});$('att-file').addEventListener('change',e=>{const f=Array.from(e.target.files||[]);e.target.value='';if(f.length&&!attLock)addAtt(f)});window.addEventListener('pagehide',()=>textAtt.forEach(dropAtt));
 $('edit-tier').addEventListener('change',()=>{editTier=$('edit-tier').value.replace('edit_','');renderEdit()});
 $('edit-files').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
 $('edit-prompt').addEventListener('input',()=>{$('edit-error').hidden=true;$('edit-count').textContent=$('edit-prompt').value.length+' / 500'});
@@ -842,7 +876,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   if(b.dataset.rmfile){removeFile(Number(b.dataset.rmfile));return}
   if(b.dataset.sort){setSort(b.dataset.sort);return}
   if(b.dataset.model){openModel(b.dataset.model);return}
-  if(b.dataset.draft){const x=drafts[Number(b.dataset.draft)];if(x){$('prompt').value=x.prompt;setTool(x.type==='video'?'video':'image');showView('studio')}return}
+  if(b.dataset.draft){const x=drafts[Number(b.dataset.draft)];if(x){setTool(x.type==='video'?'video':'image');$('prompt').value=x.prompt;renderGen();showView('studio')}return}
   if(b.id==='bonus-filter'){bonusOnly=!bonusOnly;renderFilter();return}
   if(b.dataset.chip){toggleStyle(b.dataset.chip);return}
   if(b.dataset.view)showView(b.dataset.view);if(b.dataset.tool)setTool(b.dataset.tool);

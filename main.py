@@ -74,6 +74,8 @@ image_drafts = {}
 preview_drafts = {}
 image_choice = {}   # uid -> image model key
 video_choice = {}   # uid -> video model key
+music_tokens = {}
+music_pending = {}
 music_choice = {}   # uid -> "song" | "beat"
 edit_drafts = {}    # uid -> {"action", "photo", "expires", "tier"}
 edit_tier = {}      # uid -> "speed" | "quality" (survives navigation)
@@ -410,12 +412,12 @@ def top_up_message(needed):
 async def navigate(uid, section):
     await db.set_section(uid, section)
     support_sessions.clear(uid)
-    for store in (image_drafts, preview_drafts, edit_drafts, video_choice, music_choice):
+    for store in (image_drafts, preview_drafts, edit_drafts, video_choice, music_choice, music_tokens, music_pending):
         store.pop(uid, None)
 
 
 async def welcome(message, referrer_id=None, *, marketing_payload=None):
-    for store in (image_drafts, preview_drafts, edit_drafts, video_choice, music_choice):
+    for store in (image_drafts, preview_drafts, edit_drafts, video_choice, music_choice, music_tokens, music_pending):
         store.pop(message.from_user.id, None)
     balance = await register(message.from_user, referrer_id, **({"marketing_payload": marketing_payload} if marketing_payload else {}))
     await navigate(message.from_user.id, "home")
@@ -653,7 +655,7 @@ async def support_action(callback: types.CallbackQuery):
 
 @router.message(Command("cancel"))
 async def support_cancel(message: types.Message):
-    music_active = message.from_user.id in music_choice
+    music_active = message.from_user.id in music_tokens
     await register(message.from_user)
     await navigate(message.from_user.id, "home")
     await message.answer("Создание музыки отменено." if music_active else "Режим поддержки закрыт. Обращения сохранены.", reply_markup=menu())
@@ -768,6 +770,7 @@ async def support_submit(message: types.Message, support_id: int, support_force:
 
 @router.message(F.text == "🚀 Открыть GPT Studio")
 async def open_full_studio(message: types.Message):
+    await navigate(message.from_user.id, "home")
     # Inline WebApp launches provide signed initData for private library access.
     url = safe_webapp_url(os.getenv("MINI_APP_URL", ""))
     if not url or message.chat.type != "private":
@@ -1121,6 +1124,7 @@ async def choose_music_mode(callback: types.CallbackQuery):
         return
     await navigate(uid, "studio")
     music_choice[uid] = spec.key
+    token = music_tokens[uid] = secrets.token_hex(8)
     engine = music_engine(spec.key)
     hint = ("Без текста Suno придумает слова. Для инструментала укажи «без слов»."
             if engine == "suno" else "Без текста получится инструментальная музыка.")
@@ -1128,11 +1132,11 @@ async def choose_music_mode(callback: types.CallbackQuery):
     if engine == "suno":
         hint += " Для автоматического текста опиши стиль до 500 символов."
     markup = pick_buttons("musm", choices, prices, spec.key)
-    markup.inline_keyboard.append([types.InlineKeyboardButton(text="Отмена", callback_data="music:cancel")])
+    markup.inline_keyboard.append([types.InlineKeyboardButton(text="Отмена", callback_data=f"music:cancel:{token}")])
     text = (f"🎵 {mc.hint_line(spec, prices[spec.key])}\n\n"
             f"Первая строка — стиль (до {limit} символов). Со второй — слова песни "
             f"(до {music_provider.LYRICS_LIMIT[engine]} символов).\n{hint}\n\n"
-            "Следующее сообщение запустит платную генерацию. Для выхода — /cancel.")
+            "Перед запуском покажу цену и попрошу подтверждение. Для выхода — /cancel.")
     if callback.message.text != text or callback.message.reply_markup != markup:
         try:
             await callback.message.edit_text(text, reply_markup=markup)
@@ -1144,13 +1148,17 @@ def music_engine(key):
     return {"song": "suno", "beat": "minimax_music"}.get(key, key)
 
 
-@router.callback_query(F.data == "music:cancel")
+@router.callback_query(F.data.startswith("music:cancel"))
 async def cancel_music(callback: types.CallbackQuery):
-    if music_choice.pop(callback.from_user.id, None) is None:
+    uid = callback.from_user.id
+    if uid not in music_tokens or callback.data != f"music:cancel:{music_tokens[uid]}":
         await callback.answer("Нет ожидающего запроса на музыку.")
         return
+    music_tokens.pop(uid)
+    music_pending.pop(uid, None)
+    music_choice.pop(uid, None)
+    await navigate(uid, "home")
     await callback.answer()
-    await navigate(callback.from_user.id, "home")
     await callback.message.edit_text("Создание музыки отменено. Вернуться к выбору модели?",
                                      reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
                                          types.InlineKeyboardButton(text="🎵 Выбрать модель", callback_data="studio:music")]]))
@@ -1400,16 +1408,42 @@ async def run_video(message: types.Message, uid: int, key: str, prompt: str, stu
                    lambda: video_for(q.model, prompt, spec.duration, spec.resolution), deliver, prompt=prompt)
 
 
-async def run_music(message: types.Message, uid: int, key: str, text: str):
+def expire_music_request(uid, token):
+    if music_tokens.get(uid) == token:
+        music_pending.pop(uid, None)
+
+
+@router.callback_query(F.data.startswith("music:go:"))
+async def confirm_music(callback: types.CallbackQuery):
+    uid = callback.from_user.id
+    pending = music_pending.get(uid)
+    if not pending or callback.data != f"music:go:{music_tokens.get(uid)}":
+        await callback.answer("Запрос уже обработан или изменён.", show_alert=True)
+        return
+    key, text, limit, expires = music_pending.pop(uid)
+    if expires < time.monotonic():
+        await callback.answer("Отправь описание заново.", show_alert=True)
+        return
+    music_tokens.pop(uid)
+    music_choice.pop(uid, None)
+    await callback.answer()
+    await navigate(uid, "home")
+    await run_music(callback.message, uid, key, text, max_credits=limit)
+
+
+async def run_music(message: types.Message, uid: int, key: str, text: str, *, max_credits=None):
     spec = mc.ALL[key]
     engine = {"song": "suno", "beat": "minimax_music"}.get(key, key)
     if telegram_jobs is not None:
         style, _, lyrics = text.strip().partition("\n")
-        return await queue_media(message, uid, mc.ALL[engine], style, lyrics=lyrics)
+        return await queue_media(message, uid, mc.ALL[engine], style, max_credits=max_credits, lyrics=lyrics)
     if not music_provider.model_enabled(engine):
         await message.answer("Музыка скоро появится.", reply_markup=menu())
         return
     q = await mc.quote(spec)
+    if max_credits is not None and (not q.available or q.credits > max_credits):
+        await message.answer("Цена или доступность изменилась. Выбери модель заново.")
+        return
     style, _, lyrics = text.strip().partition("\n")
 
     async def deliver(result):
@@ -2076,9 +2110,23 @@ async def chat_message(message: types.Message):
                 await message.answer(f"Стиль — 1–{cap} символов, слова — до {music_provider.LYRICS_LIMIT[engine]}. "
                                      "Исправь сообщение и отправь ещё раз или нажми /cancel.")
                 return
-            music_choice.pop(user_id)
-            await navigate(user_id, "home")
-            await run_music(message, user_id, key, message.text)
+            token = music_tokens.get(user_id)
+            spec = mc.ALL[engine if telegram_jobs is not None else key]
+            q = await mc.quote(spec)
+            if not token or music_tokens.get(user_id) != token:
+                return
+            if not q.available:
+                await message.answer("Модель недоступна. Выбери другую или нажми /cancel.")
+                return
+            token = music_tokens[user_id] = secrets.token_hex(8)
+            music_pending[user_id] = (key, message.text, q.credits, time.monotonic() + 300)
+            asyncio.get_running_loop().call_later(300, expire_music_request, user_id, token)
+            await message.answer(
+                f"🎵 {spec.title} · {credits_text(q.credits)}\n{style[:150]}\n\n"
+                "Создать трек? Можно изменить запрос новым сообщением. Кнопка действует 5 минут.",
+                parse_mode=None, reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
+                    types.InlineKeyboardButton(text="Создать трек", callback_data=f"music:go:{token}"),
+                    types.InlineKeyboardButton(text="Отмена", callback_data=f"music:cancel:{token}")]]))
         else:
             await preview_text(message, message.text)
         return

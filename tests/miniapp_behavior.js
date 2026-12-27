@@ -471,6 +471,41 @@ test('Long ideas use studio HTTP limit only with full catalog', () => {
   assert.equal(t.els.prompt.maxLength, 4000);
 });
 
+test('Photo and video isolate prompt, style, assistant and errors', async () => {
+  const t=web();
+  t.run("applyProfile();openModel('flux');$('prompt').value='Photo';toggleStyle('Аниме')");
+  t.ctx.fetch=async()=>({ok:true,status:200,json:async()=>({ok:true,prompt:'Improved',credits:1})});
+  const pending=t.run('sendEnhance()');
+  t.run("$('prompt-error').hidden=false;setTool('chat');openModel('veo')");
+  await pending;
+  assert.equal(t.els.prompt.value,'');
+  assert.ok(t.els['prompt-error'].hidden && t.els['assist-result'].hidden);
+  t.run("$('prompt').value='Video';openModel('flux')");
+  assert.equal(t.els.prompt.value,'Photo, Аниме');
+  assert.equal(t.els['assist-output'].value,'Improved');
+  t.run("setTool('video')");
+  assert.equal(t.els.prompt.value,'Video');
+  assert.ok(t.els['assist-result'].hidden);
+});
+
+test('Unavailable model cannot redirect or appear in cheap and bonus results', () => {
+  const t=web();
+  t.run("applyProfile();openModel('flux');Object.assign(models.find(m=>m.slot==='haiku'),{unavail:true,bonusOk:true});openModel('haiku')");
+  assert.equal(t.run('tool'),'image');
+  for(const mode of ["sortKey='cheap'","sortKey='rec';bonusOnly=true"]){
+    t.run(mode+";renderFilter()");
+    assert.ok(!t.els['model-list'].children.some(b=>b.dataset.model==='haiku'));
+  }
+});
+
+test('Suno submit follows style limits immediately', () => {
+  const t=load();
+  t.run("musicKey='suno';$('music-prompt').value='a'.repeat(501);musicLimits()");
+  assert.ok(t.els['music-go'].disabled);
+  t.run("$('music-lyrics').value='words';musicLimits()");
+  assert.ok(!t.els['music-go'].disabled);
+});
+
 (async () => {
   for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
   console.log(n + ' JS tests passed');
