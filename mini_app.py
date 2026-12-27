@@ -963,13 +963,22 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return response
 
     async def index(request):
+        # Telegram Web puts launch data in the fragment, invisible to aiohttp.
+        # The landing page forbids framing, so its JS redirect cannot run there.
+        if request.path == "/" and request.headers.get("Sec-Fetch-Dest") == "iframe":
+            return page("index.html", {
+                "Content-Security-Policy": "frame-ancestors https://web.telegram.org",
+                "Vary": "Sec-Fetch-Dest",
+            })
         # Telegram launches carry ?data/sig/tok (or a fragment the landing page redirects on): they always get the Mini App.
         if web_on and request.path != "/index.html" and not any(k in request.query for k in ("data", "sig", "tok")):
             if getattr(platform, "marketing", None) is not None:
                 redirect = await platform.marketing.direct_web(request)
                 if redirect is not None:
                     return redirect
-            return metrika_page("landing.html")
+            response = metrika_page("landing.html")
+            response.headers["Vary"] = "Sec-Fetch-Dest"
+            return response
         return page("index.html")
 
     async def miniapp(request):
