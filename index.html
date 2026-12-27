@@ -117,7 +117,7 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 .att .ainf{min-width:0;display:grid;gap:1px}.att .ainf b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}.att .ainf small{font-size:12px;color:var(--muted)}
 .att .arm{position:absolute;top:50%;right:4px;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;padding:0;background:transparent;color:var(--muted);font-size:15px}
 .att.bad{border-color:#ff8a80}.att.bad small{color:#ff8a80}.att.busy{opacity:.6}
-dialog.attlb{max-width:94vw;max-height:90vh;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text)}dialog.attlb::backdrop{background:rgba(0,0,0,.6)}dialog.attlb img{display:block;max-width:100%;max-height:78vh;margin:0 auto 10px;border-radius:12px}
+dialog.attlb.zoomed img{max-width:none;max-height:none}dialog.attlb.zoomed{overflow:auto}dialog.attlb .viewer-bar{display:flex;gap:8px;position:sticky;top:0;left:0;background:var(--panel)}dialog.attlb{max-width:94vw;max-height:90vh;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text)}dialog.attlb::backdrop{background:rgba(0,0,0,.6)}dialog.attlb img{display:block;max-width:100%;max-height:78vh;margin:0 auto 10px;border-radius:12px}
 #chips button[aria-pressed=true]{background:rgba(var(--ac),.22);border-color:var(--ac-hi);color:var(--text)}
 #chips button[aria-pressed=true]::before{content:"✓ ";color:var(--ac-hi)}
 #assist-result,#assist-status{scroll-margin-bottom:210px}
@@ -125,9 +125,9 @@ dialog.attlb{max-width:94vw;max-height:90vh;padding:12px;border:1px solid var(--
 #assist-output{width:100%;max-height:30vh;overflow:auto}
 </style>
 <script defer src="/gs-presets.js?v=2"></script>
-<script defer src="/gs-mobile.js?v=9"></script>
+<script defer src="/gs-mobile.js?v=10"></script>
 <script defer src="/gs-studio.js?v=3"></script>
-<script defer src="/gs-library.js?v=7"></script>
+<script defer src="/gs-library.js?v=8"></script>
 <link rel="stylesheet" href="themes.css?v=20261218-2">
 <link rel="icon" href="favicon.svg?v=4" type="image/svg+xml">
 <style>
@@ -240,6 +240,7 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
 <label for="music-lyrics" class="smalllabel">Текст песни · по желанию</label>
 <textarea id="music-lyrics" maxlength="3000"></textarea>
 <p class="muted">Запрос передаётся стороннему AI-сервису.</p>
+<p class="muted" id="music-limits" aria-live="polite"></p>
 <button type="button" class="cta full" id="music-go">Создать музыку</button></div>
 <div class="empty" id="music-legacy"><svg><use href="#i-music"/></svg><b>Музыка</b>Создаётся в боте: 🎨 AI-студия → 🎵 Создать музыку. Цены — в разделе «Нейросети».</div></div></section>
 <section class="view" id="view-models" hidden><div class="pagehead"><span class="eyebrow">AI Catalog / 02</span><h1>Нейросети</h1><p>Выбирай инструменты под свою задачу. Нажми карточку — откроется студия с выбранной нейросетью.</p></div><div class="empty" id="no-profile" role="status" hidden>Персональные данные не получены: цены и доступность нейросетей неизвестны. Закрой приложение, отправь боту /start и открой новую кнопку «🚀 Открыть GPT Studio».</div><div class="sortbar" data-sortbar></div><div class="tabs" id="model-tabs"><button data-filter="all" aria-pressed="true">Все</button><button data-filter="text" aria-pressed="false">Текст</button><button data-filter="image" aria-pressed="false">Фото</button><button data-filter="video" aria-pressed="false">Видео</button><button data-filter="media" aria-pressed="false">Музыка</button></div><div class="searchrow"><input id="model-search" type="search" maxlength="60" placeholder="Поиск по названию и описанию" autocomplete="off" aria-label="Поиск нейросетей"><button id="bonus-filter" class="chipbtn" aria-pressed="false">Бонусные</button></div><div id="model-list"></div><div class="notice">Текст: цена «от» — старт запроса, итог зависит от длины ответа. Фото, видео и музыка — точная цена за генерацию. Фоторедактор и музыка доступны в боте.</div></section>
@@ -300,7 +301,8 @@ async function attachSource(k,file,prompt){
  sources[k]=frame?null:{file,slot,sec,model:m.slot};
  openModel(m.slot);showView('studio');input.dispatchEvent(new Event('input',{bubbles:true}));
  const id='source-'+k;$(id)?.remove();
- if(!frame){const btn=document.createElement('button');btn.id=id;btn.className='outline spaced';btn.textContent=(audio?'Кавер · ':'Видео · ')+file.name+' · '+Math.ceil(sec)+' с ×';btn.onclick=()=>{sources[k]=null;btn.remove();renderGen()};input.after(btn)}
+ if(audio)musicLimits();
+ if(!frame){const btn=document.createElement('button');btn.id=id;btn.className='outline spaced';btn.textContent=(audio?'Кавер · ':'Видео · ')+file.name+' · '+Math.ceil(sec)+' с ×';btn.onclick=()=>{sources[k]=null;btn.remove();if(audio)musicLimits();else renderGen()};input.after(btn)}
 }
 let studioItems=null, segments=[], musicKey='';
 function useStudio(profile){
@@ -364,6 +366,7 @@ function genCurrent(){const l=genList();return l.find(m=>m.slot===genKeys[genKin
 function textList(){return models.filter(m=>m.kind==='text'&&ready(m))}
 function textCurrent(){const l=textList();return l.find(m=>m.slot===textKey)||l[0]||null}
 function renderGen(){
+  $('prompt').maxLength=studioItems?4000:1000;
   syncStyles();
   const list=genList(),cur=genCurrent(),video=genKind()==='video';
   fillSelect('gen-select',list,cur);rich($('gen-hint'),hintFor(cur));
@@ -378,7 +381,7 @@ function renderGen(){
   sel.value=texts.some(m=>m.slot===keep)?keep:(texts.find(m=>m.slot==='primary')||texts.find(m=>m.slot==='gemini')||texts[0]||{}).slot||'';assistKey=sel.value;rich($('assist-hint'),hintFor(texts.find(m=>m.slot===sel.value)));
   $('assist-go').disabled=assistantBusy||!cur||!texts.length;
   const go=$('gen-go');go.disabled=!cur;rich(go,cur?'Сгенерировать · '+cur.price+' '+COIN+(studioItems?'':' (результат придёт в чат)'):'Сгенерировать');
-  $('prompt-count').textContent=$('prompt').value.length+' / 1000';
+  $('prompt-count').textContent=$('prompt').value.length+' / '+$('prompt').maxLength;
   if(!studioItems||video)renderGenOpts();
   renderRefs();
 }
@@ -389,11 +392,25 @@ function renderText(){
   $('text-note').textContent=cur?(cur.paidOnly?'Только для основного баланса. ':'Можно оплатить бонусными монетками. ')+'Цена «от» — старт запроса, итог зависит от длины ответа и истории.':'';
   $('text-go').disabled=!cur;$('text-count').textContent=$('text-prompt').value.length+' / 3000';if(typeof renderAtt==='function')renderAtt();
 }
+function musicLimits(){
+  const style=$('music-prompt'), lyrics=$('music-lyrics');
+  const ace=musicKey==='ace_step', max=musicKey==='minimax_music';
+  const auto=musicKey==='suno'&&!sources.music&&!lyrics.value.trim()&&!/instrumental|инструментал|без слов|без вокала|минус(?![а-яё])|(?:^|[^а-яё])бит(?![а-яё])|\bbeat\b/i.test(style.value);
+  const a=ace?500:max?3000:auto?500:1000,b=ace?2000:max?600:3000;
+  // Preserve the draft on model changes. Never truncate pasted lyrics.
+  style.maxLength=3000;lyrics.maxLength=3000;
+  const x=style.value.trim().length,y=lyrics.value.trim().length;
+  const hint=sources.music?'Кавер доступен только в Suno.':ace||max?'Без текста — инструментальная музыка.':'Без текста Suno сочинит слова. Для инструментала укажи «без слов».';
+  const problem=x>a?'Сократи описание стиля.':y>b?'Сократи текст песни.':'';
+  $('music-limits').textContent='Стиль '+x+' / '+a+' · Слова '+y+' / '+b+'. '+(problem||hint);
+  return problem;
+}
+for(const id of ['music-prompt','music-lyrics'])$(id).addEventListener('input',musicLimits);
 function renderMusic(){
   $('music-form').hidden=!studioItems;$('music-legacy').hidden=!!studioItems;
   if(!studioItems)return;
   const list=models.filter(m=>m.kind==='music'&&ready(m)),cur=list.find(m=>m.slot===musicKey)||list[0];
-  musicKey=cur?.slot||'';fillSelect('music-select',list,cur);
+  musicKey=cur?.slot||'';musicLimits();fillSelect('music-select',list,cur);
   rich($('music-hint'),cur?hintFor(cur):'Музыкальные модели временно недоступны.');
   $('music-go').disabled=!cur;
   rich($('music-go'),cur?'Создать музыку · '+priceLabel(cur):'Создать музыку');
@@ -402,6 +419,7 @@ $('music-select').addEventListener('change',()=>{musicKey=$('music-select').valu
 $('music-go').addEventListener('click',()=>{
   const prompt=$('music-prompt').value.trim(),lyrics=$('music-lyrics').value.trim();
   if(!prompt)return showToast('Опиши стиль музыки.');
+  const problem=musicLimits();if(problem)return showToast(problem);
   if(sources.music&&musicKey!=='suno')return showToast('Удали запись или выбери Suno.');
   if(musicKey)return submitWeb({action:'generate',model:musicKey,prompt,lyrics},[],{button:$('music-go'),models:[musicKey],source:sources.music})
 });
@@ -802,13 +820,13 @@ function toggleStyle(style){
   const input=$('prompt'),v=input.value,parts=v.split(',');
   const keep=parts.filter(x=>x.trim().toLowerCase()!==style.toLowerCase());
   const next=keep.length!==parts.length?keep.join(',').trimStart():v.trimEnd()+(v.trim()?(v.trimEnd().endsWith(',')?' ':', '):'')+style;
-  if(next.length>1000){
+  if(next.length>(studioItems?4000:1000)){
     $('style-error').textContent='Для стиля не хватает места. Сократи запрос.';
     $('style-error').hidden=false;return
   }
   input.value=next;input.dispatchEvent(new Event('input'))
 }
-$('prompt').addEventListener('input',()=>{syncStyles();$('prompt-error').hidden=true;$('prompt-count').textContent=$('prompt').value.length+' / 1000'});
+$('prompt').addEventListener('input',()=>{syncStyles();$('prompt-error').hidden=true;$('prompt-count').textContent=$('prompt').value.length+' / '+$('prompt').maxLength});
 $('text-prompt').addEventListener('input',()=>{$('text-error').hidden=true;$('text-count').textContent=$('text-prompt').value.length+' / 3000'});
 $('assist-model').addEventListener('change',()=>{assistKey=$('assist-model').value;rich($('assist-hint'),hintFor(textList().find(m=>m.slot===assistKey)))});
 $('gen-select').addEventListener('change',()=>{genKeys[genKind()]=$('gen-select').value;renderGen()});

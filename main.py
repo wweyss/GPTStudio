@@ -59,10 +59,9 @@ from web_storage import ResultStorage
 import support_media
 import bot_support
 from web_platform import WebPlatform, public_reason
-from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
+from mini_app import build_profile_url, build_web_app, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import (CURRENCY, PACKAGES, intent_id_from_payload, intent_matches, intent_payload, invoice_kwargs, payment_valid,
-                      drop_pending, load_pending, save_pending,
-                      stars_label)
+                      drop_pending, load_pending, save_pending)
 from pricing import LENGTH_TOKENS, NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, length_out_tokens, text_price
 
 logging.basicConfig(level=logging.INFO)
@@ -181,6 +180,11 @@ def model_name(spec):
 
 async def price_map():
     """key -> storefront item (live price computed from OpenRouter tariffs, CBR rate and margin)."""
+    # Reuse the fresh display snapshot populated by register(). Charging
+    # continues to use the provider quote, never the displayed price.
+    at = _catalog_snapshot["at"]
+    if ai_config and at is not None and time.monotonic() - at < CATALOG_SNAPSHOT_TTL:
+        return {item["key"]: item for item in _catalog_snapshot["items"]}
     return {item["key"]: item for item in await mc.storefront()}
 
 
@@ -332,8 +336,12 @@ async def profile_middleware(handler, event, data):
     snapshot is dropped so menu() falls back to the plain page instead of showing an outdated balance.
     """
     user = getattr(event, "from_user", None)
-    if getattr(event, "text", None) == CATALOG:
-        # The catalog bounds preparation separately from Telegram delivery.
+    # These handlers register the sender themselves. Avoid duplicate DB reads
+    # and catalog refreshes before acknowledging an inline keyboard tap.
+    payload = getattr(event, "data", None)
+    if isinstance(payload, str) and payload.startswith(("musm:", "studio:", "catalog:", "topup:menu", "topup:method:", "music:cancel")):
+        return await handler(event, data)
+    if getattr(event, "text", None) in (CATALOG, PROFILE, WALLET, HELP, SUPPORT, "🚀 Открыть GPT Studio"):
         return await handler(event, data)
     if getattr(event, "text", None) in (CHAT, STUDIO, HISTORY):
         # Each menu handler registers the user and loads a fresh profile itself.
@@ -418,11 +426,11 @@ async def welcome(message, referrer_id=None, *, marketing_payload=None):
                 "\nЧтобы получить его, подпишись на нашу группу и нажми кнопку." if required_channel()[0] else ""),
             reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[claim_button()]))
     await message.answer(
-        f"⚡ GPT STUDIO\n\nОдна платформа для идей, диалогов и творчества.\n\n"
+        f"👋 Добро пожаловать в GPT Studio!\n\nЗадай вопрос, оживи фото или создай песню. Для первого раза открой «Идеи» в студии и выбери пример.\n\n"
         f"💎 Твой баланс: {credits_text(balance)}\n"
-        "\n💬 Диалоги — общение с AI\n🎨 Студия — творческие инструменты\n🧠 Каталог — модели и их возможности\n👤 Профиль — твоя история и баланс\n\n"
+        "\n💬 Диалоги — общение с AI\n🎨 Студия — творческие инструменты\n🧠 Каталог — модели и их возможности\n🗂 Моя история — запросы и библиотека\n👤 Мой профиль — модель и статистика\n\n"
         + ("AI подключён: просто напиши сообщение в 💬 AI-диалогах.\n" if ai_config else "AI временно недоступен.\n")
-        + "🪙 — внутренняя валюта (кредиты, CR). Пополнение через Telegram Stars: /balance.",
+        + "🪙 — монетки. Пополнить через Stars, СБП или карту РФ — /balance.",
         reply_markup=menu(),
     )
 
@@ -645,16 +653,17 @@ async def support_action(callback: types.CallbackQuery):
 
 @router.message(Command("cancel"))
 async def support_cancel(message: types.Message):
+    music_active = message.from_user.id in music_choice
     await register(message.from_user)
     await navigate(message.from_user.id, "home")
-    await message.answer("Режим поддержки закрыт. Обращения сохранены.", reply_markup=menu())
+    await message.answer("Создание музыки отменено." if music_active else "Режим поддержки закрыт. Обращения сохранены.", reply_markup=menu())
 
 
 async def support_target(message: types.Message):
     # Explicit support replies remain usable after restart; active sessions accept direct text.
     if not any(getattr(message, name, None) for name in ("text", "caption", "photo", "voice", "document", "sticker", "video", "audio", "animation", "video_note")):
         return False
-    if (message.text or "").startswith("/") or message.text in (HOME, CHAT, STUDIO, CATALOG, HISTORY, PROFILE, WALLET, HELP, SUPPORT):
+    if (message.text or "").startswith("/") or message.text in (HOME, CHAT, STUDIO, CATALOG, HISTORY, PROFILE, WALLET, HELP, SUPPORT, "🚀 Открыть GPT Studio"):
         return False
     parent = message.reply_to_message
     if parent and parent.from_user and parent.from_user.id == message.bot.id:
@@ -757,7 +766,6 @@ async def support_submit(message: types.Message, support_id: int, support_force:
                                                                               updated=bool(support_id), attachment=bool(attachment_key)))
 
 
-@router.message(CommandStart())
 @router.message(F.text == "🚀 Открыть GPT Studio")
 async def open_full_studio(message: types.Message):
     # Inline WebApp launches provide signed initData for private library access.
@@ -770,6 +778,7 @@ async def open_full_studio(message: types.Message):
                          [types.InlineKeyboardButton(text="Пополнить баланс", callback_data="topup:menu")]]))
 
 
+@router.message(CommandStart())
 @router.message(Command("menu"))
 @router.message(F.text == HOME)
 async def start(message: types.Message, command: CommandObject | None = None):
@@ -834,6 +843,7 @@ async def bare_code(message: types.Message):
         await confirm_web_code(message, message.text.strip())
 
 
+@router.message(Command("chat"))
 @router.message(F.text == CHAT)
 async def chat(message: types.Message):
     await register(message.from_user)
@@ -897,12 +907,12 @@ async def catalog(message: types.Message):
 
 @router.callback_query(F.data.in_({"catalog:text", "catalog:image", "catalog:media"}))
 async def catalog_tab(callback: types.CallbackQuery):
+    await callback.answer()
     await register(callback.from_user)
     category = callback.data.split(":")[1]
     await navigate(callback.from_user.id, "catalog")
     text = await catalog_card(callback.from_user.id, category)
     buttons = catalog_buttons(category)
-    await callback.answer()
     if callback.message.text != text or callback.message.reply_markup != buttons:
         await callback.message.edit_text(text, reply_markup=buttons)
 
@@ -918,9 +928,20 @@ async def profile(message: types.Message):
     await message.answer(
         f"👤 Профиль GPT Studio\n\n{user.full_name}\nID: {user.id}\n\n💎 Баланс: {credits_text(balance)}\n💬 Диалогов: {stats['dialogs']}\n🗂 Сохранённых запросов: {stats['requests']}\n\n"
         + (f"Модель: {model_name(selected)}\n" if selected else "Модель: не выбрана\n")
-        + "\n🪙 — внутренняя валюта бота. Пополнение через Telegram Stars: /balance.",
-        reply_markup=menu(),
+        + "\n🪙 — монетки. Пополнение через Stars, СБП или карту РФ.\n"
+          "Запросы — /history · Сменить модель — /chat",
+        reply_markup=profile_actions(),
     )
+
+
+def profile_actions():
+    rows = [[types.InlineKeyboardButton(text="💳 Пополнить баланс", callback_data="topup:menu")]]
+    url = safe_webapp_url(os.getenv("MINI_APP_URL", ""))
+    if url and "github.io" not in url:
+        base = url.split("#")[0]
+        rows.insert(0, [types.InlineKeyboardButton(text="🗂 Библиотека", web_app=types.WebAppInfo(
+            url=base + ("&" if "?" in base else "?") + "library=1"))])
+    return types.InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 @router.callback_query(F.data.in_({"mode:fast", "mode:creative"}))
@@ -1024,10 +1045,10 @@ def pick_buttons(prefix, specs, prices, chosen=None):
 @router.callback_query(F.data.in_({"studio:draw", "studio:edit", "studio:video", "studio:music"}))
 async def studio_tool(callback: types.CallbackQuery):
     uid = callback.from_user.id
+    await callback.answer()
     await register(callback.from_user)
     key = callback.data.split(":")[1]
     await navigate(uid, "studio")
-    await callback.answer()
     if not ai_config:
         await callback.message.answer("Генерация временно недоступна.", reply_markup=menu())
         return
@@ -1087,23 +1108,52 @@ async def choose_video_model(callback: types.CallbackQuery):
 @router.callback_query(F.data.startswith("musm:"))
 async def choose_music_mode(callback: types.CallbackQuery):
     uid = callback.from_user.id
+    await callback.answer()
+    await register(callback.from_user)
     prices = await price_map()
     choices = telegram_models("music", prices)
     spec = next((s for s in choices if s.key == callback.data.split(":")[1]
                  and not prices[s.key].get("unavailable") and not prices[s.key].get("soon")), None)
-    await register(callback.from_user)
-    if not spec:
-        await callback.answer("Недоступно.", show_alert=True)
-        return
-    if not music_provider.model_enabled({"song": "suno", "beat": "minimax_music"}.get(spec.key, spec.key)):
-        await callback.answer("Музыка скоро появится.", show_alert=True)
+    if not spec or not music_provider.model_enabled(music_engine(spec.key)):
+        if music_choice.pop(uid, None) is not None:
+            await navigate(uid, "home")
+        await callback.message.answer("Модель недоступна. Выбери другую музыкальную модель.")
         return
     await navigate(uid, "studio")
     music_choice[uid] = spec.key
+    engine = music_engine(spec.key)
+    hint = ("Без текста Suno придумает слова. Для инструментала укажи «без слов»."
+            if engine == "suno" else "Без текста получится инструментальная музыка.")
+    limit = music_provider.STYLE_LIMIT[engine]
+    if engine == "suno":
+        hint += " Для автоматического текста опиши стиль до 500 символов."
+    markup = pick_buttons("musm", choices, prices, spec.key)
+    markup.inline_keyboard.append([types.InlineKeyboardButton(text="Отмена", callback_data="music:cancel")])
+    text = (f"🎵 {mc.hint_line(spec, prices[spec.key])}\n\n"
+            f"Первая строка — стиль (до {limit} символов). Со второй — слова песни "
+            f"(до {music_provider.LYRICS_LIMIT[engine]} символов).\n{hint}\n\n"
+            "Следующее сообщение запустит платную генерацию. Для выхода — /cancel.")
+    if callback.message.text != text or callback.message.reply_markup != markup:
+        try:
+            await callback.message.edit_text(text, reply_markup=markup)
+        except TelegramAPIError:
+            await callback.message.answer(text, reply_markup=markup)
+
+
+def music_engine(key):
+    return {"song": "suno", "beat": "minimax_music"}.get(key, key)
+
+
+@router.callback_query(F.data == "music:cancel")
+async def cancel_music(callback: types.CallbackQuery):
+    if music_choice.pop(callback.from_user.id, None) is None:
+        await callback.answer("Нет ожидающего запроса на музыку.")
+        return
     await callback.answer()
-    hint = ("Первой строкой напиши стиль (например: поп, женский вокал), со второй строки — текст песни."
-            if spec.key != "beat" else "Опиши стиль и настроение (например: lo-fi, спокойный, пианино).")
-    await callback.message.answer(f"{mc.hint_line(spec, prices[spec.key])}\n{hint}")
+    await navigate(callback.from_user.id, "home")
+    await callback.message.edit_text("Создание музыки отменено. Вернуться к выбору модели?",
+                                     reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
+                                         types.InlineKeyboardButton(text="🎵 Выбрать модель", callback_data="studio:music")]]))
 
 
 @router.callback_query(F.data.startswith("edtier:"))
@@ -1366,7 +1416,7 @@ async def run_music(message: types.Message, uid: int, key: str, text: str):
         await message.answer_audio(audio=types.BufferedInputFile(result.data, filename=result.filename),
                                    title=spec.title, caption="🎵 " + style[:200], reply_markup=menu())
     await run_paid(message, uid, q, f"Музыка · {spec.title}", "⏳ Сочиняю музыку…",
-                   lambda: music_provider.generate_music(style, lyrics if key == "song" else "", engine), deliver, prompt=text, visual=False)
+                   lambda: music_provider.generate_music(style, lyrics, engine), deliver, prompt=text, visual=False)
 
 
 @router.message(F.photo)
@@ -1506,12 +1556,12 @@ async def wallet(message: types.Message):
     expiry = await db.bonus_expiry(message.from_user.id) if split["bonus_credits"] else None
     over = await db.wallet_overview(message.from_user.id)
     await message.answer(
-        f"💎 Мой баланс\n\nВаш баланс: {credits_full(balance)}\n"
-        f"Основные: {credits_full(split['paid_credits'])} · Бонусные: {credits_full(split['bonus_credits'])}"
-        + (f" (акционные: {credits_full(over['bonus_expiring'])}, сгорают {expiry:%d.%m.%Y})" if expiry and over["bonus_expiring"] else "") + "\n"
-        + (f"В резерве (выполняются сейчас): {credits_full(over['reserved'])}\n" if over["reserved"] else "")
+        f"💎 Мой баланс\n\nТвой баланс: {credits_text(balance)}\n"
+        f"Основные: {credits_text(split['paid_credits'])} · Бонусные: {credits_text(split['bonus_credits'])}"
+        + (f" (акционные: {credits_text(over['bonus_expiring'])}, сгорают {expiry:%d.%m.%Y})" if expiry and over["bonus_expiring"] else "") + "\n"
+        + (f"В резерве (выполняются сейчас): {credits_text(over['reserved'])}\n" if over["reserved"] else "")
         + ("Часть операций на сверке: кредиты вернутся или будут списаны автоматически.\n" if over["reconciling"] else "")
-        + f"Бонусные кредиты не тратятся на Claude Sonnet, фото и видео.\nTelegram ID: {message.from_user.id}\n\n"
+        + f"Бонусные монетки подходят для отмеченных текстовых моделей. Фото, видео, музыка и Claude Sonnet оплачиваются с основного баланса.\nTelegram ID: {message.from_user.id}\n\n"
         "Последние операции:\n" + (operations or "Нет новых операций."),
         reply_markup=wallet_buttons(await db.welcome_bonus_claimed(message.from_user.id)),
     )
@@ -1519,15 +1569,30 @@ async def wallet(message: types.Message):
 
 @router.callback_query(F.data == "topup:menu")
 async def topup_menu(callback: types.CallbackQuery):
-    await register(callback.from_user)
     await callback.answer()
+    await register(callback.from_user)
     await callback.message.answer(
-        "💳 Пополнение основного баланса: Telegram Stars ⭐ или рубли (СБП / карта РФ).\nПакеты кредитов (CR) не сгорают и подходят для Claude Sonnet и фото.",
+        "💳 Выбери способ пополнения. Основные монетки не сгорают и подходят для всех нейросетей.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
-            row for p in PACKAGES.values() for row in (
-                [types.InlineKeyboardButton(text=stars_label(p), callback_data=f"topup:buy:{p.key}")],
-                [types.InlineKeyboardButton(text=f"💳 Оплатить в ₽ (СБП / Карта РФ) — {p.rub} ₽", callback_data=f"topup:rub:{p.key}")])
+            [types.InlineKeyboardButton(text="СБП / карта РФ", callback_data="topup:method:rub")],
+            [types.InlineKeyboardButton(text="Telegram Stars ⭐", callback_data="topup:method:stars")],
         ]))
+
+
+@router.callback_query(F.data.in_({"topup:method:rub", "topup:method:stars"}))
+async def topup_method(callback: types.CallbackQuery):
+    await callback.answer()
+    await register(callback.from_user)
+    rub = callback.data.endswith(":rub")
+    rows = []
+    for p in PACKAGES.values():
+        amount = f"{p.rub} ₽" if rub else f"{p.stars} ⭐"
+        rows.append([types.InlineKeyboardButton(
+            text=f"{p.credits:,} монеток — {amount}".replace(",", " "),
+            callback_data=f"topup:rub:{p.key}" if rub else f"topup:buy:{p.key}")])
+    rows.append([types.InlineKeyboardButton(text="← Другой способ", callback_data="topup:menu")])
+    await callback.message.answer("Выбери пакет · " + ("СБП / карта РФ" if rub else "Telegram Stars"),
+                                  reply_markup=types.InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @router.callback_query(F.data.startswith("topup:rub:"))
@@ -1543,7 +1608,7 @@ async def topup_rub(callback: types.CallbackQuery):
     if not url:
         await callback.message.answer("Оплата в рублях сейчас недоступна. Попробуйте позже или выберите Telegram Stars.")
         return
-    await callback.message.answer(f"Пакет: {package.credits} монет за {package.rub} ₽. Принимаем СБП и карты банков РФ.",
+    await callback.message.answer(f"Пакет: {package.credits} монеток за {package.rub} ₽. Принимаем СБП и карты банков РФ.",
                                   reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
                                       [types.InlineKeyboardButton(text=f"Перейти к оплате {package.rub} ₽ →", url=url)]]))
 
@@ -1783,6 +1848,7 @@ async def post_agent_edit(message: types.Message):
         await message.reply("Этот пост уже не редактируется.")
 
 
+@router.message(Command("history"))
 @router.message(F.text == HISTORY)
 async def history(message: types.Message):
     await register(message.from_user)
@@ -2000,7 +2066,19 @@ async def chat_message(message: types.Message):
                 return
             await run_video(message, user_id, video_choice.pop(user_id), prompt)
         elif user_id in music_choice:
-            await run_music(message, user_id, music_choice.pop(user_id), message.text)
+            key = music_choice[user_id]
+            engine = music_engine(key)
+            style, _, lyrics = message.text.strip().partition("\n")
+            cap = music_provider.STYLE_LIMIT[engine]
+            if engine == "suno" and not lyrics.strip() and not music_provider.INSTRUMENTAL_HINT.search(style):
+                cap = 500
+            if not style.strip() or len(style.strip()) > cap or len(lyrics.strip()) > music_provider.LYRICS_LIMIT[engine]:
+                await message.answer(f"Стиль — 1–{cap} символов, слова — до {music_provider.LYRICS_LIMIT[engine]}. "
+                                     "Исправь сообщение и отправь ещё раз или нажми /cancel.")
+                return
+            music_choice.pop(user_id)
+            await navigate(user_id, "home")
+            await run_music(message, user_id, key, message.text)
         else:
             await preview_text(message, message.text)
         return

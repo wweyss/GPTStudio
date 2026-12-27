@@ -447,6 +447,30 @@ test('Interrupted inline assistant reuses its id and only polls after acceptance
   assert.equal(t.sent.length,0);
 });
 
+test('Music limits follow model and lyrics without truncating drafts', () => {
+  const t = load();
+  const style = t.els['music-prompt'], words = t.els['music-lyrics'];
+  style.value = 'a'.repeat(501);
+  words.value = '';
+  assert.ok(t.run("musicKey='suno';musicLimits()"));
+  words.value = 'lyrics';
+  assert.equal(t.run('musicLimits()'), '');
+  assert.ok(t.run("musicKey='ace_step';musicLimits()"));
+  words.value = 'b'.repeat(601);
+  assert.ok(t.run("musicKey='minimax_music';musicLimits()"));
+  assert.equal(words.value.length, 601);
+  words.value = 'b'.repeat(600);
+  style.value = 'a'.repeat(3000);
+  assert.equal(t.run('musicLimits()'), '');
+});
+test('Long ideas use studio HTTP limit only with full catalog', () => {
+  const t = load();
+  t.run('renderGen()');
+  assert.equal(t.els.prompt.maxLength, 1000);
+  t.run('studioItems = new Map();renderGen()');
+  assert.equal(t.els.prompt.maxLength, 4000);
+});
+
 (async () => {
   for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
   console.log(n + ' JS tests passed');

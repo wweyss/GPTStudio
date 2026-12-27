@@ -825,10 +825,16 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
             if not browser or fields["model"] not in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)}:
                 raise FormError("Неподдерживаемый параметр.")
             out["duration"] = parse_small_int(fields, "duration", VIDEO_DURATIONS)
-        if music:  # Suno / MiniMax: style description (<=1000) + optional lyrics (<=3000; the model's own cap is checked in WebJobs); no duration
+        if music:
+            import music_provider
             lyrics = fields.get("lyrics", "").strip()
-            if len(prompt) > 1000 or len(lyrics) > 3000:
-                raise FormError("Стиль музыки — до 1000 символов, текст песни — до 3000.")
+            engine = fields["model"]
+            style_limit = music_provider.STYLE_LIMIT.get(engine, 1000)
+            if engine == "suno" and not lyrics and not cover and not music_provider.INSTRUMENTAL_HINT.search(prompt):
+                style_limit = 500
+            lyrics_limit = music_provider.LYRICS_LIMIT.get(engine, 3000)
+            if len(prompt) > style_limit or len(lyrics) > lyrics_limit:
+                raise FormError(f"Стиль музыки — до {style_limit} символов, текст песни — до {lyrics_limit}.")
             out["lyrics"] = lyrics
             if cover:
                 if len(samples) != 1 or "voice" in fields or images:
