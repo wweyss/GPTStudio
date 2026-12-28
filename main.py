@@ -1,5 +1,6 @@
 """GPT Studio: AI navigation, credit balances and Telegram Stars top-ups."""
 import asyncio
+import weakref
 import dataclasses
 import functools
 import re
@@ -59,7 +60,7 @@ from web_storage import ResultStorage
 import support_media
 import bot_support
 from web_platform import WebPlatform, public_reason
-from mini_app import build_profile_url, build_web_app, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
+from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import (CURRENCY, PACKAGES, intent_id_from_payload, intent_matches, intent_payload, invoice_kwargs, payment_valid,
                       drop_pending, load_pending, save_pending)
 from pricing import LENGTH_TOKENS, NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, length_out_tokens, text_price
@@ -128,7 +129,7 @@ def required_channel():
 
 
 def claim_button():
-    return [types.InlineKeyboardButton(text=f"🎁 Забрать 🪙 {WELCOME_BONUS} бонусных 🪙", callback_data="bonus:claim")]
+    return [types.InlineKeyboardButton(text=f"🎁 Забрать {credits_full(WELCOME_BONUS)}", callback_data="bonus:claim")]
 
 
 def keyboard(*rows):
@@ -330,7 +331,23 @@ async def remember_profile(user, row):
     }
 
 
+_media_locks = weakref.WeakValueDictionary()
+
+
 async def profile_middleware(handler, event, data):
+    # Queue updates for this media session before the first profile DB read.
+    # Waiters keep their lock alive. Unrelated accounts do not share a lock.
+    uid = getattr(getattr(event, "from_user", None), "id", None)
+    payload = getattr(event, "data", None) or ""
+    if uid is not None and (uid in _media_locks or uid in music_choice or uid in video_choice
+                            or payload.startswith(("musm:", "vidm:", "music:", "video:"))):
+        lock = _media_locks.setdefault(uid, asyncio.Lock())
+        async with lock:
+            return await _refresh_profile(handler, event, data)
+    return await _refresh_profile(handler, event, data)
+
+
+async def _refresh_profile(handler, event, data):
     """Bind the sender to this update's context and keep its Mini App snapshot fresh.
 
     aiogram runs every update in its own task, so the ContextVar never leaks between users. The balance is re-read on
@@ -802,6 +819,10 @@ async def open_full_studio(message: types.Message):
 @router.message(Command("menu"))
 @router.message(F.text == HOME)
 async def start(message: types.Message, command: CommandObject | None = None):
+    if (message.text or "").split("@", 1)[0].split(" ", 1)[0] in ("/menu", HOME) or message.text == HOME:
+        await register(message.from_user)
+        await navigate(message.from_user.id, "home")
+        return await message.answer("Главное меню GPT Studio", reply_markup=menu())
     if command and command.args == "support":
         return await support_menu(message)
     if command and (command.args or "").startswith(("web_", "weblogin_")) and message.text and message.text.startswith("/start"):
@@ -1122,6 +1143,9 @@ async def choose_video_model(callback: types.CallbackQuery):
     # A transient media choice must not fall through to image mode after timeout/restart.
     await navigate(uid, "home")
     video_choice[uid] = spec.key
+    token = secrets.token_hex(8)
+    video_pending[uid] = (token,)
+    asyncio.get_running_loop().call_later(300, expire_video_request, uid, token)
     await callback.answer(f"Выбрано: {spec.title}")
     await callback.message.answer(f"🎬 {mc.hint_line(spec, prices[spec.key])}\nОпиши видео одним сообщением (до 4000 символов).")
 
@@ -1144,6 +1168,7 @@ async def choose_music_mode(callback: types.CallbackQuery):
     await navigate(uid, "home")
     music_choice[uid] = spec.key
     token = music_tokens[uid] = secrets.token_hex(8)
+    asyncio.get_running_loop().call_later(300, expire_music_request, uid, token)
     engine = music_engine(spec.key)
     hint = ("Без текста Suno придумает слова. Для инструментала укажи «без слов»."
             if engine == "suno" else "Без текста получится инструментальная музыка.")
@@ -1354,7 +1379,7 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, k
                    lambda: generate_image(ai_config, q.model, prompt, ratio, refs), deliver, prompt=prompt)
 
 
-async def run_edit(message, uid: int, action: str, photos, instruction: str = "", tier: str = mc.DEFAULT_EDIT_TIER):
+async def run_edit(message, uid: int, action: str, photos, instruction: str = "", tier: str = mc.DEFAULT_EDIT_TIER, *, max_credits=None):
     """photos: bytes or [(bytes, mime)] (1 or 2 images)."""
     label, system, _ = mc.EDIT_ACTIONS[action]
     if instruction:
@@ -1367,8 +1392,10 @@ async def run_edit(message, uid: int, action: str, photos, instruction: str = ""
     spec = mc.EDIT_TIERS[tier]
     if telegram_jobs is not None:
         images = [(photos, "image/jpeg")] if isinstance(photos, (bytes, bytearray)) else photos
-        return await queue_media(message, uid, spec, instruction, edit_tier=tier, edit_preset=action, images=images)
+        return await queue_media(message, uid, spec, instruction, max_credits=max_credits, edit_tier=tier, edit_preset=action, images=images)
     q = await mc.quote(spec)
+    if max_credits is not None and q.credits > max_credits:
+        return await message.answer("Стоимость изменилась. Проверь цену и повтори запрос.")
     if not q.available:
         await message.answer("Фоторедактор временно недоступен.", reply_markup=menu())
         return
@@ -1720,6 +1747,10 @@ async def paid_terms(payment, user_id, *, checkout=False):
     intent_id = intent_id_from_payload(payment.invoice_payload)
     if intent_id:
         intent = await db.payment_intent(intent_id)
+        # A late second successful charge can arrive after the first was refunded.
+        if (not checkout and intent and intent.get("external_id")
+                and intent["status"] in ("refunded", "reconciliation")):
+            intent = {**intent, "status": "paid"}
         if intent_matches(intent, payment, user_id) and (not checkout or intent["status"] != "paid"):
             return intent["credits"], intent["amount_minor"], intent_id
         return None
@@ -1729,7 +1760,10 @@ async def paid_terms(payment, user_id, *, checkout=False):
 
 @router.pre_checkout_query()
 async def pre_checkout(query: types.PreCheckoutQuery):
-    if await paid_terms(query, query.from_user.id, checkout=True):
+    terms = await paid_terms(query, query.from_user.id, checkout=True)
+    if terms and terms[2] and not await db.claim_stars_checkout(terms[2], query.from_user.id, query.id):
+        return await query.answer(ok=False, error_message="Проверь историю платежей. Если оплата отменена, создай новый счёт.")
+    if terms:
         await query.answer(ok=True)
     else:
         await query.answer(ok=False, error_message="Счёт устарел. Открой «Мой баланс» и выбери пакет снова.")
@@ -2139,9 +2173,11 @@ async def chat_message(message: types.Message):
     if user_id in video_choice:
         video_token = secrets.token_hex(8)
         video_pending[user_id] = (video_token,)
+        asyncio.get_running_loop().call_later(300, expire_video_request, user_id, video_token)
     if user_id in music_choice:
         music_pending.pop(user_id, None)
         music_token = music_tokens[user_id] = secrets.token_hex(8)
+        asyncio.get_running_loop().call_later(300, expire_music_request, user_id, music_token)
     await register(message.from_user)
     section = await db.section(user_id)
     if video_token and video_pending.get(user_id) != (video_token,):
@@ -2168,6 +2204,7 @@ async def chat_message(message: types.Message):
                 return
             if not q.available:
                 return await message.answer("Модель недоступна. Выбери другую или нажми /cancel.")
+            token = secrets.token_hex(8)
             video_pending[user_id] = (token, key, prompt, q.credits, time.monotonic() + 300)
             asyncio.get_running_loop().call_later(300, expire_video_request, user_id, token)
             await message.answer(
@@ -2187,7 +2224,7 @@ async def chat_message(message: types.Message):
                 await message.answer(f"Стиль — 1–{cap} символов, слова — до {music_provider.LYRICS_LIMIT[engine]}. "
                                      "Исправь сообщение и отправь ещё раз или нажми /cancel.")
                 return
-            token = music_tokens.get(user_id)
+            token = music_token
             spec = mc.ALL[engine if telegram_jobs is not None else key]
             q = await mc.quote(spec)
             if not token or music_tokens.get(user_id) != token:
@@ -2736,11 +2773,12 @@ async def web_submit(uid, form):
         return 503, {"ok": False, "error": "Сервис обновляется. Повтори запрос после восстановления связи."}
     if not ai_config or web_bot is None:
         return 503, {"ok": False, "error": "Генерация временно недоступна."}
+    ceiling = form.pop("_max_credits", None)
     if telegram_jobs is not None and form["action"] in ("generate", "photo_edit"):
         account = await db.telegram_account(uid)
         if account is None:
             return 403, {"ok": False, "error": "Сначала отправь боту /start."}
-        return await telegram_jobs.submit(account, form, telegram_id=uid)
+        return await telegram_jobs.submit(account, form, telegram_id=uid, **({"max_credits": ceiling} if ceiling is not None else {}))
     inline = form.get("_enhance_delivery") if form["action"] == "enhance_prompt" else None
     if inline:
         tid = uid
@@ -2819,13 +2857,13 @@ async def web_submit(uid, form):
         return 202, pending
     if action == "photo_edit":
         async def work(chat):
-            await run_edit(chat, uid, form["edit_preset"], form["images"], prompt, form["edit_tier"])
+            await run_edit(chat, uid, form["edit_preset"], form["images"], prompt, form["edit_tier"], max_credits=ceiling)
     elif action == "generate":
         async def work(chat):
             if spec.kind == "image":
-                await run_image(chat, uid, prompt, form.get("ratio", "1:1"), spec.key, studio=True, refs=form.get("images"))
+                await run_image(chat, uid, prompt, form.get("ratio", "1:1"), spec.key, studio=True, max_credits=ceiling, refs=form.get("images"))
             else:
-                await run_video(chat, uid, spec.key, prompt, studio=True)
+                await run_video(chat, uid, spec.key, prompt, studio=True, max_credits=ceiling)
     elif action == "text_request":
         async def work(chat):
             await navigate(uid, "chat")

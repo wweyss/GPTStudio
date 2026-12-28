@@ -531,6 +531,51 @@ test('Reference warning survives switching tools',()=>{
   assert.equal(t.els.toast.hidden,false);
 });
 
+function pricedStudio(){
+  const t=web();t.ctx.document.dispatchEvent=()=>{};
+  t.ctx.pd={...profile(PRICED),studio:[
+    {key:'flux',kind:'image',price:8,name:'A'},
+    {key:'banana3',kind:'image',price:8,name:'B',ref:true,maxrefs:2,refprices:[8,10,20]},
+    {key:'edit_speed',kind:'edit',price:8,name:'Speed'},
+    {key:'edit_quality',kind:'edit',price:85,name:'Quality'},
+    {key:'veo',kind:'video',name:'Video',price:35,group:'qa'},
+    {key:'primary',kind:'text',name:'Text',price:1},
+    {key:'haiku',kind:'text',name:'Alt',price:2}
+  ],segments:[{key:'qa10',group:'qa',price:17}]};
+  t.ctx.files=[fakeFile('img.png')];
+  t.refresh=()=>t.run("useStudio(pd);applyProfile(pd)");
+  t.refresh();return t
+}
+test('Editor never substitutes a tier and retains the attachment',async()=>{
+  const t=pricedStudio();
+  t.run("openModel('edit_speed');addFiles(files);$('edit-prompt').value='keep';pd.studio[2].unavailable=true");
+  t.refresh();await t.run('sendEdit()');
+  assert.equal(t.posts.length,0);assert.ok(t.els['edit-go'].disabled);
+  assert.equal(t.run('editFiles.length'),1);assert.equal(t.els['edit-prompt'].value,'keep');
+  await t.run("openModel('edit_quality');sendEdit()");
+  assert.equal(t.posts[0].body.get('max_credits'),'85')
+});
+test('Reference price includes count and requires a second click on increase',async()=>{
+  const t=pricedStudio();
+  t.run("openModel('banana3');$('prompt').value='keep';addReferences(files);genCount=2;renderGen();pd.studio[1].refprices=[8,90,120]");
+  t.refresh();await t.run('sendGenerate()');
+  assert.equal(t.posts.length,0);assert.equal(t.run('genRefs.length'),1);
+  await t.run('sendGenerate()');
+  assert.equal(t.posts[0].body.get('max_credits'),'180')
+});
+test('Implicit photo and chat choices stay pinned while typing',async()=>{
+  const t=pricedStudio();
+  t.run("setTool('image');$('prompt').value='photo';setTool('chat');$('text-prompt').value='chat';pd.studio[0].unavailable=pd.studio[5].unavailable=true");
+  t.refresh();assert.equal(t.run('textCurrent()'),null);
+  assert.equal(t.run("setTool('image');genCurrent()"),null);
+  await t.run('sendGenerate()');assert.equal(t.posts.length,0)
+});
+test('Long video follows segment quote and duration',async()=>{
+  const t=pricedStudio();
+  t.run("openModel('veo');genDur=30;$('prompt').value='clip';renderGen();pd.segments=[{key:'qa10',group:'qa',price:25}]");
+  t.refresh();await t.run('sendGenerate()');assert.equal(t.posts.length,0);
+  await t.run('sendGenerate()');assert.equal(t.posts[0].body.get('max_credits'),'75')
+});
 (async () => {
   for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
   console.log(n + ' JS tests passed');

@@ -289,7 +289,7 @@ MAX_EDIT_FORM_IMAGES = 2
 MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1..2)
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
-FIELD_LIMITS = {"confirmation": 64, "delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
+FIELD_LIMITS = {"max_credits": 10, "confirmation": 64, "delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
                 "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192, "prev": 36, "scene": 1, "clips": 600, "crossfade": 1, "trims": 1200, "genre": 12, "hero": 1, "variants": 1, "picks": 32, "vmodel": 24, "subs": 1, "keyframes": 1, "camera": 8, "silent": 1}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
@@ -669,7 +669,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     if ("voice" in fields or samples) and fields.get("model") not in voice_specs and not cover:
         raise FormError("Неподдерживаемый параметр.")
     if action == "photo_edit":
-        if not browser and len(prompt) > 500:
+        if (not browser or telegram_studio) and len(prompt) > 500:
             raise FormError("Сократи инструкцию до 500 символов.")
         preset = fields.get("edit_preset", "")
         steps = parse_edit_chain(preset, browser)   # one scenario, or 2-3 chainable ones in one job (browser only); `upscale` only with its own tier
@@ -1369,6 +1369,12 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 return reply(500, {"ok": False, "error": "Проверьте библиотеку перед повторной попыткой."})
         if "confirmation" in fields:
             return reply(400, {"ok": False, "error": "Неподдерживаемый параметр."})
+        limit = fields.pop("max_credits", None)
+        if limit is not None:
+            if (browser or fields.get("action") not in ("generate", "photo_edit")
+                    or not limit.isascii() or not limit.isdecimal() or not 1 <= int(limit) <= 2147483647):
+                return reply(400, {"ok": False, "error": "Проверь стоимость запроса."})
+            limit = int(limit)
         delivery = fields.pop("delivery", None)
         inline = not browser and fields.get("action") == "enhance_prompt" and delivery in ("inline", "status")
         if inline:
@@ -1394,10 +1400,13 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 return reply(403, {"ok": False, "error": "Сначала отправь боту /start."})
 
             async def run(uid, form):
-                return await platform.jobs.submit(uid, form, telegram_id=tid if delivery == "both" else None)
+                return await platform.jobs.submit(uid, form, telegram_id=tid if delivery == "both" else None,
+                                                  **({"max_credits": limit} if limit is not None else {}))
         try:
             form = validate_form(fields, images, browser=browser or (bool(delivery) and not inline), docs=docs, samples=samples, refs=refs,
                                  telegram_studio=not browser and delivery in ("both", "library"))
+            if limit is not None and not delivery:
+                form["_max_credits"] = limit
             if inline:
                 form["_enhance_delivery"] = delivery
             elif delivery:

@@ -133,7 +133,7 @@
       if (!mobile.matches || (!mini && !workspace)) {
         if (!dock.classList.contains('gs-dock')) return
         if (mini) {
-          if (view === 'trends') showView('home')
+          if (view === 'trends' && location.hash !== '#ideas') showView('home')
           dock.replaceChildren(...saved)
           showView(view)
         } else dock.remove()
@@ -838,6 +838,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
         const mode = document.querySelector('#pmodes [data-m="' + key + '"]')
         if (mode && input) { if(mode.getAttribute('aria-pressed')!=='true') mode.click(); input.value = ta.value; input.dispatchEvent(new Event('input',{bubbles:true})) }
       }
+      if (mini && view === 'trends') await loadIdeas()
       return
     }
     syncHostTheme()
@@ -850,8 +851,11 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       base.before(host)
       base.classList.add('gs-replaced')
     }
+    await loadIdeas()
+  }
+  async function loadIdeas() {
     if (loaded) {
-      if (items.length) draw()
+      if (items.length && mobile.matches) draw()
       return
     }
     loaded = true

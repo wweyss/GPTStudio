@@ -260,6 +260,22 @@ def short_title(prompt, kind="image"):
         return "Ночной дрифт в Токио"
     if text.startswith("популярный тренд с котом"):
         return "Видео с твоим котом"
+    # Use descriptive labels from a closed vocabulary, never raw personal prompts.
+    themes = (
+        (("новогод", "christmas", "new year"), "Новогодняя история"),
+        (("закат", "sunset"), "На закате"),
+        (("космос", "outer space", "galaxy"), "Космическое путешествие"),
+        (("неон", "neon"), "Неоновые огни"),
+        (("акварел", "watercolor"), "Акварель"),
+        (("портрет", "portrait"), "Портрет"),
+        (("свад", "wedding"), "Свадебная история"),
+        (("пейзаж", "landscape"), "Пейзаж"),
+        (("джаз", "jazz"), "Джаз"),
+        (("рок-музык", "rock music"), "Рок"),
+    )
+    for words, label in themes:
+        if any(word in text for word in words):
+            return label
     return {"video": "Идея для видео", "music": "Идея для трека"}.get(kind, "Идея для фото")
 
 
@@ -2162,6 +2178,8 @@ class WebPlatform(AdminMixin):
         item = {"id": str(row["id"]), "kind": kind, "mode": kind, "model": slot if slot in mc.ALL else "", "label": model_title(slot),
                 "prompt": row["prompt"][:mc.PRODUCT_PROMPT], "title": short_title(row["prompt"], kind), "mime": files[0].get("mime"),
                 "media_url": f"/api/public/trends/{row['id']}/media"}
+        if item["title"].startswith("Идея для "):
+            item["title"] += f" · {item['label']} · {item['id'][:6]}"
         if kind == "music":  # genre prompt = `prompt`; the chart also shows the track title, a lyrics snippet and the cover
             tracks = _public_tracks(row["result"])
             first = tracks[0] if tracks else {}
