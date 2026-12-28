@@ -17,20 +17,64 @@ work = Path(tempfile.mkdtemp())
 (work / 'n.txt').write_text('x')
 (work / 'x.pdf').write_bytes(b'%PDF')
 bad = []
+assert len(set(THEMES)) == 12
+catalog = [["primary", 1, 0], ["flux", 5, 0]]
+profile = dict(v=2, id=7, name="QA", paid_credits=100, bonus_credits=0, balance=100, c=catalog)
+
+
+def route(r):
+    url = r.request.url
+    if url == "https://local.test/miniapp":
+        return r.fulfill(content_type="text/html; charset=utf-8", body=html)
+    if url == "https://local.test/api/miniapp/catalog":
+        return r.fulfill(json=dict(ok=True, c=catalog))
+    if url == "https://local.test/api/miniapp/profile":
+        return r.fulfill(json=dict(ok=True, profile=profile))
+    if url.startswith("https://local.test/themes.css"):
+        return r.fulfill(path=root / "themes.css", content_type="text/css")
+    return r.abort()
+
+
+def check_nav(page):
+    problems = page.locator('.bottom button').evaluate_all("""buttons=>buttons.flatMap(b=>{
+        const r=b.getBoundingClientRect(), range=document.createRange();
+        range.selectNodeContents(b.lastChild);
+        const lines=range.getClientRects(), hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        return lines.length===1 && lines[0].left>=r.left-1 && lines[0].right<=r.right+1 &&
+            r.width>=44 && r.height>=44 && b.contains(hit) ? [] : [b.textContent];
+    })""")
+    assert not problems, (page.viewport_size, problems)
+
 with sync_playwright() as pw:
     kw = {'channel': sys.argv[2]} if sys.argv[2] in ('msedge', 'chrome') else {'executable_path': sys.argv[2]}
     browser = pw.chromium.launch(args=['--no-sandbox'], **kw)
     for w, h in SIZES:
         for theme in sorted(set(THEMES)):
             page = browser.new_page(viewport={'width': w, 'height': h}, is_mobile=w < 700, has_touch=w < 700)
-            page.route('**/*', lambda r: r.fulfill(path=root / 'index.html') if r.request.url.endswith('/miniapp') else r.abort())
+            page.route('**/*', route)
+            page.set_default_timeout(4000)
+            page.add_init_script("localStorage.setItem('gs_cookie_ok','1');window.Telegram={WebApp:{initData:'test',initDataUnsafe:{user:{id:7}},ready(){},expand(){},isVersionAtLeast(){return false}}}")
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.add_init_script(f"localStorage.setItem('gs_theme','{theme}')")
             page.goto('https://local.test/miniapp')
-            page.evaluate("document.querySelectorAll('.gs-boot').forEach(e=>e.remove());openModel('gpt4o')")
+            page.evaluate("document.querySelectorAll('.gs-boot').forEach(e=>e.remove())")
+            page.wait_for_function("document.getElementById('big-balance').textContent.includes('100')")
+            assert page.evaluate("document.documentElement.dataset.theme") == theme
+            assert page.evaluate("catalogConfirmed && !!textCurrent()"), "Missing confirmed chat catalog"
+            if w == 320 and theme == 'default':
+                for width, height in [(320,568),(320,844),(360,640),(390,844),(568,320),(844,390)]:
+                    page.set_viewport_size(dict(width=width, height=height))
+                    check_nav(page)
+                page.set_viewport_size(dict(width=w, height=h))
+            page.locator('.bottom [data-view=studio]').click()
+            page.locator('#studio-tabs [data-tool=chat]').click()
+            for selector in ('#view-studio', '#studio-chat', '#text-prompt'):
+                page.locator(selector).wait_for(state="visible")
             page.set_input_files('#att-file', [str(p) for p in sorted(work.iterdir())])
-            page.evaluate("document.getElementById('text-prompt').scrollIntoView()")
+            page.locator('#att-prev').wait_for(state="visible")
+            page.locator('#att-prev .arm').nth(3).wait_for(state="visible")
+            page.locator('#att-prev').scroll_into_view_if_needed()
             m = page.evaluate("""()=>{const de=document.documentElement,r=document.getElementById('att-prev').getBoundingClientRect();
               return {over:de.scrollWidth-innerWidth,right:r.right,items:document.querySelectorAll('#att-prev .att').length,
                       small:[...document.querySelectorAll('#att-prev .arm')].filter(b=>b.getBoundingClientRect().width<36).length}}""")

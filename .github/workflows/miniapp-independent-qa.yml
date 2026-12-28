@@ -64,6 +64,6 @@ jobs:
       - name: Offline mobile QA
         run: |
           CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
-          for test in mobile_home mobile_nav mobile_studio mobile_library mobile_brand; do
+          for test in mobile_home mobile_nav mobile_studio mobile_library mobile_brand mobile_miniapp_attachments; do
             python "tests/qa/${test}.py" . "$CHROMIUM" || exit 1
           done
