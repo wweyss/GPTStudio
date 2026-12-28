@@ -431,19 +431,46 @@ def top_up_message(needed):
             "из купленных монеток — бонусные не подходят. Пополни основной баланс или выбери другую модель.")
 
 
-async def navigate(uid, section):
+class _EditTransition:
+    """Identity held only while a selection or navigation is in flight."""
+
+
+_edit_transitions = weakref.WeakValueDictionary()
+_section_locks = weakref.WeakValueDictionary()
+
+
+def begin_edit_transition(uid):
+    transition = _EditTransition()
+    _edit_transitions[uid] = transition
     edit_drafts.pop(uid, None)
-    await db.set_section(uid, section)
-    support_sessions.clear(uid)
-    for store in (image_drafts, preview_drafts, edit_drafts, video_pending, video_choice, music_choice, music_tokens, music_pending):
-        store.pop(uid, None)
+    return transition
+
+
+async def navigate(uid, section, *, transition=None):
+    if transition is None:
+        transition = begin_edit_transition(uid)
+    # Order section writes without locking registration, downloads or generation.
+    async with _section_locks.setdefault(uid, asyncio.Lock()):
+        if _edit_transitions.get(uid) is not transition:
+            return False
+        await db.set_section(uid, section)
+        if _edit_transitions.get(uid) is not transition:
+            return False
+        support_sessions.clear(uid)
+        for store in (image_drafts, preview_drafts, video_pending, video_choice, music_choice, music_tokens, music_pending):
+            store.pop(uid, None)
+        return True
 
 
 async def welcome(message, referrer_id=None, *, marketing_payload=None):
-    for store in (image_drafts, preview_drafts, edit_drafts, video_pending, video_choice, music_choice, music_tokens, music_pending):
+    transition = begin_edit_transition(message.from_user.id)
+    for store in (image_drafts, preview_drafts, video_pending, video_choice, music_choice, music_tokens, music_pending):
         store.pop(message.from_user.id, None)
     balance = await register(message.from_user, referrer_id, **({"marketing_payload": marketing_payload} if marketing_payload else {}))
-    await navigate(message.from_user.id, "home")
+    if _edit_transitions.get(message.from_user.id) is not transition:
+        return
+    if await navigate(message.from_user.id, "home") is False:
+        return
     if await db.welcome_bonus_claimed(message.from_user.id):
         return await message.answer(f"👋 С возвращением в GPT Studio!\nТвой баланс — {credits_text(balance)}.", reply_markup=menu())
     rows = [claim_button()]
@@ -695,9 +722,10 @@ async def support_cancel(message: types.Message):
         (preview_drafts, "Создание изображения отменено.")) if uid in store),
         "Режим поддержки закрыт. Обращения сохранены." if support_sessions.get(uid) is not None
         else "Нет активного действия для отмены.")
-    edit_drafts.pop(uid, None)
+    transition = begin_edit_transition(uid)
     await register(message.from_user)
-    await navigate(message.from_user.id, "home")
+    if await navigate(uid, "home", transition=transition) is False:
+        return
     await message.answer(result, reply_markup=menu())
 
 
@@ -1218,14 +1246,18 @@ async def cancel_music(callback: types.CallbackQuery):
 async def choose_edit_tier(callback: types.CallbackQuery):
     uid = callback.from_user.id
     tier = callback.data.split(":")[1]
-    await register(callback.from_user)
     if tier not in mc.PICKER_TIERS or not mc.edit_tier_enabled(tier) or not ai_config:
         await callback.answer("Кнопка недоступна.", show_alert=True)
         return
-    edit_drafts.pop(uid, None)
+    transition = begin_edit_transition(uid)
+    await register(callback.from_user)
+    if _edit_transitions.get(uid) is not transition:
+        return await callback.answer("Выбор устарел.")
     edit_tier[uid] = tier
     await callback.answer(f"Выбрано: {mc.EDIT_TIERS[tier].title}")
     prices = await price_map()
+    if _edit_transitions.get(uid) is not transition:
+        return
     text, markup = edit_card(uid, prices), edit_markup(uid, prices)
     if callback.message.text != text or callback.message.reply_markup != markup:
         await callback.message.edit_text(text, reply_markup=markup)
@@ -1235,12 +1267,13 @@ async def choose_edit_tier(callback: types.CallbackQuery):
 async def choose_edit_action(callback: types.CallbackQuery):
     uid = callback.from_user.id
     action = callback.data.split(":")[1]
-    edit_drafts.pop(uid, None)
-    await register(callback.from_user)
     if action not in mc.EDIT_ACTIONS:
         await callback.answer("Кнопка недоступна.", show_alert=True)
         return
-    await navigate(uid, "studio")
+    transition = begin_edit_transition(uid)
+    await register(callback.from_user)
+    if await navigate(uid, "studio", transition=transition) is False:
+        return await callback.answer("Выбор устарел.")
     tier = edit_tier.get(uid, mc.default_edit_tier())
     if not mc.edit_tier_enabled(tier):
         await callback.answer("Выбери доступную нейросеть.", show_alert=True)
@@ -1257,6 +1290,8 @@ async def choose_edit_action(callback: types.CallbackQuery):
         edit_drafts.pop(uid)
         return await callback.answer("Действие временно недоступно.", show_alert=True)
     await callback.answer()
+    if not edit_current(uid, draft):
+        return
     special = spec.key != mc.EDIT_TIERS[tier].key
     label = mc.BROWSER_EDIT_ACTIONS[action][0] if special else mc.EDIT_ACTIONS[action][0]
     note = "Отдельный тариф, выбранный уровень не влияет.\n" if special else ""
@@ -2285,9 +2320,12 @@ async def chat_message(message: types.Message):
         draft = edit_drafts.get(user_id)
         if draft is not edit_session:
             return
+        if draft and not edit_current(user_id, draft):
+            edit_drafts.pop(user_id, None)
+            return await message.answer("Время редактирования истекло. Выбери действие заново и отправь фото.")
         if draft and (draft.get("busy") or draft.get("downloading")):
             return await message.answer("Дождись завершения обработки.")
-        if draft and draft["photo"] and edit_current(user_id, draft):
+        if draft and draft["photo"]:
             draft.pop("token", None)
             if len(message.text.strip()) > 500:
                 return await message.answer("Фото сохранено. Сократи инструкцию до 500 символов и отправь текст ещё раз.")

@@ -110,3 +110,76 @@ class EditorHandoff(unittest.IsolatedAsyncioTestCase):
             await main.choose_edit_action(self.cb)
             await main.photo_message(self.msg)
             self.assertEqual(self.db.ledger[-1], -price)
+
+    async def delayed_registration(self, operation):
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def pause(user):
+            entered.set()
+            await release.wait()
+
+        with patch.object(main, "register", pause):
+            pending = asyncio.create_task(operation)
+            await asyncio.wait_for(entered.wait(), 2)
+        return pending, release
+
+    async def test_old_action_cannot_replace_new_action(self):
+        pending, release = await self.delayed_registration(main.choose_edit_action(self.cb))
+        self.cb.data = "edit:anime"
+        await main.choose_edit_action(self.cb)
+        latest = main.edit_drafts[71]
+        release.set()
+        await pending
+        self.assertIs(main.edit_drafts.get(71), latest)
+        self.assertEqual(latest["action"], "anime")
+
+    async def test_cancel_during_action_registration(self):
+        pending, release = await self.delayed_registration(main.choose_edit_action(self.cb))
+        await main.support_cancel(self.msg)
+        release.set()
+        await pending
+        self.assertNotIn(71, main.edit_drafts)
+        main.db.set_section.assert_awaited_once_with(71, "home")
+
+    async def test_old_cancel_preserves_new_action(self):
+        await main.choose_edit_action(self.cb)
+        pending, release = await self.delayed_registration(main.support_cancel(self.msg))
+        self.cb.data = "edit:anime"
+        await main.choose_edit_action(self.cb)
+        latest = main.edit_drafts[71]
+        release.set()
+        await pending
+        self.assertIs(main.edit_drafts.get(71), latest)
+        main.db.set_section.assert_awaited_with(71, "studio")
+
+    async def test_expired_instruction_never_generates(self):
+        await main.choose_edit_action(self.cb)
+        main.edit_drafts[71].update(expires=0, photo=REAL_PNG)
+        with patch.object(main, "preview_text", AsyncMock()) as preview:
+            await main.chat_message(self.msg)
+            preview.assert_not_awaited()
+        self.assertNotIn(71, main.edit_drafts)
+        self.assertIn("истек", self.msg.answer.await_args.args[0])
+        self.assertFalse(self.db.ledger)
+        self.assertFalse(self.db.by_id)
+
+    async def test_cancel_during_section_write(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+        writes = []
+
+        async def write(uid, section):
+            if section == "studio":
+                entered.set()
+                await release.wait()
+            writes.append(section)
+
+        main.db.set_section.side_effect = write
+        pending = asyncio.create_task(main.choose_edit_action(self.cb))
+        await asyncio.wait_for(entered.wait(), 2)
+        cancel = asyncio.create_task(main.support_cancel(self.msg))
+        await asyncio.sleep(0)
+        release.set()
+        await asyncio.wait_for(asyncio.gather(pending, cancel), 2)
+        self.assertEqual(writes, ["studio", "home"])
+        self.assertNotIn(71, main.edit_drafts)
+        self.assertEqual(self.msg.answer.await_count, 1)
