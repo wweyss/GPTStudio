@@ -337,8 +337,7 @@ class WebJobs:
     def resolve(self, form):
         action = form["action"]
         if action == "photo_edit":
-            slot = mc.vmodel_edit_slot(form)   # VModel is the only path of its scenarios; the tier spec serves anime / bg / face / custom and chains
-            return (mc.ALL[slot] if slot else mc.edit_spec(form["edit_tier"])), True
+            return mc.resolved_edit_spec(form), True
         if action == "generate":
             return mc.ALL[form["model"]], True
         return mc.TEXT_BY_KEY[form["model"]], mc.TEXT_BY_KEY[form["model"]].paid_only
@@ -420,6 +419,10 @@ class WebJobs:
             if step_credits is None:
                 return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
         total = sum(step_credits) if step_credits else q.credits * units
+        if (telegram_id is not None and form["action"] == "photo_edit" and form.get("offered_slot")
+                and (form["offered_slot"] != spec.key or total > max_credits)):
+            return 409, {"ok": False, "code": "edit_requote", "slot": spec.key, "credits": total,
+                         "error": "Стоимость или модель изменились."}
         if max_credits is not None and total > max_credits:
             return 409, {"ok": False, "error": "Цена изменилась. Выберите модель и подтвердите запрос заново."}
         trial_candidate = False  # the free trial: one light image, no photos, only for an account that cannot pay for it

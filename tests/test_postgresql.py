@@ -827,3 +827,32 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         async with self.db.engine.connect() as conn:
             logged = (await query(conn, "SELECT COUNT(*) FROM admin_audit_log WHERE admin_id=9")).scalar_one()
         self.assertEqual(logged, 2)
+
+    async def test_edit_quote_limit_and_queue_recovery(self):
+        import tempfile
+        from test_sprint6_jobs import Backend, REAL_PNG
+        from web_jobs import WebJobs
+        from web_storage import ResultStorage
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 100)
+        with tempfile.TemporaryDirectory() as root:
+            backend = Backend()
+            jobs = WebJobs(self.db, ResultStorage(root, 1), backend)
+            form = dict(action="photo_edit", edit_preset="custom", edit_tier="speed",
+                        model="edit_speed", offered_slot="edit_speed", prompt="qa",
+                        request_id="bot-123-123", images=[(REAL_PNG, "image/png")])
+            before = await self.db.ledger(123)
+            status, body = await jobs.submit(123, form, telegram_id=123, max_credits=5)
+            self.assertEqual((status, body["credits"]), (409, 7))
+            self.assertEqual(await self.db.ledger(123), before)
+            self.assertEqual(await self.db.queued_count(), 0)
+            for _ in range(2):
+                status, body = await jobs.submit(123, form, telegram_id=123, max_credits=7)
+                self.assertEqual(status, 202)
+            self.assertEqual((await self.wallet(123))["paid_credits"], 93)
+            self.assertEqual(await self.db.queued_count(), 1)
+            self.assertEqual(len(await self.db.ledger(123)), len(before)+1)
+            row = await self.db.claim_next_job()
+            self.assertEqual(str(row["id"]), body["generation_id"])
+            self.assertIsNone(await self.db.claim_next_job())
+            self.assertEqual(backend.calls, 0)
