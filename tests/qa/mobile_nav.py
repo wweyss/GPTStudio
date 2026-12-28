@@ -4,6 +4,29 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(sys.argv[1])
+def check_mini_labels(page, dock):
+    for enlarged in (False, True):
+        style = page.add_style_tag(content=".gs-dock>button{font-size:14px!important}") if enlarged else None
+        for w, h in [(320,568),(320,844),(360,640),(390,844),(568,320),(844,390)]:
+            page.set_viewport_size(dict(width=w, height=h))
+            page.evaluate("() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))")
+            problems = dock.evaluate("""d=>[...d.children].flatMap(b=>{
+              const spans=[...b.querySelectorAll('span')].filter(s=>s.getClientRects().length);
+              if(spans.length!==1)return [[b.dataset.slot,spans.length]];
+              const range=document.createRange(), r=b.getBoundingClientRect();
+              range.selectNodeContents(spans[0]);
+              const lines=range.getClientRects(), hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              return lines.length===1 && lines[0].left>=r.left-1 && lines[0].right<=r.right+1 &&
+                lines[0].bottom<=r.bottom+1 && r.width>=44 && r.height>=44 && b.contains(hit) &&
+                r.left>=0 && r.right<=innerWidth+1 && b.getAttribute('aria-label') ? [] :
+                [[b.dataset.slot,spans[0].textContent,r.width,lines[0]?.width,hit?.tagName]];
+            })""")
+            assert not problems, (w,h,enlarged,problems)
+        if style:
+            style.evaluate("e=>e.remove()")
+    page.set_viewport_size(dict(width=390,height=844))
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=sys.argv[2], args=['--no-sandbox'])
     for name in ['index', 'landing', 'app']:
@@ -143,6 +166,7 @@ with sync_playwright() as pw:
                 assert dock.locator('[data-slot=studio]').evaluate('b=>Math.abs(b.getBoundingClientRect().left+b.offsetWidth/2-innerWidth/2)<1')
                 assert dock.evaluate('d=>[...d.children].every(b=>b.offsetHeight>=44&&b.offsetWidth>=44&&b.scrollWidth<=b.offsetWidth+1)')
         if name=='index':
+            check_mini_labels(page, dock)
             tap('trends')
             active('trends')
             gallery=page.locator('#view-trends')
@@ -157,6 +181,8 @@ with sync_playwright() as pw:
                 tap(slot)
                 active(slot)
                 assert page.locator('#view-'+slot).is_visible()
+                if slot=='studio':
+                    check_mini_labels(page, dock)
                 if slot=='history':
                     assert page.locator('#view-history h1').inner_text()=='Библиотека'
             tap('trends')

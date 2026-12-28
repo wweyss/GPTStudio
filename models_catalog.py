@@ -934,6 +934,12 @@ VMODEL_EDIT_SLOTS = {"rmbg": "bg_remove", "upscale": "upscale_4k", "hd": "upscal
                      **VMODEL_ONLY_SLOTS}   # scenario -> VModel slot: the ONLY path of these scenarios (a Kie x2 fallback exists for the upscale alone)
 
 
+def resolved_edit_spec(form):
+    """Use one route for Telegram offers and the actual queue."""
+    slot = vmodel_edit_slot(form)
+    return ALL[slot] if slot else edit_spec(form["edit_tier"])
+
+
 def vmodel_edit_slot(form):
     """VModel slot key of a single-scenario photo-editor request (None for a chain / a batch / the LLM scenarios `anime`, `bg`, `face`, `custom`)."""
     steps = parse_edit_chain(form.get("edit_preset"))
