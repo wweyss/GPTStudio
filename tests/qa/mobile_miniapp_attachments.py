@@ -41,7 +41,7 @@ def check_nav(page):
         range.selectNodeContents(b.lastChild);
         const lines=range.getClientRects(), hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
         return lines.length===1 && lines[0].left>=r.left-1 && lines[0].right<=r.right+1 &&
-            r.width>=44 && r.height>=44 && b.contains(hit) ? [] : [b.textContent];
+            r.width>=44 && r.height>=44 && b.contains(hit) ? [] : [[b.textContent,r.x,r.width,lines.length,lines[0]?.left,lines[0]?.right,hit?.tagName]];
     })""")
     assert not problems, (page.viewport_size, problems)
 
