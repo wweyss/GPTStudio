@@ -17,7 +17,7 @@ import reel
 
 log = logging.getLogger(__name__)
 MSK = timezone(timedelta(hours=3))
-POLL, JOB_TIMEOUT, TICK = 10, 30 * 60, 300
+POLL, JOB_TIMEOUT, TICK, MAX_TRIES = 10, 30 * 60, 300, 3
 RECENT = 40
 DEFAULT_LINK = "https://gptstudioai.ru/studio"
 AI_MARK = "🎬 Ролик создан ИИ"
@@ -159,7 +159,7 @@ def caption(idea, link=None, *, with_link=False):
 class AdAgent:
     def __init__(self, bot, db, jobs, llm, admins, *, path=None, links=None):
         self.bot, self.db, self.jobs, self.llm, self.admins, self.links = bot, db, jobs, llm, admins, links
-        self.path, self.lock, self.tasks = path, asyncio.Lock(), set()
+        self.path, self.lock, self.tasks, self.tries = path, asyncio.Lock(), set(), {}
         self.state = load_state(path)
         for idea in self.state["ideas"].values():
             if idea.get("status") == "running":
@@ -190,8 +190,26 @@ class AdAgent:
             self.state["ideas"][iid] = {**idea, "status": "new", "created": now}
             self.state["recent"].append(idea["title"])
             await self._tell(card(idea), reply_markup=keyboard(iid))
+        self.state["day"] = datetime.now(MSK).date().isoformat()   # only a delivered batch closes the day
         self._save()
         return len(ideas)
+
+    async def _attempt(self, today):
+        """One try for today's batch: a failure (empty model answer, no valid ideas) is retried on the next tick, MAX_TRIES then gives up."""
+        try:
+            sent = await self.propose()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            sent = 0
+            log.warning("ad agent proposal failed: %s", getattr(exc, "raw", None) or exc, exc_info=True)
+        if sent:
+            return
+        self.tries[today] = self.tries.get(today, 0) + 1
+        if self.tries[today] >= MAX_TRIES:
+            self.state["day"] = today
+            self._save()
+            await self._tell(f"⚠️ Агент рилсов не получил идеи за {MAX_TRIES} попытки, следующая — завтра.")
 
     async def loop(self):
         hour = _int("AD_AGENT_HOUR", 3, 0, 23)
@@ -199,9 +217,7 @@ class AdAgent:
             try:
                 now = datetime.now(MSK)
                 if self.state["day"] != now.date().isoformat() and now.hour >= hour:
-                    self.state["day"] = now.date().isoformat()   # before sending: a crash loses a day rather than duplicating it
-                    self._save()
-                    await self.propose()
+                    await self._attempt(now.date().isoformat())
                 week = "%d-W%02d" % now.isocalendar()[:2]
                 if self.links is not None and now.weekday() == 0 and now.hour >= 9 and self.state["digest"] != week:
                     self.state["digest"] = week

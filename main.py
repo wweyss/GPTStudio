@@ -2828,12 +2828,13 @@ def ad_links_ref():
     return ad_links.Links(db, marketing)
 
 
-async def platform_text(system, prompt):
-    """One cheap text answer at the platform's own cost, like web_triage: never billed to a user (ad and post agents)."""
+async def agent_text(system, prompt):
+    """One answer for the ad and post agents on Claude Haiku (the cheap fast model returned empty answers); the platform pays, never a user."""
     if not ai_config:
         raise AIError("unavailable")
-    slug = enhance_prices_ref.model("fast") if enhance_prices_ref is not None else mc.TEXT_BY_KEY[WEB_ENHANCE_MODELS["fast"]].model
-    return (await generate_with_usage(ai_config, slug, "fast", [], prompt, system=system, max_tokens=2500, temperature=0.9)).text
+    spec = mc.TEXT_BY_KEY["haiku"]
+    return (await generate_with_usage(ai_config, spec.model, "fast", [], prompt, system=system, max_tokens=2500, temperature=0.9,
+                                      chain=mc.text_chain(spec))).text
 
 
 def start_post_agent(bot):
@@ -2841,7 +2842,7 @@ def start_post_agent(bot):
     global post_agent_ref
     if not post_agent.enabled():
         return None
-    post_agent_ref = post_agent.PostAgent(bot, platform_text, links=ad_links_ref())
+    post_agent_ref = post_agent.PostAgent(bot, agent_text, links=ad_links_ref())
     return asyncio.create_task(post_agent_ref.loop())
 
 
@@ -2851,7 +2852,7 @@ def start_ad_agent(bot):
     if not ad_agent.enabled() or telegram_jobs is None:
         return None
 
-    ad_agent_ref = ad_agent.AdAgent(bot, db, telegram_jobs, platform_text, admin_ids, links=ad_links_ref())
+    ad_agent_ref = ad_agent.AdAgent(bot, db, telegram_jobs, agent_text, admin_ids, links=ad_links_ref())
     return asyncio.create_task(ad_agent_ref.loop())
 
 
