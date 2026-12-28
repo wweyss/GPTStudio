@@ -663,6 +663,34 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(bool(r) for r in results), 1)
         self.assertEqual((await self.wallet(123))["paid_credits"], 100)
         self.assertEqual((await self.db.payment_intent(intent["id"]))["status"], "paid")
+    async def test_stars_refund_replay_after_new_topup(self):
+        for uid, spent, legacy in ((501, 100, False), (502, 60, False), (503, 100, True)):
+            await self.user(uid, bonus=False)
+            a, b = f"A-{uid}", f"B-{uid}"
+            async def topup(charge, old=False):
+                intent = None if old else (await self.db.create_payment_intent(
+                    uid, "telegram_stars", "p1000", 100, 75, "XTR"))["id"]
+                await self.db.credit_stars_payment(uid, 100, 75, charge, intent_id=intent)
+                return intent
+            first = await topup(a, legacy)
+            await self.db.change_balance(uid, -spent, "spent", paid_only=True)
+            result = await self.db.refund_stars_payment(uid, a)
+            self.assertEqual((result["debited"], result["deficit"]), (100-spent, spent))
+            second = await topup(b)
+            async def snapshot():
+                async with self.db.engine.connect() as conn:
+                    return (await query(conn, "SELECT id, amount, refund_charge_id FROM ledger WHERE user_id=:u ORDER BY id", u=uid)).all()
+            before = await snapshot()
+            repeats = await asyncio.gather(*(self.db.refund_stars_payment(uid, a) for _ in range(2)))
+            self.assertEqual([(r["done"], r["debited"]) for r in repeats], [(False, 0)] * 2)
+            self.assertEqual(await snapshot(), before)
+            self.assertEqual((await self.db.balances(uid))["paid_credits"], 100)
+            self.assertEqual((await self.db.payment_intent(second))["status"], "paid")
+            if first:
+                async with self.db.engine.connect() as conn:
+                    row = (await query(conn, "SELECT status, note FROM payment_intents WHERE external_id=:a", a=a)).one()
+                    self.assertEqual(tuple(row), ("reconciliation", f"deficit {spent}"))
+
     async def test_stars_parallel_checkout_and_independent_refunds(self):
         await self.user(1, bonus=False)
         await self.user(2, bonus=False, referrer=1)

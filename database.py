@@ -2210,21 +2210,28 @@ class Database:
             if paid is None:
                 return {"done": False, "debited": 0, "deficit": 0, "unknown": True}
             marker = refund_charge_id or f"refund:{charge_id}"
+            # The wallet lock serializes refunds and top-ups. Check the original
+            # charge before looking at available funds, including a zero debit.
+            reason = f"Возврат Telegram Stars (charge {charge_id})"
+            processed = (await query(conn, """
+                SELECT EXISTS(SELECT 1 FROM payment_intents
+                    WHERE provider='telegram_stars' AND external_id=:c
+                    AND (refunded_at IS NOT NULL OR status='refunded'))
+                OR EXISTS(SELECT 1 FROM ledger WHERE user_id=:u AND refund_charge_id IS NOT NULL
+                    AND (charge_id=:c OR refund_charge_id IN (:m, :canonical) OR reason=:reason))
+            """, c=charge_id, u=user_id, m=marker, canonical=f"refund:{charge_id}", reason=reason)).scalar_one()
+            if processed:
+                return {"done": False, "debited": 0, "deficit": 0}
             wallet = (await query(conn, "SELECT paid_credits FROM wallets WHERE user_id=:u", u=user_id)).scalar_one()
             take = min(int(paid[0]), int(wallet))
             if take:
                 inserted = (await query(conn, """
                     INSERT INTO ledger(user_id, amount, reason, stars, refund_charge_id)
                     VALUES (:u, :a, :r, :s, :m) ON CONFLICT (refund_charge_id) WHERE refund_charge_id IS NOT NULL DO NOTHING RETURNING id
-                """, u=user_id, a=-take, r=f"Возврат Telegram Stars (charge {charge_id})", s=-int(paid[1] or 0), m=marker)).scalar_one_or_none()
+                """, u=user_id, a=-take, r=reason, s=-int(paid[1] or 0), m=marker)).scalar_one_or_none()
                 if inserted is None:
                     return {"done": False, "debited": 0, "deficit": 0}
                 await query(conn, "UPDATE wallets SET paid_credits=paid_credits-:t, balance=balance-:t WHERE user_id=:u", t=take, u=user_id)
-            else:  # everything is already spent: nothing to debit (no zero ledger rows); the case goes to manual review
-                already = (await query(conn, "SELECT status FROM payment_intents WHERE provider='telegram_stars' AND external_id=:c", c=charge_id)).scalar_one_or_none()
-                done_before = (await query(conn, "SELECT 1 FROM ledger WHERE user_id=:u AND refund_charge_id=:m", u=user_id, m=marker)).scalar_one_or_none()
-                if already in ("refunded", "reconciliation") or done_before:
-                    return {"done": False, "debited": 0, "deficit": int(paid[0])}
             deficit = int(paid[0]) - take
             await query(conn, "UPDATE payment_intents SET status=:s, refunded_at=now(), updated_at=now(), note=:n WHERE provider='telegram_stars' AND external_id=:c",
                         s="reconciliation" if deficit else "refunded", n=f"deficit {deficit}" if deficit else None, c=charge_id)
