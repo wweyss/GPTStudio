@@ -28,15 +28,15 @@ def safe_webapp_url(raw):
 
 
 def credits(n, sign=False):
-    """('5', 'кредитов'): number and correctly declined Russian word."""
+    """('5', 'монеток'): number and correctly declined Russian word."""
     n = int(n)
     a = abs(n)
     if 11 <= a % 100 <= 14 or a % 10 in (0, 5, 6, 7, 8, 9):
-        word = "кредитов"
+        word = "монеток"
     elif a % 10 == 1:
-        word = "кредит"
+        word = "монетка"
     else:
-        word = "кредита"
+        word = "монетки"
     return f"{n:+d}" if sign else f"{n}", word
 
 
@@ -46,8 +46,8 @@ def credits_text(n, sign=False):
 
 
 def credits_full(n):
-    """Full currency name, ONLY for the balance screen and top-up packages: '100 кредитов (CR)'."""
-    return f"{int(n)} {credits(n)[1]} (CR)"
+    """Full currency name, ONLY for the balance screen and top-up packages: '100 монеток'."""
+    return f"{int(n)} {credits(n)[1]}"
 
 
 def _payload_key(bot_token):
@@ -669,6 +669,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     if ("voice" in fields or samples) and fields.get("model") not in voice_specs and not cover:
         raise FormError("Неподдерживаемый параметр.")
     if action == "photo_edit":
+        if not browser and len(prompt) > 500:
+            raise FormError("Сократи инструкцию до 500 символов.")
         preset = fields.get("edit_preset", "")
         steps = parse_edit_chain(preset, browser)   # one scenario, or 2-3 chainable ones in one job (browser only); `upscale` only with its own tier
         if fields.get("edit_tier") not in (*EDIT_TIERS, "local") or steps is None or not edit_tier_enabled(fields.get("edit_tier")) or (steps == ["upscale"]) != (fields.get("edit_tier") == "upscale"):

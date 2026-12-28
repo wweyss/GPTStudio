@@ -9,6 +9,7 @@ from decimal import Decimal
 
 import cbr_rate
 import pricing
+from mini_app import credits_full
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ def rub_minor(package):
 
 
 def stars_label(package):
-    return f"{package.credits:,}".replace(",", " ") + f" кредитов (CR) — {package.stars:,} ⭐".replace(",", " ")
+    return credits_full(package.credits) + f" — {package.stars:,} ⭐".replace(",", " ")
 
 
 def payload_for(user_id, package):
@@ -120,10 +121,10 @@ def intent_matches(intent, payment, user_id):
 def invoice_kwargs(user_id, package, payload=None):
     """Arguments for Bot.send_invoice / Message.answer_invoice (Stars: empty provider token)."""
     from aiogram.types import LabeledPrice
-    title = f"{package.credits} кредитов (CR) GPT Studio"
+    title = f"{credits_full(package.credits)} GPT Studio"
     return {
         "title": title,
-        "description": f"Пополнение основного баланса: {package.credits} кредитов (CR). Не сгорают.",
+        "description": f"Пополнение основного баланса: {credits_full(package.credits)}. Не сгорают.",
         "payload": payload or payload_for(user_id, package),
         "currency": CURRENCY,
         "provider_token": "",

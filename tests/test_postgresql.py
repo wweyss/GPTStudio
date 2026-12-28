@@ -663,6 +663,13 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(bool(r) for r in results), 1)
         self.assertEqual((await self.wallet(123))["paid_credits"], 100)
         self.assertEqual((await self.db.payment_intent(intent["id"]))["status"], "paid")
+    async def test_two_distinct_stars_charges(self):
+        await self.user(bonus=False)
+        intent = await self.db.create_payment_intent(123, "telegram_stars", "p1000", 100, 75, "XTR")
+        for charge in ("qa-first", "qa-second", "qa-first", "qa-second"):
+            await self.db.credit_stars_payment(123, 100, 75, charge, intent_id=intent["id"])
+        self.assertEqual((await self.wallet(123))["paid_credits"], 200)
+
 
     async def test_stars_refund_takes_credits_back_once_and_never_goes_negative(self):
         await self.user(bonus=False)

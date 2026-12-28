@@ -59,6 +59,7 @@ with sync_playwright() as pw:
     assert t.evaluate("JSON.parse(sessionStorage.getItem('gs.hero'))")=={'mode':k,'prompt':'Проверка'}
     t.reload()
   if file=='index.html':
+   t.evaluate("setTool('image');document.getElementById('prompt').value='Проверка';setTool('video');document.getElementById('prompt').value='Видео отдельно'")
    h.locator('[data-k=image]').click()
    h.locator('.box textarea').fill('Проверка')
    with t.expect_file_chooser() as picker:
@@ -69,6 +70,7 @@ with sync_playwright() as pw:
    assert t.locator('#ref-prev img').count()==1
    assert t.locator('#gen-select').input_value()=='banana_pro'
    assert t.locator('#prompt').input_value()=='Проверка'
+   assert t.evaluate("ideas.video.prompt") == "Видео отдельно"
    assert t.locator('#edit-previews img').count()==0
    t.locator('.bottom [data-view=home]').click()
    h.locator('[data-k=edit]').click()
