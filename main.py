@@ -278,8 +278,10 @@ async def telegram_copy(tid, job, stored, storage):
         await web_bot.send_message(tid, "Готово! Копия не поместилась в чат или не загрузилась. Открой библиотеку GPT Studio.")
 
 
-async def queue_media(message, uid, spec, prompt, max_credits=None, **options):
+async def queue_media(message, uid, spec, prompt, max_credits=None, *, edit_session=None, **options):
     account = await db.telegram_account(uid)
+    if edit_session is not None and not edit_current(uid, edit_session):
+        return
     if account is None:
         await message.answer("Открой /start и повтори запрос.")
         return
@@ -1307,7 +1309,7 @@ async def confirm_edit(callback: types.CallbackQuery):
     if not edit_current(uid, draft) or not draft.get("token") or callback.data != "editgo:" + draft["token"]:
         return await callback.answer("Подтверждение устарело.", show_alert=True)
     await callback.answer()
-    if draft.get("token") != callback.data.split(":")[1]:
+    if not edit_current(uid, draft) or draft.get("token") != callback.data.split(":")[1]:
         return
     draft.pop("token")
     draft["slot"], draft["limit"] = draft.pop("offer")
@@ -1467,7 +1469,7 @@ async def run_edit(message, uid: int, action: str, photos, instruction: str = ""
         return await message.answer("Модель недоступна.")
     if telegram_jobs is not None:
         images = [(photos, "image/jpeg")] if isinstance(photos, (bytes, bytearray)) else photos
-        return await queue_media(message, uid, spec, instruction, max_credits=max_credits, edit_tier=tier, edit_preset=action, images=images,
+        return await queue_media(message, uid, spec, instruction, max_credits=max_credits, edit_session=draft, edit_tier=tier, edit_preset=action, images=images,
                                  **({"offered_slot": draft["slot"]} if draft else {}))
     q = await mc.quote(spec)
     if draft and not edit_current(uid, draft):

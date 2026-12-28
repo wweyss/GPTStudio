@@ -15,7 +15,7 @@ class EditorHandoff(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.db = JobDB()
         self.jobs = web_jobs.WebJobs(self.db, web_storage.ResultStorage(self.enterContext(tempfile.TemporaryDirectory()), 1), Backend())
-        self.enterContext(patch.multiple(main, telegram_jobs=self.jobs, register=AsyncMock(), menu=lambda: None,
+        self.enterContext(patch.multiple(main, create=True, telegram_jobs=self.jobs, register=AsyncMock(), menu=lambda: None,
             db=S(telegram_account=AsyncMock(return_value=71), set_section=AsyncMock(), section=AsyncMock(return_value="studio")),
             price_map=AsyncMock(return_value={k: {"price": 5} for k in main.mc.ALL})))
         self.enterContext(patch.dict(main.edit_drafts, clear=True))
@@ -99,6 +99,7 @@ class EditorHandoff(unittest.IsolatedAsyncioTestCase):
     async def test_equal_or_lower_quote(self):
         original = self.jobs.backend.quote
         for price in (5, 4):
+            self.db.by_id.clear()
             async def quote(spec):
                 q = await original(spec)
                 q.credits = price
