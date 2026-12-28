@@ -183,3 +183,51 @@ class EditorHandoff(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(writes, ["studio", "home"])
         self.assertNotIn(71, main.edit_drafts)
         self.assertEqual(self.msg.answer.await_count, 1)
+
+    async def test_changed_slot_requires_consent_at_same_price(self):
+        self.enterContext(patch.object(web_jobs.signed_input, "sign", return_value="offline"))
+        with patch.object(main, "telegram_jobs", None):
+            self.cb.data = "edit:hd"
+            await main.choose_edit_action(self.cb)
+            self.assertEqual(main.edit_drafts[71]["slot"], main.mc.EDIT_TIERS["speed"].key)
+        with patch.object(main.mc, "quote", AsyncMock(return_value=S(available=True, credits=5))):
+            await main.photo_message(self.msg)
+        draft = main.edit_drafts[71]
+        self.assertEqual(draft["offer"], ("upscale_4k", 5))
+        self.assertFalse(self.db.ledger)
+        self.assertFalse(self.db.by_id)
+        self.cb.data = "editgo:" + draft["token"]
+        await main.confirm_edit(self.cb)
+        # WebJobs quotes 7 at submission. Consent to the new slot at 5 is insufficient.
+        self.assertFalse(self.db.ledger)
+        self.assertEqual(draft["offer"], ("upscale_4k", 7))
+        await main.confirm_edit(self.cb)
+        self.assertFalse(self.db.by_id)
+        self.cb.data = "editgo:" + draft["token"]
+        await main.confirm_edit(self.cb)
+        self.assertEqual(self.db.ledger, [-7])
+        self.assertEqual(next(iter(self.db.by_id.values()))["model_slot"], "upscale_4k")
+
+    async def test_direct_price_matrix(self):
+        with patch.object(main, "telegram_jobs", None), patch.object(main, "run_paid", AsyncMock()) as paid:
+            for caption in ("qa", "", "я" * 501):
+                for price in (4, 5, 7):
+                    paid.reset_mock()
+                    self.cb.data = "edit:custom"
+                    self.msg.caption = caption
+                    self.msg.bot.download.return_value = io.BytesIO(REAL_PNG)
+                    quote = S(available=True, credits=price)
+                    with patch.object(main.mc, "quote", AsyncMock(return_value=quote)):
+                        await main.choose_edit_action(self.cb)
+                        await main.photo_message(self.msg)
+                        if caption != "qa":
+                            paid.assert_not_awaited()
+                            await main.chat_message(self.msg)
+                        if price > 5:
+                            paid.assert_not_awaited()
+                            self.cb.data = "editgo:" + main.edit_drafts[71]["token"]
+                            await main.confirm_edit(self.cb)
+                            await main.confirm_edit(self.cb)
+                        paid.assert_awaited_once()
+                        self.assertEqual(paid.await_args.args[2].credits, price)
+                        self.assertEqual(paid.await_args.kwargs["prompt"], "qa" if caption == "qa" else "new")

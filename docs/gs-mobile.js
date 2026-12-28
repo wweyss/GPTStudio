@@ -64,7 +64,17 @@
  body.gs-docked:not(.gs-mini)[data-active-view=trends] .gs-dock{z-index:1000}
  body.gs-docked .gs-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:0;box-sizing:border-box;position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);width:min(100%,560px);height:var(--dock-h);background:var(--panel,#180f14);border:1px solid var(--line,#402630);border-bottom:none;border-radius:20px 20px 0 0;padding:6px 4px calc(6px + var(--dock-safe));z-index:100;box-shadow:0 -4px 18px #09040847}
  body.gs-docked .gs-dock>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;min-width:0;width:100%;height:54px;border:none;color:var(--muted,#d4bdc8);background:none;box-shadow:none;font:500 clamp(11px,3vw,13px)/1.15 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;border-radius:15px}
- body.gs-mini .gs-dock{grid-template-columns:1fr 1fr .86fr 1.14fr .86fr}
+ body.gs-mini .gs-dock{grid-template-columns:1fr .85fr 1.05fr 1fr .85fr}
+ body.gs-mini .gs-dock>button{container-type:inline-size;white-space:nowrap}
+ .gs-dock .short-label{display:none}
+ @container (max-width:7em){
+   .gs-dock [data-slot=history]>.full-label{display:none}
+   .gs-dock [data-slot=history]>.short-label{display:inline}
+ }
+ @container (max-width:4.85em){
+   .gs-dock :is([data-slot=profile],[data-slot=home])>.full-label{display:none}
+   .gs-dock :is([data-slot=profile],[data-slot=home])>.short-label{display:inline}
+ }
  body.gs-mini .gs-dock>button[data-slot=history]{white-space:nowrap;letter-spacing:-.2px}
  body.gs-docked .gs-dock>button[aria-current=page]{color:var(--ac-hi,#ff81a5);background:color-mix(in srgb,var(--panel,#180f14) 75%,var(--ac-hi,#ff81a5) 25%);box-shadow:none}
  body.gs-docked .gs-dock>button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -157,7 +167,16 @@
           if (mini && slot === 'history') {
             b.innerHTML = '<svg aria-hidden="true"><use href="#i-bookshelf"/></svg>'
           } else b.innerHTML = ic(i)
-          b.append(labels[i])
+          if (mini) {
+            b.setAttribute('aria-label', labels[i])
+            const short = ['Домой', 'Идеи', 'Создать', 'Работы', 'Моё']
+            for (const [kind, text] of [['short', short[i]], ['full', labels[i]]]) {
+              const span = document.createElement('span')
+              span.className = kind + '-label'
+              span.textContent = text
+              b.append(span)
+            }
+          } else b.append(labels[i])
           if (mini) {
             b.dataset.view = slot
             if (slot === 'studio') b.onclick = (event) => {

@@ -49,6 +49,12 @@ class JobDB(FakeDB):
         self.jobs.append(row)
         return "created", row
 
+    async def scrub_job_inputs(self, jid):
+        row = self.by_id[str(jid)]
+        if row["status"] in ("failed", "succeeded"):
+            for key in ("inputs", "refs"):
+                row["params"].pop(key, None)
+
     async def claim_job(self, jid):
         row = self.by_id[str(jid)]
         if row["status"] != "queued":

@@ -71,13 +71,18 @@ with sync_playwright() as pw:
             page.locator('#studio-tabs [data-tool=chat]').click()
             for selector in ('#view-studio', '#studio-chat', '#text-prompt'):
                 page.locator(selector).wait_for(state="visible")
+            if w == 320 and theme == 'default':
+                for width, height in [(320,568),(320,844),(360,640),(390,844),(568,320),(844,390)]:
+                    page.set_viewport_size(dict(width=width, height=height))
+                    check_nav(page)
+                page.set_viewport_size(dict(width=w, height=h))
             page.set_input_files('#att-file', [str(p) for p in sorted(work.iterdir())])
             page.locator('#att-prev').wait_for(state="visible")
             page.locator('#att-prev .arm').nth(3).wait_for(state="visible")
             page.locator('#att-prev').scroll_into_view_if_needed()
             m = page.evaluate("""()=>{const de=document.documentElement,r=document.getElementById('att-prev').getBoundingClientRect();
               return {over:de.scrollWidth-innerWidth,right:r.right,items:document.querySelectorAll('#att-prev .att').length,
-                      small:[...document.querySelectorAll('#att-prev .arm')].filter(b=>b.getBoundingClientRect().width<36).length}}""")
+                      small:[...document.querySelectorAll('#att-prev .arm')].filter(b=>Math.min(b.getBoundingClientRect().width,b.getBoundingClientRect().height)<36).length}}""")
             if m['over'] > 0 or m['right'] > w + 1 or m['items'] != 4 or m['small'] or errors:
                 bad.append((w, theme, m, errors[:1]))
             page.close()
