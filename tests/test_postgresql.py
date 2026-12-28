@@ -663,6 +663,36 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(bool(r) for r in results), 1)
         self.assertEqual((await self.wallet(123))["paid_credits"], 100)
         self.assertEqual((await self.db.payment_intent(intent["id"]))["status"], "paid")
+    async def test_stars_parallel_checkout_and_independent_refunds(self):
+        await self.user(1, bonus=False)
+        await self.user(2, bonus=False, referrer=1)
+        i = (await self.db.create_payment_intent(2, "telegram_stars", "p1000", 100, 75, "XTR"))["id"]
+        won = await asyncio.gather(*(self.db.claim_stars_checkout(i, 2, str(n)) for n in range(5)))
+        self.assertEqual(sum(won), 1)
+        self.assertTrue(await self.db.claim_stars_checkout(i, 2, str(won.index(True))))
+        for charge in ("A", "B", "A", "B"):
+            await self.db.credit_stars_payment(2, 100, 75, charge, intent_id=i)
+        self.assertFalse(await self.db.claim_stars_checkout(i, 2, str(won.index(True))))
+        self.assertEqual((await self.db.balances(2))["paid_credits"], 200)
+        await self.db.change_balance(2, -125, "spent", paid_only=True)
+        for charge, expected in (("B", 25), ("A", 100)):
+            result = await self.db.refund_stars_payment(2, charge)
+            self.assertEqual(result["deficit"], expected)
+            self.assertFalse((await self.db.refund_stars_payment(2, charge))["done"])
+            self.assertEqual((await self.db.balances(1))["bonus_credits"], 20 if charge == "B" else 0)
+        async with self.db.engine.connect() as conn:
+            rows = (await query(conn, "SELECT external_id, status FROM payment_intents WHERE user_id=2")).all()
+            self.assertEqual(dict((r[0],r[1]) for r in rows), {"A":"reconciliation","B":"reconciliation"})
+
+    async def test_late_charge_after_first_refund(self):
+        await self.user(bonus=False)
+        i = (await self.db.create_payment_intent(123, "telegram_stars", "p1000", 100, 75, "XTR"))["id"]
+        for charge in ("A", "B"):
+            self.assertTrue(await self.db.credit_stars_payment(123, 100, 75, charge, intent_id=i))
+            self.assertTrue((await self.db.refund_stars_payment(123, charge))["done"])
+            self.assertFalse(await self.db.credit_stars_payment(123, 100, 75, charge, intent_id=i))
+        self.assertEqual((await self.db.balances(123))["paid_credits"], 0)
+
     async def test_two_distinct_stars_charges(self):
         await self.user(bonus=False)
         intent = await self.db.create_payment_intent(123, "telegram_stars", "p1000", 100, 75, "XTR")

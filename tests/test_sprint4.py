@@ -50,7 +50,7 @@ class BonusClaimTests(unittest.IsolatedAsyncioTestCase):
         msg.answer.assert_awaited_once()
         first = msg.answer.await_args_list[0]
         button = first.kwargs["reply_markup"].inline_keyboard[0][0]
-        self.assertEqual((button.text, button.callback_data), ("🎁 Забрать 🪙 250 бонусных 🪙", "bonus:claim"))
+        self.assertEqual((button.text, button.callback_data), ("🎁 Забрать 250 монеток", "bonus:claim"))
 
     async def test_claimed_user_sees_no_claim_button(self):
         main.db.welcome_bonus_claimed.return_value = True

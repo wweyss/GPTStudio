@@ -258,7 +258,7 @@ const MAX_SEND=4096, enc=new TextEncoder(), has=(o,k)=>Object.prototype.hasOwnPr
 const BRANDS=new Set(['openai','anthropic','google','deepseek','qwen','perplexity','grok','flux','kling','bytedance','recraft','camera','editor','music']);
 const DONE_WEB='✅ Запрос принят! Результат придёт в чат с ботом',WEBPATH='/api/miniapp/generate',EDIT_PRESETS=[['rmbg','✂️ Удалить фон',0],['hd','✨ Улучшить качество',0],['anime','🎨 Аниме / 3D стиль',0],['clothes','👕 Изменить одежду',1],['face','🎭 Изменить лицо',1],['bg','🌆 Изменить фон',1],['erase','🧹 Убрать лишнее',0],['custom','✏️ Свой запрос',1]],MAX_FILE=10*1024*1024;
 const cats={text:'text',image:'image',edit:'image',video:'video',music:'media'}, toolOf={text:'chat',image:'image',edit:'edit',video:'video',music:'music'};
-let models=[],catalogItems=[],catalogConfirmed=false,genKeys={image:null,video:null},textKey=null,assistKey=null,editTier='speed',editPreset='rmbg',editFiles=[],textAtt=[],attLock=false;
+let models=[],catalogItems=[],catalogConfirmed=false,genKeys={image:null,video:null},textKey=null,assistKey=null,editTier=null,editPreset='rmbg',editFiles=[],textAtt=[],attLock=false;
 const SVGNS='http://www.w3.org/2000/svg';
 function svgIcon(shapes){const s=document.createElementNS(SVGNS,'svg');s.setAttribute('viewBox','0 0 24 24');for(const [t,a] of shapes){const e=document.createElementNS(SVGNS,t);for(const k in a)e.setAttribute(k,a[k]);s.append(e)}return s}
 const SORT_ICO={rec:[['path',{d:'M3 7l4.5 4L12 4l4.5 7L21 7l-1.6 10.5H4.6L3 7zm2 12.5h14V21H5v-1.5z'}]],new:[],cheap:[['path',{d:'M8 5v14M4 15l4 4 4-4M16 19V5M12 9l4-4 4 4'}]]};
@@ -305,8 +305,33 @@ async function attachSource(k,file,prompt){
  if(!frame){const btn=document.createElement('button');btn.id=id;btn.className='outline spaced';btn.textContent=(audio?'Кавер · ':'Видео · ')+file.name+' · '+Math.ceil(sec)+' с ×';btn.onclick=()=>{sources[k]=null;btn.remove();if(audio)musicLimits();else renderGen()};input.after(btn)}
 }
 const changedPrices=new Set();
+let priorSegments=null;
+// A quote is tied to the files, units and exact slot sent to the server.
+function fixedCost(m,refs=genRefs.length,options=segments){
+  if(!m||m.kind==='text')return null;
+  if(m.kind==='image')return (refs?(m.refprices?.[refs]??m.price):m.price)*genCount;
+  if(m.kind==='video'){
+    const source=sources.video;
+    if(source&&m.slot===source.model)return m.refsecprices?.[Math.ceil(source.sec)]??null;
+    if(genDur){
+      const segment=options.find(i=>i.group===m.group&&!i.unavailable&&!i.soon&&i.price>0);
+      return segment?segment.price*genDur/10:null;
+    }
+  }
+  return m.price
+}
+function pinDraftModels(){
+  const draft=k=>ideaKind===k?$('prompt').value:ideas[k]?.prompt;
+  for(const k of ['image','video']){
+    if(!genKeys[k]&&(draft(k)||(k==='image'?genRefs.length:genFrame||sources.video))){
+      genKeys[k]=models.find(m=>m.kind===k&&ready(m))?.slot||null
+    }
+  }
+  if(!textKey&&($('text-prompt').value||textAtt.length))textKey=textCurrent()?.slot||null
+}
 let studioItems=null, segments=[], musicKey='';
 function useStudio(profile){
+  priorSegments=segments;
   if(!Array.isArray(profile.studio)||!profile.studio.length||!webReady()){
     if(studioItems){studioItems=null;segments=[];refSlots.clear()}
     return
@@ -319,15 +344,20 @@ function useStudio(profile){
   $('copy-option').hidden=!httpAuth()?.init_data;
 }
 function profileModels(d){
-  const selected=[genKeys.image,genKeys.video,textKey,musicKey].filter(Boolean);
+  pinDraftModels();
+  const selected=[genKeys.image,genKeys.video,textKey,musicKey,editTier&&'edit_'+editTier,$('prompt').value&&assistKey].filter(Boolean);
+  const oldSegments=priorSegments||segments;priorSegments=null;
   const old=models.filter(m=>selected.includes(m.slot)&&ready(m));
   replaceCatalog(d);
   for(const prev of old){
     const next=models.find(m=>m.slot===prev.slot);
     if(!next||!ready(next))showToast(prev.name+' больше недоступна. Выбери другую модель.');
-    else if(next.price!==prev.price){
+    else {
+      const before=fixedCost(prev,genRefs.length,oldSegments)??prev.price;
+      const after=fixedCost(next)??next.price;
+      if(before===after)continue;
       changedPrices.add(prev.slot);
-      showToast(prev.name+': стоимость изменилась с '+prev.price+' до '+next.price+' 🪙.');
+      showToast(prev.name+': стоимость изменилась с '+before+' до '+after+' 🪙.');
     }
   }
 }
@@ -482,7 +512,7 @@ function send(payload,opts={}){
   catch(e){if(opts.button)opts.button.disabled=false;showToast('Не удалось отправить запрос. Открой приложение через «🚀 Открыть GPT Studio» в меню бота.');return false}
 }
 function editList(){return models.filter(m=>m.kind==='edit'&&ready(m))}
-function editCurrent(){const l=editList();return l.find(m=>m.slot==='edit_'+editTier)||l[0]||null}
+function editCurrent(){const l=editList();return (editTier?l.find(m=>m.slot==='edit_'+editTier):l[0])||null}
 function renderEditFiles(){const box=$('edit-previews');box.replaceChildren();editFiles.forEach((f,i)=>{const w=document.createElement('div');w.className='thumb';const img=document.createElement('img');img.src=f.url;img.alt='Фото '+(i+1);const x=document.createElement('button');x.type='button';x.dataset.rmfile=String(i);x.setAttribute('aria-label','Удалить фото '+(i+1));x.textContent='✕';w.append(img,x);box.append(w)});$('edit-pick').hidden=editFiles.length>=2;$('edit-files-note').textContent=editFiles.length?'Фото: '+editFiles.length+' из 2':'Добавь 1 или 2 фото (JPG, PNG, WEBP, до 10 МБ)'}
 function renderEdit(){const list=editList(),cur=editCurrent();if(cur)editTier=cur.slot.replace('edit_','');fillSelect('edit-tier',list,cur);rich($('edit-hint'),hintFor(cur));
   const box=$('edit-presets');box.replaceChildren();for(const [k,l] of EDIT_PRESETS){const b=document.createElement('button');b.type='button';b.dataset.preset=k;b.setAttribute('aria-pressed',String(k===editPreset));b.textContent=l;box.append(b)}
@@ -520,6 +550,11 @@ async function submitWeb(fields,files,opts){
   if(!catalogConfirmed||!opts.models.every(k=>{const m=models.find(x=>x.slot===k);return m&&ready(m)})){showToast('Тарифы не подтверждены. Закрой приложение и открой его заново из бота.');return false}
   if(webSubmitting||locked(opts.button))return false;
   if(priceWarning(opts.models))return false;
+  const current=()=>models.find(m=>m.slot===opts.models[0]);
+  const cost=fixedCost(current());
+  if(fields.action==='generate'||fields.action==='photo_edit'){
+    if(!Number.isSafeInteger(cost)||cost<1){showToast('Цена недоступна. Проверь настройки.');return false}
+  }
   const prices=opts.models.map(k=>models.find(m=>m.slot===k).price);
   if(studioItems&&fields.action!=='enhance_prompt')fields={...fields,delivery:!auth.init_data||$('chat-copy').checked?'both':'library'};
   webSubmitting=true;sendingButton=opts.button;if(opts.button)opts.button.disabled=true;
@@ -529,13 +564,14 @@ async function submitWeb(fields,files,opts){
     // The durable server claim lasts 2 hours. Never retry an unresolved ID beyond a conservative 1-hour window.
     if(p&&Date.now()-p.at>=3600000){showToast('Статус старого запроса неизвестен. Проверь результат в чате и историю баланса перед новой задачей.');return false}
     if(!p){p={id:requestId(),at:Date.now()};storePending(fp,p)}
-    if(!catalogConfirmed||!opts.models.every((k,i)=>models.some(m=>m.slot===k&&ready(m)&&m.price===prices[i]))){
+    if(!catalogConfirmed||fixedCost(current())!==cost||!opts.models.every((k,i)=>models.some(m=>m.slot===k&&ready(m)&&m.price===prices[i]))){
       if(!previous)clearPending(fp);
       showToast('Модель или стоимость изменились. Проверь каталог.');
       return false
     }
     const fd=new FormData();fd.append('initData',auth.init_data||'');if(auth.token)fd.append('token',auth.token);
     for(const k of Object.keys(fields))fd.append(k,fields[k]);fd.append('request_id',p.id);
+    if(cost!=null)fd.append('max_credits',String(cost));
     if(opts.source)fd.append(opts.source.slot,opts.source.file);
     for(const f of files)fd.append('images[]',f,f.name||'photo');for(const f of opts.docs||[])fd.append('files[]',f,f.name||'file');
     const r=await fetch(WEBPATH,{method:'POST',body:fd});let j={};try{j=await r.json()}catch(e){}
@@ -593,6 +629,7 @@ function clearFormErrors(){
   for(const id of ['style-error','prompt-error','text-error','edit-error'])$(id).hidden=true;
 }
 function switchIdea(next){
+  pinDraftModels();
   if(next===ideaKind)return;
   Object.assign(ideas[ideaKind],{prompt:$('prompt').value,source:assistantSource,
     output:$('assist-output').value,visible:!$('assist-result').hidden,status:$('assist-status').textContent});
@@ -665,7 +702,7 @@ function photoLimit(m){
 }
 function photoModel(count){
   const list=models.filter(m=>m.kind==='image'&&ready(m)&&photoLimit(m)>=count);
-  const cost=m=>m.refprices?.[count]??m.price;
+  const cost=m=>fixedCost(m,count);
   return list.find(m=>m.slot===genKeys.image)||list.sort((a,b)=>cost(a)-cost(b))[0]
 }
 function renderRefs(){
@@ -705,7 +742,7 @@ function addReferences(files){
   if(files.some(f=>!/^image\/(jpeg|png|webp)$/.test(f.type))){showToast('Выбери JPG, PNG или WebP.');return false}
   if(files.some(f=>!f.size||f.size>MAX_FILE)||[...files,...genRefs.map(r=>r.file)].reduce((n,f)=>n+f.size,0)>24*1024*1024){showToast('До 10 МБ на фото и 24 МБ суммарно.');return false}
   for(const file of files)genRefs.push({file,url:URL.createObjectURL(file)});
-  if(genKeys.image!==model.slot)showToast('Для фото выбрана '+model.name+' · '+model.price+' 🪙. Проверь стоимость перед запуском.');
+  if(genKeys.image!==model.slot)showToast('Для фото выбрана '+model.name+' · '+fixedCost(model,count)+' 🪙. Проверь стоимость перед запуском.');
   genKeys.image=model.slot;
   return true
 }
@@ -751,6 +788,7 @@ async function sendEnhance(){
   const cur=genCurrent(),model=$('assist-model').value,auth=httpAuth();
   if(!auth)return sessionNotice();
   if(!catalogConfirmed||!cur||!has(META,cur.slot)||!textList().some(m=>m.slot===model))return showToast('Сейчас помощник недоступен.');
+  if(priceWarning([model]))return;
   const fields={action:'enhance_prompt',model,target_model:cur.slot,prompt:idea,delivery:'inline'};
   const btn=$('assist-go');
   const origin=assistantOrigin=ideaKind;
@@ -879,11 +917,16 @@ function renderGenOpts(){const video=genKind()==='video',ext=extGen();$('opt-cou
   if(studioItems){
     const cur=genCurrent(),segment=longSlot(cur),n=$('opt-note');
     $('opt-video').hidden=!video||!segment;
-    if(video&&!segment&&genDur){genDur=0;document.querySelectorAll('#dur-row [data-dur]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.dur===0)))}
+    if(video&&!segment&&genDur){
+      $('opt-video').hidden=false;
+      n.hidden=false;n.textContent='Выбранная длительность недоступна. Выбери стандартную или другую модель.';
+      $('gen-go').disabled=true;return
+    }
     n.hidden=!video;n.textContent=genDur?genDur+' сек · несколько фрагментов':'Длительность указана рядом с моделью.';
     if(!cur)return;
     $('gen-note').textContent=video?(cur.audio?'Видео со звуком':'Видео без звука'):'Формат · '+genRatio;
-    const cost=video&&sources.video&&cur.slot===sources.video.model?cur.refsecprices[Math.ceil(sources.video.sec)]:video?(genDur?segment.price*genDur/10:cur.price):(cur.refprices?.[genRefs.length]??cur.price)*genCount;
+    const cost=fixedCost(cur);
+    if(!Number.isSafeInteger(cost)||cost<1){$('gen-go').disabled=true;$('gen-go').textContent='Цена недоступна';return}
     rich($('gen-go'),'Сгенерировать · '+cost+' '+COIN);
     $('assist-go').disabled=assistantBusy||!has(META,cur.slot)||!textList().length;
     return

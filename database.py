@@ -356,6 +356,19 @@ class Database:
                             uid=user_id, amount=amount, reason=reason)
             return ok
 
+    async def claim_stars_checkout(self, intent_id, user_id, checkout_id):
+        """One Telegram checkout per invoice. A duplicate delivery of the same query is safe."""
+        import hashlib
+        marker = "stars-checkout:" + hashlib.sha256(checkout_id.encode()).hexdigest()
+        async with self.engine.begin() as conn:
+            return (await query(conn, """
+                UPDATE payment_intents SET note=:marker, updated_at=now()
+                WHERE id=CAST(:i AS UUID) AND user_id=:u AND provider='telegram_stars'
+                  AND status IN ('created','pending') AND external_id IS NULL
+                  AND (note IS NULL OR note='' OR note=:marker)
+                RETURNING id
+            """, marker=marker, i=str(intent_id), u=user_id)).scalar_one_or_none() is not None
+
     async def credit_stars_payment(self, user_id, credits, stars, charge_id, *, intent_id=None, currency="XTR", provider="telegram_stars", reason=None):
         """Credit paid_credits for a Stars payment exactly once per charge_id.
         Truthy PaymentResult = credited now; falsy = duplicate charge_id (or unknown user).
@@ -368,10 +381,12 @@ class Database:
             wallet = (await query(conn, "SELECT 1 FROM wallets WHERE user_id=:uid FOR UPDATE", uid=user_id)).scalar_one_or_none()
             if intent_id is not None:
                 # terms frozen at invoice time: what is credited is what the invoice promised, never today's tariff
-                intent = (await query(conn, "SELECT user_id, provider, credits, amount_minor, currency, status FROM payment_intents "
+                intent = (await query(conn, "SELECT user_id, provider, credits, amount_minor, currency, status, external_id FROM payment_intents "
                                             "WHERE id=CAST(:i AS UUID) FOR UPDATE", i=str(intent_id))).mappings().one_or_none()
                 if (intent is None or intent["provider"] != provider or intent["user_id"] != user_id or intent["credits"] != credits or intent["amount_minor"] != stars
-                        or intent["currency"] != currency or intent["status"] not in ("created", "pending", "paid")):
+                        or intent["currency"] != currency or (intent["status"] not in ("created", "pending", "paid")
+                            and not (provider == "telegram_stars" and intent["external_id"]
+                                     and intent["status"] in ("refunded", "reconciliation")))):
                     raise PaymentMismatch("payment does not match its invoice")
             if wallet is None:
                 return PaymentResult(False)
@@ -386,7 +401,20 @@ class Database:
             await query(conn, """
                 UPDATE wallets SET paid_credits=paid_credits+:a, balance=balance+:a WHERE user_id=:uid
             """, a=credits, uid=user_id)
-            if intent_id is not None:
+            if (intent_id is not None and provider == "telegram_stars"
+                    and intent["external_id"] and intent["external_id"] != charge_id):
+                # Another actual charge for this invoice needs its own refund state.
+                # Preserve the frozen terms and the parent invoice even after refund.
+                import uuid
+                await query(conn, """
+                    INSERT INTO payment_intents(id, user_id, provider, package_key, credits, amount_minor,
+                        currency, status, external_id, paid_at, legal_hash, legal_effective, receipt_email, idempotency_key)
+                    SELECT CAST(:child AS UUID), user_id, provider, package_key, credits, amount_minor,
+                        currency, 'paid', :charge, now(), legal_hash, legal_effective, receipt_email, :origin
+                    FROM payment_intents WHERE id=CAST(:i AS UUID)
+                """, child=str(uuid.uuid4()), charge=charge_id, i=str(intent_id),
+                    origin=f"stars:{intent_id}:{inserted}")
+            elif intent_id is not None:
                 await query(conn, "UPDATE payment_intents SET status='paid', external_id=COALESCE(external_id, :c), paid_at=now(), updated_at=now() "
                                   "WHERE id=CAST(:i AS UUID)", c=charge_id, i=str(intent_id))
             referrer = (await query(conn, """

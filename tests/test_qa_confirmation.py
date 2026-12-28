@@ -113,3 +113,60 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             await main.chat_message(self.msg)
             preview.assert_not_awaited()
             run.assert_not_awaited()
+
+    async def test_confirmation_waits_for_an_earlier_profile_read(self):
+        self.msg.from_user.is_bot = False
+        for kind in ("music", "video"):
+            entered, resume = asyncio.Event(), asyncio.Event()
+
+            async def balances(uid):
+                entered.set()
+                await resume.wait()
+                return None
+
+            main.db.balances = balances
+            self.msg.text = "a" * 501 if kind == "music" else " "
+            if kind == "music":
+                main.music_choice[71] = "song"
+                main.music_tokens[71] = "old"
+                main.music_pending[71] = ("song", "old", 20, time.monotonic()+300)
+            else:
+                main.video_choice[71] = "veo"
+                main.video_pending[71] = ("old", "veo", "old", 20, time.monotonic()+300)
+            cb = SimpleNamespace(from_user=self.msg.from_user, message=self.msg, answer=AsyncMock(),
+                                 data=f"{kind}:go:old")
+            confirm = main.confirm_music if kind == "music" else main.confirm_video
+            with patch.object(main, "run_" + kind, AsyncMock()) as run:
+                first = asyncio.create_task(main.profile_middleware(lambda e, d: main.chat_message(e), self.msg, {}))
+                await asyncio.wait_for(entered.wait(), 2)
+                second = asyncio.create_task(main.profile_middleware(lambda e, d: confirm(e), cb, {}))
+                await asyncio.sleep(0)
+                resume.set()
+                await asyncio.wait_for(asyncio.gather(first, second), 2)
+                run.assert_not_awaited()
+            for store in (main.music_choice, main.video_choice, main.music_tokens, main.music_pending, main.video_pending):
+                store.clear()
+
+    async def test_invalid_input_rearms_real_timer(self):
+        loop = asyncio.get_running_loop()
+        main.music_choice[71] = "song"
+        with patch.object(loop, "call_later", wraps=loop.call_later) as later:
+            await main.chat_message(self.msg)
+            delay, callback, uid, token = later.call_args.args
+            self.assertEqual(delay, 300)
+            callback(uid, token)
+            self.assertNotIn(71, main.music_choice)
+            main.video_choice[71] = "veo"
+            self.msg.text = " "
+            await main.chat_message(self.msg)
+            delay, callback, uid, token = later.call_args.args
+            self.assertEqual(delay, 300)
+            callback(uid, token)
+            self.assertNotIn(71, main.video_choice)
+
+    async def test_menu_without_claim(self):
+        self.msg.text = "/menu"
+        with patch.object(main, "menu", return_value="keyboard"):
+            await main.start(self.msg)
+        self.assertEqual(self.msg.answer.await_args.kwargs["reply_markup"], "keyboard")
+        main.navigate.assert_awaited_once_with(71, "home")
