@@ -159,7 +159,7 @@ class LongVideoTests(JobCase):
 class CatalogAndFormTests(unittest.TestCase):
     def test_video_units(self):
         spec = mc.ALL
-        self.assertEqual([mc.video_units(spec["kling_10"], d) for d in (None, 10, 20, 30, 60)], [1, 1, 2, 3, 6])
+        self.assertEqual([mc.video_units(spec["kling_10"], d) for d in (None, 10, 20, 30, 40, 60)], [1, 1, 2, 3, 4, 6])
         self.assertEqual([mc.video_units(spec["seedance_10"], d) for d in (20, 60)], [2, 6])
         self.assertEqual([mc.video_units(spec["wan_10"], d) for d in (20, 30)], [2, 3])
         for key in ("kling_5", "wan", "seedance"):

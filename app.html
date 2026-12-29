@@ -2692,11 +2692,11 @@ function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'
   const kp=keepRef(d,m);b.textContent=kp?'🎞 Сохранить звук':on?'🔊 Со звуком':'🔇 Без звука';b.title=kp?'Оригинальный звук из вашего видео (цена как «Без звука»)':tog?'Нажмите, чтобы '+(on?'отключить':'включить')+' звук'+(pr?' (цена изменится)':' (цена не меняется)'):on?'Звук входит в цену модели':'Эта модель создаёт видео без звука';b.setAttribute('aria-label','Звук: '+(kp?'сохранить звук из вашего видео':on?'со звуком':'без звука')+(tog?'':' (не переключается)'))};
  b.onclick=()=>{const m=currentModel('video'),pr=twin(m);if(pr){d.model=pr.key;d.rid=null;paint();onPick();return}if(!m||!m.audio_toggle)return;if(hasSndRef(d,m)){if(d.keep){d.keep=false;d.mute=false}else if(d.mute){d.keep=true}else d.mute=true}else d.mute=!d.mute;d.rid=null;paint();onPick()};b.refresh=paint;paint();return b}
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
-  if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,15,20,30,60].map(n=>[String(n),n+' сек','нет для этой модели',true])],'5',()=>{});return}
+  if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,15,20,30,40,60].map(n=>[String(n),n+' сек','нет для этой модели',true])],'5',()=>{});return}
   if(k==='video'){const ten=stitchBase(m),cur=d.long||(m&&m.seconds)||5,refd=Object.keys(d.refs||{}).length>0;
-   const veo=!!m&&/^veo(31|31fast|lite)$/.test(m.group||''),LONG=veo?[16,24,32]:[10,15,20,30,60];   // Veo renders 4/6/8 s natively; longer = 2/3/4 chained 8 s clips (no overshoot)
+   const veo=!!m&&/^veo(31|31fast|lite)$/.test(m.group||''),LONG=veo?[16,24,32,40]:[10,15,20,30,40,60];   // Veo renders 4/6/8 s natively; longer = 2/3/4 chained 8 s clips (no overshoot)
    const single=sib.some(x=>x.seconds>15),ex=sec=>sib.find(x=>x.seconds===sec),stitch=sec=>!ex(sec)&&!single&&!!ten&&LONG.includes(sec)&&sec>ten.seconds;   // Seedance 2.6: 20/25/30 s are single-pass slots, not chained 10 s segments
-   const rows=(veo?[4,6,8,...LONG]:[5,10,15,20,25,30,60]).filter(sec=>sec!==25||single).map(sec=>{const t=stitch(sec)?ten:ex(sec);return [String(sec),sec+' сек',t?t.price*(stitch(sec)?Math.ceil(sec/ten.seconds):1):(sec===5?'':'нет для этой модели'),!t||(stitch(sec)&&(!ten||refd))]});
+   const rows=(veo?[4,6,8,...LONG]:[5,10,15,20,25,30,40,60]).filter(sec=>sec!==25||single).map(sec=>{const t=stitch(sec)?ten:ex(sec);return [String(sec),sec+' сек',t?t.price*(stitch(sec)?Math.ceil(sec/ten.seconds):1):(sec===5?'':'нет для этой модели'),!t||(stitch(sec)&&(!ten||refd))]});
    optList(panel,close,rows,String(cur),v=>{const sec=+v;if(stitch(sec)){d.long=sec;d.model=ten.key}else{d.long=0;d.model=ex(sec).key}d.rid=null;onPick()},'clock');return}
   optList(panel,close,sib.length?sib.map(x=>[x.key,x.seconds+' сек',x.price,false]):[['5','5 сек','',false],['10','10 сек','скоро',true]],sib.length?m.key:'5',v=>{if(sib.length){d.model=v;onPick()}},'clock')});
  p.refresh=()=>{const m=currentModel(k);p.hidden=!!(m&&(m.v2v||m.motion||m.vmodel));p.setLabel(ico('clock'),(k==='video'&&d.long&&m&&isBase(m)?d.long:((m&&m.seconds)||5))+' сек')};p.refresh();p.title='Длительность';p.heading='Длительность';return p}
@@ -5250,7 +5250,7 @@ async function restoreStudioHandoff(){
   const base=studioModels(k).find(m=>m.key===h.model);
   if(!base){await route();notice('Выбранная нейросеть сейчас недоступна. Черновик не запущен. Обнови каталог и открой ссылку снова.');return true}
   let model=base,long=0;
-  if(k==='video'&&(/^veo(31|31fast|lite)$/.test(base.group||'')?[16,24,32]:[10,15,20,30,60]).includes(h.duration)&&h.duration!==base.seconds){
+  if(k==='video'&&(/^veo(31|31fast|lite)$/.test(base.group||'')?[16,24,32,40]:[10,15,20,30,40,60]).includes(h.duration)&&h.duration!==base.seconds){
     model=stitchBase(base);
     if(!model){await route();notice('Выбранная длительность сейчас недоступна. Черновик не запущен.');return true}
     long=h.duration
