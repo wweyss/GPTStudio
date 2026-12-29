@@ -200,6 +200,7 @@ test('web service: generate uses fetch on the own domain and sendData fallback o
   gh.run("setTool('image')");
   gh.els['prompt'].value = 'cat';
   gh.run('sendGenerate()');
+  gh.run('applyProfile();sendGenerate()');
   assert.strictEqual(gh.posts.length, 0);
   assert.strictEqual(gh.sent.length, 1);
   assert.strictEqual(JSON.parse(gh.sent[0]).action, 'generate');
@@ -447,6 +448,134 @@ test('Interrupted inline assistant reuses its id and only polls after acceptance
   assert.equal(t.sent.length,0);
 });
 
+test('Music limits follow model and lyrics without truncating drafts', () => {
+  const t = load();
+  const style = t.els['music-prompt'], words = t.els['music-lyrics'];
+  style.value = 'a'.repeat(501);
+  words.value = '';
+  assert.ok(t.run("musicKey='suno';musicLimits()"));
+  words.value = 'lyrics';
+  assert.equal(t.run('musicLimits()'), '');
+  assert.ok(t.run("musicKey='ace_step';musicLimits()"));
+  words.value = 'b'.repeat(601);
+  assert.ok(t.run("musicKey='minimax_music';musicLimits()"));
+  assert.equal(words.value.length, 601);
+  words.value = 'b'.repeat(600);
+  style.value = 'a'.repeat(3000);
+  assert.equal(t.run('musicLimits()'), '');
+});
+test('Long ideas use studio HTTP limit only with full catalog', () => {
+  const t = load();
+  t.run('renderGen()');
+  assert.equal(t.els.prompt.maxLength, 1000);
+  t.run('studioItems = new Map();renderGen()');
+  assert.equal(t.els.prompt.maxLength, 4000);
+});
+
+test('Photo and video isolate prompt, style, assistant and errors', async () => {
+  const t=web();
+  t.run("applyProfile();openModel('flux');$('prompt').value='Photo';toggleStyle('Аниме')");
+  t.ctx.fetch=async()=>({ok:true,status:200,json:async()=>({ok:true,prompt:'Improved',credits:1})});
+  const pending=t.run('sendEnhance()');
+  t.run("$('prompt-error').hidden=false;setTool('chat');openModel('veo')");
+  await pending;
+  assert.equal(t.els.prompt.value,'');
+  assert.ok(t.els['prompt-error'].hidden && t.els['assist-result'].hidden);
+  t.run("$('prompt').value='Video';openModel('flux')");
+  assert.equal(t.els.prompt.value,'Photo, Аниме');
+  assert.equal(t.els['assist-output'].value,'Improved');
+  t.run("setTool('video')");
+  assert.equal(t.els.prompt.value,'Video');
+  assert.ok(t.els['assist-result'].hidden);
+});
+
+test('Unavailable model cannot redirect or appear in cheap and bonus results', () => {
+  const t=web();
+  t.run("applyProfile();openModel('flux');Object.assign(models.find(m=>m.slot==='haiku'),{unavail:true,bonusOk:true});openModel('haiku')");
+  assert.equal(t.run('tool'),'image');
+  for(const mode of ["sortKey='cheap'","sortKey='rec';bonusOnly=true"]){
+    t.run(mode+";renderFilter()");
+    assert.ok(!t.els['model-list'].children.some(b=>b.dataset.model==='haiku'));
+  }
+});
+
+test('Suno submit follows style limits immediately', () => {
+  const t=load();
+  t.run("musicKey='suno';$('music-prompt').value='a'.repeat(501);musicLimits()");
+  assert.ok(t.els['music-go'].disabled);
+  t.run("$('music-lyrics').value='words';musicLimits()");
+  assert.ok(!t.els['music-go'].disabled);
+});
+
+test('Selected model stays unavailable through redraw without losing text',()=>{
+  const t=web();
+  t.run("applyProfile();openModel('flux');$('prompt').value='keep';models=models.filter(m=>m.slot!=='flux');refreshCatalog()");
+  assert.equal(t.run('genCurrent()'),null);
+  assert.equal(t.els.prompt.value,'keep');
+  assert.ok(t.els['gen-go'].disabled);
+});
+
+test('Accepted generation remains locked through profile redraw',async()=>{
+  const t=web();
+  t.run("applyProfile();openModel('flux');$('prompt').value='keep'");
+  await t.run("sendGenerate()");
+  t.run("applyProfile();renderGen()");
+  assert.ok(t.els['gen-go'].disabled);
+  await t.run("sendGenerate()");
+  assert.equal(t.posts.length,1);
+});
+
+test('Reference warning survives switching tools',()=>{
+  const t=web({search:'?data='+b64(profile([...PRICED,['banana3',20,0]]))});
+  t.run("applyProfile();openModel('flux');addReferences([{name:'a',type:'image/png',size:10}]);setTool('image')");
+  assert.equal(t.els.toast.hidden,false);
+});
+
+function pricedStudio(){
+  const t=web();t.ctx.document.dispatchEvent=()=>{};
+  t.ctx.pd={...profile(PRICED),studio:[
+    {key:'flux',kind:'image',price:8,name:'A'},
+    {key:'banana3',kind:'image',price:8,name:'B',ref:true,maxrefs:2,refprices:[8,10,20]},
+    {key:'edit_speed',kind:'edit',price:8,name:'Speed'},
+    {key:'edit_quality',kind:'edit',price:85,name:'Quality'},
+    {key:'veo',kind:'video',name:'Video',price:35,group:'qa'},
+    {key:'primary',kind:'text',name:'Text',price:1},
+    {key:'haiku',kind:'text',name:'Alt',price:2}
+  ],segments:[{key:'qa10',group:'qa',price:17}]};
+  t.ctx.files=[fakeFile('img.png')];
+  t.refresh=()=>t.run("useStudio(pd);applyProfile(pd)");
+  t.refresh();return t
+}
+test('Editor never substitutes a tier and retains the attachment',async()=>{
+  const t=pricedStudio();
+  t.run("openModel('edit_speed');addFiles(files);$('edit-prompt').value='keep';pd.studio[2].unavailable=true");
+  t.refresh();await t.run('sendEdit()');
+  assert.equal(t.posts.length,0);assert.ok(t.els['edit-go'].disabled);
+  assert.equal(t.run('editFiles.length'),1);assert.equal(t.els['edit-prompt'].value,'keep');
+  await t.run("openModel('edit_quality');sendEdit()");
+  assert.equal(t.posts[0].body.get('max_credits'),'85')
+});
+test('Reference price includes count and requires a second click on increase',async()=>{
+  const t=pricedStudio();
+  t.run("openModel('banana3');$('prompt').value='keep';addReferences(files);genCount=2;renderGen();pd.studio[1].refprices=[8,90,120]");
+  t.refresh();await t.run('sendGenerate()');
+  assert.equal(t.posts.length,0);assert.equal(t.run('genRefs.length'),1);
+  await t.run('sendGenerate()');
+  assert.equal(t.posts[0].body.get('max_credits'),'180')
+});
+test('Implicit photo and chat choices stay pinned while typing',async()=>{
+  const t=pricedStudio();
+  t.run("setTool('image');$('prompt').value='photo';setTool('chat');$('text-prompt').value='chat';pd.studio[0].unavailable=pd.studio[5].unavailable=true");
+  t.refresh();assert.equal(t.run('textCurrent()'),null);
+  assert.equal(t.run("setTool('image');genCurrent()"),null);
+  await t.run('sendGenerate()');assert.equal(t.posts.length,0)
+});
+test('Long video follows segment quote and duration',async()=>{
+  const t=pricedStudio();
+  t.run("openModel('veo');genDur=30;$('prompt').value='clip';renderGen();pd.segments=[{key:'qa10',group:'qa',price:25}]");
+  t.refresh();await t.run('sendGenerate()');assert.equal(t.posts.length,0);
+  await t.run('sendGenerate()');assert.equal(t.posts[0].body.get('max_credits'),'75')
+});
 (async () => {
   for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
   console.log(n + ' JS tests passed');

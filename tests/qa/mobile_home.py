@@ -11,7 +11,7 @@ with sync_playwright() as pw:
   t.on('pageerror',lambda e: errors.append(str(e)[:140]))
   def route(r):
    u=r.request.url
-   if u=='https://local.test/':return r.fulfill(path=root/file,content_type='text/html')
+   if u.startswith('https://local.test/?ideas=') or u=='https://local.test/':return r.fulfill(path=root/file,content_type='text/html')
    if '/gs-library.js' in u:return r.fulfill(path=root/'docs/gs-library.js',content_type='application/javascript')
    if '/gs-mobile.js' in u:return r.fulfill(path=root/'docs/gs-mobile.js',content_type='application/javascript')
    if '/gs-studio.js' in u:return r.fulfill(path=root/'docs/gs-studio.js',content_type='application/javascript')
@@ -59,6 +59,7 @@ with sync_playwright() as pw:
     assert t.evaluate("JSON.parse(sessionStorage.getItem('gs.hero'))")=={'mode':k,'prompt':'Проверка'}
     t.reload()
   if file=='index.html':
+   t.evaluate("setTool('image');document.getElementById('prompt').value='Проверка';setTool('video');document.getElementById('prompt').value='Видео отдельно'")
    h.locator('[data-k=image]').click()
    h.locator('.box textarea').fill('Проверка')
    with t.expect_file_chooser() as picker:
@@ -69,6 +70,7 @@ with sync_playwright() as pw:
    assert t.locator('#ref-prev img').count()==1
    assert t.locator('#gen-select').input_value()=='banana_pro'
    assert t.locator('#prompt').input_value()=='Проверка'
+   assert t.evaluate("ideas.video.prompt") == "Видео отдельно"
    assert t.locator('#edit-previews img').count()==0
    t.locator('.bottom [data-view=home]').click()
    h.locator('[data-k=edit]').click()
@@ -88,5 +90,10 @@ with sync_playwright() as pw:
       return el && getComputedStyle(el).backgroundColor===getComputedStyle(document.querySelector('.profilecard')).backgroundColor
     })""")
    assert len(panels)==3
+   for width in [320,393,768,900,1280]:
+    t.set_viewport_size(dict(width=width,height=844))
+    t.goto('https://local.test/?ideas='+str(width)+'#ideas')
+    t.locator('#view-trends .tiles .card').first.wait_for(state='visible')
+    assert t.locator('#view-trends .tiles .card').count()==6
   assert not errors,errors
   t.close()

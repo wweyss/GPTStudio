@@ -251,9 +251,32 @@ def model_title(slot):
     return spec.title if spec else "нейросеть GPT Studio"
 
 
-def short_title(prompt):
-    text = " ".join((prompt or "").split())
-    return text[:40] + ("…" if len(text) > 40 else "")
+def short_title(prompt, kind="image"):
+    """User publications have no editorial title. Never use raw instructions as a label."""
+    text = " ".join((prompt or "").casefold().split())
+    if text.startswith("replace the woman in the first reference") and "crosswalk" in text:
+        return "Уличный портрет на пешеходном переходе"
+    if text.startswith("fpv drone tracking shot") and "tokyo" in text and "drifting" in text:
+        return "Ночной дрифт в Токио"
+    if text.startswith("популярный тренд с котом"):
+        return "Видео с твоим котом"
+    # Use descriptive labels from a closed vocabulary, never raw personal prompts.
+    themes = (
+        (("новогод", "christmas", "new year"), "Новогодняя история"),
+        (("закат", "sunset"), "На закате"),
+        (("космос", "outer space", "galaxy"), "Космическое путешествие"),
+        (("неон", "neon"), "Неоновые огни"),
+        (("акварел", "watercolor"), "Акварель"),
+        (("портрет", "portrait"), "Портрет"),
+        (("свад", "wedding"), "Свадебная история"),
+        (("пейзаж", "landscape"), "Пейзаж"),
+        (("джаз", "jazz"), "Джаз"),
+        (("рок-музык", "rock music"), "Рок"),
+    )
+    for words, label in themes:
+        if any(word in text for word in words):
+            return label
+    return {"video": "Идея для видео", "music": "Идея для трека"}.get(kind, "Идея для фото")
 
 
 SHARE_CSP = {"Content-Security-Policy": "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; "
@@ -2153,8 +2176,10 @@ class WebPlatform(AdminMixin):
         slot = row["model_slot"]
         files = row["result"]["files"]
         item = {"id": str(row["id"]), "kind": kind, "mode": kind, "model": slot if slot in mc.ALL else "", "label": model_title(slot),
-                "prompt": row["prompt"][:mc.PRODUCT_PROMPT], "title": short_title(row["prompt"]), "mime": files[0].get("mime"),
+                "prompt": row["prompt"][:mc.PRODUCT_PROMPT], "title": short_title(row["prompt"], kind), "mime": files[0].get("mime"),
                 "media_url": f"/api/public/trends/{row['id']}/media"}
+        if item["title"].startswith("Идея для "):
+            item["title"] += f" · {item['label']} · {item['id'][:6]}"
         if kind == "music":  # genre prompt = `prompt`; the chart also shows the track title, a lyrics snippet and the cover
             tracks = _public_tracks(row["result"])
             first = tracks[0] if tracks else {}
@@ -2364,7 +2389,10 @@ class WebPlatform(AdminMixin):
         spec = mc.ALL.get(row["model"])
         mode = spec.kind if spec and spec.kind in ("image", "video", "music") else ("video" if row["kind"] == "video" else "image")
         stamp = int(row["updated_at"].timestamp())
-        item = {"id": row["id"], "placement": row["placement"], "kind": row["kind"], "title": row["title"], "badge": row["badge"],
+        title = row["title"]
+        if not admin and (not title.strip() or ti.prompt_title(title, row["prompt"])):
+            title = ti.idea_title(row["prompt"])
+        item = {"id": row["id"], "placement": row["placement"], "kind": row["kind"], "title": title, "badge": row["badge"],
                 "category": row["category"], "description": row["description"], "prompt": row["prompt"], "model": row["model"], "mode": mode,
                 "label": model_title(row["model"]) if spec else (row["badge"] or ""), "official": bool(row["official"]),
                 "mime": row["media_mime"], "media_url": f"/api/public/site-trends/{row['id']}/media?v={stamp}",
@@ -2491,6 +2519,9 @@ class WebPlatform(AdminMixin):
             if "in_trends" not in fields and "in_hero" not in fields:  # the old single-placement form
                 data["in_hero"], data["in_trends"] = data["placement"] == "hero", data["placement"] == "trend"
         place = row["placement"] if row else data["placement"]
+        if ("title" in data or "prompt" in data) and ti.prompt_title(
+                data.get("title", (row or {}).get("title")), data.get("prompt", (row or {}).get("prompt"))):
+            return None, "Укажите название вместо начала промпта."
         if "title" in data and not 2 <= len(data["title"]) or row is None and not data.get("title"):
             return None, "Укажите название (2–80 символов)."
         if data.get("model") and data["model"] != "faceswap_multi" and data["model"] not in mc.ALL:

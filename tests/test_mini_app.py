@@ -110,8 +110,8 @@ class MiniAppTests(unittest.TestCase):
         self.assertEqual(credits_text(0), "🪙 0")
         self.assertEqual(credits_text(-5, sign=True), "🪙 -5")
         self.assertEqual(credits_text(3, sign=True), "🪙 +3")
-        cases = {0: "0 кредитов (CR)", 1: "1 кредит (CR)", 2: "2 кредита (CR)", 5: "5 кредитов (CR)", 11: "11 кредитов (CR)",
-                 21: "21 кредит (CR)", 24: "24 кредита (CR)", 100: "100 кредитов (CR)", 112: "112 кредитов (CR)"}
+        cases = {0: "0 монеток", 1: "1 монетка", 2: "2 монетки", 5: "5 монеток", 11: "11 монеток",
+                 21: "21 монетка", 24: "24 монетки", 101: "101 монетка", 100: "100 монеток", 112: "112 монеток"}
         for n, text in cases.items():
             self.assertEqual(credits_full(n), text)
 
@@ -166,6 +166,24 @@ class MiniLibraryTests(unittest.IsolatedAsyncioTestCase):
         await self.client.start_server()
         self.addAsyncCleanup(self.client.close)
         self.url = "/api/miniapp/history"
+
+    async def test_draft_owner_and_expired_identity(self):
+        from unittest.mock import AsyncMock, MagicMock
+        path = "/api/studio/drafts"
+        for proof in ("bad", signed(age=7200)):
+            r = await self.client.post(path, json={"op":"list", "initData":proof})
+            self.assertEqual(r.status, 401)
+        self.db.telegram_account.assert_not_awaited()
+        self.db.engine = MagicMock()
+        conn = self.db.engine.begin.return_value.__aenter__.return_value
+        result = MagicMock()
+        result.scalar.return_value = None
+        conn.execute = AsyncMock(return_value=result)
+        r = await self.client.post(path, json={"op":"read","initData":signed(),"uid":82,"id":"foreign"})
+        self.assertEqual(r.status, 404)
+        statement, values = conn.execute.await_args.args
+        self.assertIn("owner_id=:uid", str(statement))
+        self.assertEqual(values["uid"], 81)
 
     async def test_untrusted_or_missing_identity(self):
         for body, expected in [

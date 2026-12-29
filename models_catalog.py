@@ -510,7 +510,7 @@ DRIVE_MODELS = (MOTION_MODEL, FACESWAP_VIDEO_MODEL)   # a Trend card of these mo
 # Veo natively renders 4 / 6 / 8 s clips (OpenRouter supported_durations, checked 2026-12-26) at a flat USD per second, so every Veo tier also gets 6 s and 8 s slots
 # (same group / resolution / sound; priced from the same live per-second SKU x the slot's seconds). The 8 s slot is the unit of a chained long video (stitch_slot).
 VEO_SECONDS = (6, 8)
-VEO_STITCH = (16, 24, 32)   # sellable chained lengths of Veo = 2 / 3 / 4 clips of 8 s: no overshoot, fewer seams than 4 s segments
+VEO_STITCH = (16, 24, 32, 40)   # sellable chained lengths of Veo = 2 / 3 / 4 / 5 clips of 8 s: no overshoot, fewer seams than 4 s segments
 
 
 def _veo_clone(spec, sec):
@@ -606,11 +606,11 @@ VIDEO_WEB = (*VIDEO_WEB,
 
 LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")
 LONG_SEGMENT = 10
-VIDEO_DURATIONS = (5, 10, 15, 16, 20, 24, 30, 32, 60)
+VIDEO_DURATIONS = (5, 10, 15, 16, 20, 24, 30, 32, 40, 60)
 MAX_IMAGE_COUNT = 4
 
 
-STITCH_DURATIONS = (10, 15, 20, 30, 60)   # sellable lengths of a chained (stitched) video
+STITCH_DURATIONS = (10, 15, 20, 30, 40, 60)   # sellable lengths of a chained (stitched) video
 MAX_STITCH_SEGMENTS = 15
 
 
@@ -932,6 +932,12 @@ VMODEL_ONLY_SLOTS = {"faceswap": "faceswap_photo", "tryon": "try_on", "hairstyle
 VMODEL_PHOTOS = {"faceswap": 2, "tryon": 2, "hairstyle": 1, "rmbg": 1, "erase": 1, "clothes": 1, "hd": 1, "upscale": 1}   # exact photo count of a single VModel scenario
 VMODEL_EDIT_SLOTS = {"rmbg": "bg_remove", "upscale": "upscale_4k", "hd": "upscale_4k", "clothes": "clothing_change", "erase": "watermark_remove",
                      **VMODEL_ONLY_SLOTS}   # scenario -> VModel slot: the ONLY path of these scenarios (a Kie x2 fallback exists for the upscale alone)
+
+
+def resolved_edit_spec(form):
+    """Use one route for Telegram offers and the actual queue."""
+    slot = vmodel_edit_slot(form)
+    return ALL[slot] if slot else edit_spec(form["edit_tier"])
 
 
 def vmodel_edit_slot(form):

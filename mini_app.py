@@ -28,15 +28,15 @@ def safe_webapp_url(raw):
 
 
 def credits(n, sign=False):
-    """('5', 'кредитов'): number and correctly declined Russian word."""
+    """('5', 'монеток'): number and correctly declined Russian word."""
     n = int(n)
     a = abs(n)
     if 11 <= a % 100 <= 14 or a % 10 in (0, 5, 6, 7, 8, 9):
-        word = "кредитов"
+        word = "монеток"
     elif a % 10 == 1:
-        word = "кредит"
+        word = "монетка"
     else:
-        word = "кредита"
+        word = "монетки"
     return f"{n:+d}" if sign else f"{n}", word
 
 
@@ -46,8 +46,8 @@ def credits_text(n, sign=False):
 
 
 def credits_full(n):
-    """Full currency name, ONLY for the balance screen and top-up packages: '100 кредитов (CR)'."""
-    return f"{int(n)} {credits(n)[1]} (CR)"
+    """Full currency name, ONLY for the balance screen and top-up packages: '100 монеток'."""
+    return f"{int(n)} {credits(n)[1]}"
 
 
 def _payload_key(bot_token):
@@ -289,8 +289,8 @@ MAX_EDIT_FORM_IMAGES = 2
 MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1..2)
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
-FIELD_LIMITS = {"confirmation": 64, "delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192, "prev": 36, "scene": 1, "clips": 600, "crossfade": 1, "genre": 12, "hero": 1, "variants": 1, "picks": 32, "vmodel": 24, "subs": 1, "keyframes": 1, "camera": 8, "silent": 1}
+FIELD_LIMITS = {"max_credits": 10, "confirmation": 64, "delivery": 8, "initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24, "audio": 1, "keep_ref_audio": 1, "trend": 9, "draft": 36, "narrations": 8192, "prev": 36, "scene": 1, "clips": 600, "crossfade": 1, "trims": 1200, "genre": 12, "hero": 1, "variants": 1, "picks": 32, "vmodel": 24, "subs": 1, "keyframes": 1, "camera": 8, "silent": 1}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
 COVER_SECONDS = (3.0, 120.0)
@@ -613,7 +613,7 @@ def check_cover_sample(data):
     return bytes(data), mime
 
 
-def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=None):
+def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=None, telegram_studio=False):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     Both modes accept text_request; browser mode refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
@@ -669,6 +669,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
     if ("voice" in fields or samples) and fields.get("model") not in voice_specs and not cover:
         raise FormError("Неподдерживаемый параметр.")
     if action == "photo_edit":
+        if (not browser or telegram_studio) and len(prompt) > 500:
+            raise FormError("Сократи инструкцию до 500 символов.")
         preset = fields.get("edit_preset", "")
         steps = parse_edit_chain(preset, browser)   # one scenario, or 2-3 chainable ones in one job (browser only); `upscale` only with its own tier
         if fields.get("edit_tier") not in (*EDIT_TIERS, "local") or steps is None or not edit_tier_enabled(fields.get("edit_tier")) or (steps == ["upscale"]) != (fields.get("edit_tier") == "upscale"):
@@ -825,10 +827,18 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=(), refs=No
             if not browser or fields["model"] not in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)}:
                 raise FormError("Неподдерживаемый параметр.")
             out["duration"] = parse_small_int(fields, "duration", VIDEO_DURATIONS)
-        if music:  # Suno / MiniMax: style description (<=1000) + optional lyrics (<=3000; the model's own cap is checked in WebJobs); no duration
+        if music:
+            import music_provider
             lyrics = fields.get("lyrics", "").strip()
-            if len(prompt) > 1000 or len(lyrics) > 3000:
-                raise FormError("Стиль музыки — до 1000 символов, текст песни — до 3000.")
+            engine = fields["model"]
+            style_limit = music_provider.STYLE_LIMIT.get(engine, 1000)
+            if not telegram_studio:
+                style_limit = min(style_limit, 1000)  # Keep the existing website form contract.
+            if engine == "suno" and not lyrics and not cover and not music_provider.INSTRUMENTAL_HINT.search(prompt):
+                style_limit = 500
+            lyrics_limit = music_provider.LYRICS_LIMIT.get(engine, 3000)
+            if len(prompt) > style_limit or len(lyrics) > lyrics_limit:
+                raise FormError(f"Стиль музыки — до {style_limit} символов, текст песни — до {lyrics_limit}.")
             out["lyrics"] = lyrics
             if cover:
                 if len(samples) != 1 or "voice" in fields or images:
@@ -963,13 +973,22 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return response
 
     async def index(request):
+        # Telegram Web puts launch data in the fragment, invisible to aiohttp.
+        # The landing page forbids framing, so its JS redirect cannot run there.
+        if request.path == "/" and request.headers.get("Sec-Fetch-Dest") == "iframe":
+            return page("index.html", {
+                "Content-Security-Policy": "frame-ancestors https://web.telegram.org",
+                "Vary": "Sec-Fetch-Dest",
+            })
         # Telegram launches carry ?data/sig/tok (or a fragment the landing page redirects on): they always get the Mini App.
         if web_on and request.path != "/index.html" and not any(k in request.query for k in ("data", "sig", "tok")):
             if getattr(platform, "marketing", None) is not None:
                 redirect = await platform.marketing.direct_web(request)
                 if redirect is not None:
                     return redirect
-            return metrika_page("landing.html")
+            response = metrika_page("landing.html")
+            response.headers["Vary"] = "Sec-Fetch-Dest"
+            return response
         return page("index.html")
 
     async def miniapp(request):
@@ -1350,6 +1369,12 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 return reply(500, {"ok": False, "error": "Проверьте библиотеку перед повторной попыткой."})
         if "confirmation" in fields:
             return reply(400, {"ok": False, "error": "Неподдерживаемый параметр."})
+        limit = fields.pop("max_credits", None)
+        if limit is not None:
+            if (browser or fields.get("action") not in ("generate", "photo_edit")
+                    or not limit.isascii() or not limit.isdecimal() or not 1 <= int(limit) <= 2147483647):
+                return reply(400, {"ok": False, "error": "Проверь стоимость запроса."})
+            limit = int(limit)
         delivery = fields.pop("delivery", None)
         inline = not browser and fields.get("action") == "enhance_prompt" and delivery in ("inline", "status")
         if inline:
@@ -1375,9 +1400,13 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 return reply(403, {"ok": False, "error": "Сначала отправь боту /start."})
 
             async def run(uid, form):
-                return await platform.jobs.submit(uid, form, telegram_id=tid if delivery == "both" else None)
+                return await platform.jobs.submit(uid, form, telegram_id=tid if delivery == "both" else None,
+                                                  **({"max_credits": limit} if limit is not None else {}))
         try:
-            form = validate_form(fields, images, browser=browser or (bool(delivery) and not inline), docs=docs, samples=samples, refs=refs)
+            form = validate_form(fields, images, browser=browser or (bool(delivery) and not inline), docs=docs, samples=samples, refs=refs,
+                                 telegram_studio=not browser and delivery in ("both", "library"))
+            if limit is not None and not delivery:
+                form["_max_credits"] = limit
             if inline:
                 form["_enhance_delivery"] = delivery
             elif delivery:
@@ -1418,6 +1447,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         app.router.add_get("/paysupport", legal)
         app.router.add_get("/glossary", glossary)
         platform.install(app)
+        import studio_drafts
+        studio_drafts.install(app, platform, bot_token)
         app.router.add_post("/api/web/queue", browser_queue)
         app.router.add_post("/api/miniapp/queue", mini_queue)
         app.router.add_post("/api/miniapp/history", mini_history)

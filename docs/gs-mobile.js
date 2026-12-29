@@ -64,7 +64,17 @@
  body.gs-docked:not(.gs-mini)[data-active-view=trends] .gs-dock{z-index:1000}
  body.gs-docked .gs-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:0;box-sizing:border-box;position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);width:min(100%,560px);height:var(--dock-h);background:var(--panel,#180f14);border:1px solid var(--line,#402630);border-bottom:none;border-radius:20px 20px 0 0;padding:6px 4px calc(6px + var(--dock-safe));z-index:100;box-shadow:0 -4px 18px #09040847}
  body.gs-docked .gs-dock>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;min-width:0;width:100%;height:54px;border:none;color:var(--muted,#d4bdc8);background:none;box-shadow:none;font:500 clamp(11px,3vw,13px)/1.15 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;border-radius:15px}
- body.gs-mini .gs-dock{grid-template-columns:1fr 1fr .86fr 1.14fr .86fr}
+ body.gs-mini .gs-dock{grid-template-columns:1fr .85fr 1.05fr 1fr .85fr}
+ body.gs-mini .gs-dock>button{container-type:inline-size;white-space:nowrap}
+ .gs-dock .short-label{display:none}
+ @container (max-width:7em){
+   .gs-dock [data-slot=history]>.full-label{display:none}
+   .gs-dock [data-slot=history]>.short-label{display:inline}
+ }
+ @container (max-width:4.85em){
+   .gs-dock :is([data-slot=profile],[data-slot=home])>.full-label{display:none}
+   .gs-dock :is([data-slot=profile],[data-slot=home])>.short-label{display:inline}
+ }
  body.gs-mini .gs-dock>button[data-slot=history]{white-space:nowrap;letter-spacing:-.2px}
  body.gs-docked .gs-dock>button[aria-current=page]{color:var(--ac-hi,#ff81a5);background:color-mix(in srgb,var(--panel,#180f14) 75%,var(--ac-hi,#ff81a5) 25%);box-shadow:none}
  body.gs-docked .gs-dock>button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -133,7 +143,7 @@
       if (!mobile.matches || (!mini && !workspace)) {
         if (!dock.classList.contains('gs-dock')) return
         if (mini) {
-          if (view === 'trends') showView('home')
+          if (view === 'trends' && location.hash !== '#ideas') showView('home')
           dock.replaceChildren(...saved)
           showView(view)
         } else dock.remove()
@@ -157,8 +167,24 @@
           if (mini && slot === 'history') {
             b.innerHTML = '<svg aria-hidden="true"><use href="#i-bookshelf"/></svg>'
           } else b.innerHTML = ic(i)
-          b.append(labels[i])
-          if (mini) b.dataset.view = slot
+          if (mini) {
+            b.setAttribute('aria-label', labels[i])
+            const short = ['Домой', 'Идеи', 'Создать', 'Работы', 'Моё']
+            for (const [kind, text] of [['short', short[i]], ['full', labels[i]]]) {
+              const span = document.createElement('span')
+              span.className = kind + '-label'
+              span.textContent = text
+              b.append(span)
+            }
+          } else b.append(labels[i])
+          if (mini) {
+            b.dataset.view = slot
+            if (slot === 'studio') b.onclick = (event) => {
+              if (view !== 'home' || !host.isConnected) return
+              event.stopPropagation()
+              launch(null)
+            }
+          }
           else b.onclick = () => visit(i)
           return b
         }),
@@ -457,7 +483,10 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     notice = $('.note')
   function choose(k) {
     key = k
-    if (mini) $('.upload').hidden = !['image','edit'].includes(k)
+    if (mini) {
+      $('.upload').hidden = !['image','edit','video','music'].includes(k)
+      $('.upload').textContent=k==='video'?'＋ Стартовое фото или видео MP4':k==='music'?'＋ Запись вокала для Suno':'＋ Загрузить фото'
+    }
     el.querySelectorAll('[data-k]').forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.k === k)),
     )
@@ -468,11 +497,22 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       'Опишите музыку…',
       'Что изменить на фото?',
     ][keys.indexOf(k)]
-    ta.maxLength = mini && k === 'edit' ? 500 : 1000
+    ta.maxLength = mini && k === 'edit' ? 10000 : mini && k === 'music' ? 3000 : 1000
     ta.hidden = mini && k === 'music' && !document.getElementById('music-prompt')
     ta.value = drafts[k] || ''
     $('.go').textContent = ta.hidden ? 'Открыть музыку' : 'Создать'
     notice.textContent = ''
+  }
+  if (mini) {
+    // Image and video share a textarea. Match each edit to the current tool.
+    for (const id of new Set(Object.values(fields))) {
+      document.getElementById(id)?.addEventListener('input', (e) => {
+        const mode = id === 'prompt' ? (tool === 'video' ? 'video' : 'image') :
+          keys.find(k => fields[k] === id)
+        drafts[mode] = e.target.value
+        if (key === mode) ta.value = drafts[mode]
+      })
+    }
   }
   ta.oninput = () => {
     drafts[key] = ta.value
@@ -525,15 +565,17 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       )
       return
     }
-    if (input && prompt.length > input.maxLength) {
+    if (input && prompt.length > (k === 'edit' ? 500 : input.maxLength)) {
       fail('Промпт длиннее лимита Mini App. Выберите другую идею.')
       return
     }
+    const currentText = (k === 'image' || k === 'video') && ideaKind !== k
+      ? ideas[k].prompt : input?.value
     if (
       input &&
       prompt &&
-      input.value &&
-      input.value !== prompt &&
+      currentText &&
+      currentText !== prompt &&
       !confirm('Заменить текущий текст в студии?')
     )
       return
@@ -551,23 +593,28 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     const picker = $('input[type=file]')
     const edit = document.getElementById('edit-prompt')
     $('.upload').onclick = () => {
-      if (key === 'edit' && ta.value.length > edit.maxLength) {
-        notice.textContent = 'Для правки фото сократите запрос до ' + edit.maxLength + ' символов.'
+      if (key === 'edit' && ta.value.length > 500) {
+        notice.textContent = 'Для правки фото сократите запрос до 500 символов.'
         return
       }
+      if(key==='music'&&!studioItems?.has('suno')){notice.textContent='Suno недоступна';return}
+      picker.accept=key==='music'?'.mp3,.wav':key==='video'?'image/jpeg,image/png,image/webp,video/mp4':'image/jpeg,image/png,image/webp'
+      picker.multiple=!['music','video'].includes(key)
       picker.click()
     }
     picker.onchange = () => {
       const files = Array.from(picker.files)
       picker.value = ''
       if (!files.length) return
+      if(key==='video'||key==='music'){attachSource(key,files[0],ta.value).catch(e=>{notice.textContent=e.message});return}
       if (key === 'image') {
+        setTool('image')
         const input = document.getElementById('prompt')
         if (ta.value && input.value && input.value !== ta.value && !confirm('Заменить текущий текст в студии?')) return
         if (!addReferences(files)) return
         if (ta.value) input.value = ta.value
         input.dispatchEvent(new Event('input', { bubbles: true }))
-        setTool('image')
+        renderGen()
         showView('studio')
         document.getElementById('gen-select').closest('.box').scrollIntoView({block:'start'})
         return
@@ -599,9 +646,9 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     get('h2').textContent = t.title
     get('b').textContent = t.badge
     get('textarea').value = t.prompt
-    if (t.prompt.length > 1000) {
+    if (t.prompt.length > (studioItems ? 4000 : 1000)) {
       get('p').textContent =
-        'Лимит Mini App — 1 000 символов. Скопируйте запрос и сократите его перед запуском.'
+        studioItems ? 'Запрос длиннее 4 000 символов. Скопируйте его для редактирования.' : 'Обновите каталог в профиле, чтобы открыть длинный запрос.'
       get('.go').hidden = true
     }
     get('.close').onclick = () => dialog.close()
@@ -810,6 +857,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
         const mode = document.querySelector('#pmodes [data-m="' + key + '"]')
         if (mode && input) { if(mode.getAttribute('aria-pressed')!=='true') mode.click(); input.value = ta.value; input.dispatchEvent(new Event('input',{bubbles:true})) }
       }
+      if (mini && view === 'trends') await loadIdeas()
       return
     }
     syncHostTheme()
@@ -822,8 +870,11 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       base.before(host)
       base.classList.add('gs-replaced')
     }
+    await loadIdeas()
+  }
+  async function loadIdeas() {
     if (loaded) {
-      if (items.length) draw()
+      if (items.length && mobile.matches) draw()
       return
     }
     loaded = true
@@ -868,6 +919,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
   if (mini) installGallery()
   installDock()
   choose('image')
+  if (mini && location.hash === '#ideas') showView('trends')
   mobile.addEventListener('change', mount)
   mount()
 })()
