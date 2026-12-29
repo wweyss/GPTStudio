@@ -346,7 +346,7 @@ class TimeoutRefundTests(GuardedJobCase):
         user, raw = web_jobs.split_error(row["error"])   # the technical reason is kept after the user-facing code
         self.assertEqual(user, "needs_review")
         self.assertIn("TimeoutError", raw)
-        self.assertEqual(web_jobs_timeouts()["image"], 1800)
+        self.assertEqual(web_jobs_timeouts()["image"], 600)
 
 
 def web_jobs_timeouts():

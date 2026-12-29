@@ -193,13 +193,13 @@ def suno_v2_tracks(data) -> list:
 # ------------------------------------------------------------------ MiniMax Music (fal.ai Queue API, reuses fal_client)
 async def _generate_minimax(prompt: str, lyrics: str, **kw) -> MusicResult:
     _, _, body = music_request_body("minimax_music", prompt, lyrics)
-    data, _ = await fal_client.run(MINIMAX_ENDPOINT, body, "audio", "трек", **kw)
+    data, _ = await fal_client.run(MINIMAX_ENDPOINT, body, "audio", "трек", **{"deadline": fal_client.MUSIC_DEADLINE, **kw})
     return MusicResult(data)
 
 
 async def _generate_ace(prompt: str, lyrics: str, **kw) -> MusicResult:
     _, _, body = music_request_body("ace_step", prompt, lyrics)
-    data, _ = await fal_client.run(ACE_ENDPOINT, body, "audio", "трек", **kw)
+    data, _ = await fal_client.run(ACE_ENDPOINT, body, "audio", "трек", **{"deadline": fal_client.MUSIC_DEADLINE, **kw})
     return MusicResult(data)
 
 

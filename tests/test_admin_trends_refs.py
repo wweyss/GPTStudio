@@ -29,8 +29,8 @@ class LiveWaitTests(unittest.IsolatedAsyncioTestCase):
     def test_limits_are_thirty_minutes_and_fifteen_poll_errors(self):
         self.assertEqual((fal_client.DEADLINE, fal_client.MAX_POLL_ERRORS), (1800.0, 15))
         self.assertEqual(ai_provider.LIVE_WAIT, 1800)
-        self.assertEqual(set(web_jobs.JOB_TIMEOUTS.values()), {1800})
-        self.assertEqual(web_jobs.BATCH_TIMEOUT, 1800)
+        self.assertEqual(web_jobs.JOB_TIMEOUTS, {"text": 330, "image": 600, "edit": 600, "video": 1800, "music": 600, "voice": 600})
+        self.assertEqual(web_jobs.BATCH_TIMEOUT, 600)
 
     async def test_openrouter_read_timeout_is_never_resent(self):
         calls = []
@@ -48,14 +48,14 @@ class LiveWaitTests(unittest.IsolatedAsyncioTestCase):
 
         cfg = ai_provider.AIConfig(api_key="k")
         with mock.patch("ai_provider.client_session", return_value=Session()), mock.patch("ai_provider.asyncio.sleep", mock.AsyncMock()):
-            with self.assertRaises(UnknownOutcome):
+            with self.assertRaises(ai_provider.WaitExpired):   # text: stalled past TEXT_WAIT -> fallback / refund, never a same-link retry
                 await ai_provider.generate_with_usage(cfg, "deepseek/deepseek-chat-v3.1", "chat", [], "hi")
             with self.assertRaises(UnknownOutcome):
                 await ai_provider.generate_image(cfg, "openai/gpt-image-2", "cat")
         self.assertEqual(len(calls), 2)  # exactly one paid POST per request: no retry on a timeout
 
     async def test_client_session_waits_up_to_thirty_minutes(self):
-        session = ai_provider.client_session(60)
+        session = ai_provider.client_session(ai_provider.LIVE_WAIT)
         try:
             self.assertEqual((session.timeout.total, session.timeout.sock_read), (1800, 1800))
         finally:

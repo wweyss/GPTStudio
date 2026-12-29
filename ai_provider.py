@@ -71,6 +71,10 @@ class TransientError(AIError):
     """Temporary upstream failure (429/5xx/network); safe to retry."""
 
 
+class WaitExpired(TransientError):
+    """A text request stalled past TEXT_WAIT: not retried against the same link; the chain falls back or the job is refunded."""
+
+
 class UnknownOutcome(AIError):
     """A paid request may or may not have been accepted (network break / timeout / 5xx after the POST was sent).
     It must NOT be re-sent and must NOT be refunded blindly: the caller reconciles (poll the saved request id, or wait)."""
@@ -238,10 +242,12 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 
 async def with_retry(call, *, attempts=3, base_delay=1.0, max_delay=8.0):
-    """Retry only TransientError with exponential backoff plus jitter."""
+    """Retry only TransientError with exponential backoff plus jitter (never a WaitExpired: the wait already used its whole budget)."""
     for attempt in range(attempts):
         try:
             return await call()
+        except WaitExpired:
+            raise
         except TransientError:
             if attempt == attempts - 1:
                 raise
@@ -249,12 +255,15 @@ async def with_retry(call, *, attempts=3, base_delay=1.0, max_delay=8.0):
             await asyncio.sleep(delay + random.uniform(0, delay / 2))
 
 
+TEXT_WAIT = 300   # a chat answer: a stalled request is dropped after 5 minutes (fallback / refund)
+IMAGE_WAIT = 600   # OpenRouter photo: 10 minutes
 LIVE_WAIT = 1800  # a live paid request is awaited this long (seconds); no earlier give-up, never re-sent
 
 
 def client_session(total):
+    """total is the real ceiling (seconds): text TEXT_WAIT, photo IMAGE_WAIT, video LIVE_WAIT."""
     # trust_env=False: no implicit env proxies; the Xray proxy is passed explicitly per request.
-    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=max(total, LIVE_WAIT), connect=10, sock_read=LIVE_WAIT), trust_env=False)
+    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=total, connect=10, sock_read=min(total, LIVE_WAIT)), trust_env=False)
 
 
 def headers(config: AIConfig):
@@ -418,7 +427,7 @@ async def _post_once(config: AIConfig, model: str, mode: str, context: list[dict
         body = request_body(config, model, mode, context, prompt, **options)
         if publish or publish_text:
             body.update(stream=True, stream_options={"include_usage": True})
-        async with client_session(60) as session:
+        async with client_session(TEXT_WAIT) as session:
             async with session.post(
                 url,
                 proxy=proxy_url() if proxied else None,
@@ -454,7 +463,9 @@ async def _post_once(config: AIConfig, model: str, mode: str, context: list[dict
                                   str(choice.get("finish_reason") or ""))
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось получить ответ от AI. Попробуй позже.") from None  # never connected: nothing was sent
-    except (aiohttp.ClientError, TimeoutError):
+    except TimeoutError:
+        raise WaitExpired("Не удалось получить ответ от AI. Попробуй позже.") from None  # stalled past TEXT_WAIT: fallback, else refund
+    except aiohttp.ClientError:
         raise UnknownOutcome("Не удалось получить ответ от AI.") from None  # the paid request may still be processed: no re-send
     except (ValueError, KeyError, IndexError, TypeError):
         raise AIError("Не удалось получить ответ от AI. Попробуй позже.") from None
@@ -787,7 +798,7 @@ async def _image_once(config: AIConfig, body, url: str = URL) -> ImageResult:
 async def _image_post(config: AIConfig, body, url: str = URL) -> ImageResult:
     answered = False   # set once the provider replied: a connect timeout BEFORE that means nothing was sent
     try:
-        async with client_session(120) as session:
+        async with client_session(IMAGE_WAIT) as session:
             async with session.post(
                 url, proxy=proxy_url(), headers=headers(config), json=body, allow_redirects=False,
             ) as response:

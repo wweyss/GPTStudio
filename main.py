@@ -3070,7 +3070,7 @@ class WebBackend:
     async def upscale(self, image_url):
         """Kie.ai image upscale (x2) of a signed, short-lived input link -> the finished image; the actual Kie credits go to ledger.api_usd."""
         paid = []
-        result = _image_from_bytes(await kie_client.run_media("edit_upscale", kie_client.upscale_payload(image_url, mc.UPSCALE_FACTOR), "изображение", usd_out=paid))
+        result = _image_from_bytes(await kie_client.run_media("edit_upscale", kie_client.upscale_payload(image_url, mc.UPSCALE_FACTOR), "изображение", deadline=kie_client.IMAGE_DEADLINE, usd_out=paid))
         note_provider("kie")
         return dataclasses.replace(result, api_usd=paid[0]) if paid else result
 
@@ -3078,7 +3078,7 @@ class WebBackend:
         async def kie_call(slot):  # text-to-image only (references would need Kie file upload)
             payload = kie_client.image_payload(kie_client.media_route(slot), prompt, ratio, resolution)
             paid = []
-            result = _image_from_bytes(await kie_client.run_media(slot, payload, "изображение", usd_out=paid))
+            result = _image_from_bytes(await kie_client.run_media(slot, payload, "изображение", deadline=kie_client.IMAGE_DEADLINE, usd_out=paid))
             if paid:
                 result = dataclasses.replace(result, api_usd=paid[0])   # actual Kie credits x $0.005 -> ledger.api_usd (a real cost, not an estimate)
             return result
