@@ -109,10 +109,10 @@ def split_error(stored):
 # Hard ceilings per provider call (slightly above the provider's own timeouts): a hung call is cancelled and the reservation refunded.
 # Live generations are awaited up to 30 minutes (provider may still finish and bill); past it the job goes to manual review, never an automatic refund.
 LIVE_WAIT = 1800
-JOB_TIMEOUTS = {"text": LIVE_WAIT, "image": LIVE_WAIT, "edit": LIVE_WAIT, "video": LIVE_WAIT, "music": LIVE_WAIT, "voice": LIVE_WAIT}
+JOB_TIMEOUTS = {"text": 330, "image": 600, "edit": 600, "video": LIVE_WAIT, "music": 600, "voice": 600}   # video keeps 30 min
 NEEDS_REVIEW = "needs_review"
 MAX_PROVIDER_CALLS = max(1, int(os.getenv("MAX_PROVIDER_CALLS", "6") or 6)) if os.getenv("MAX_PROVIDER_CALLS", "6").strip().isdigit() else 6
-BATCH_TIMEOUT = LIVE_WAIT   # a photo batch waits this long for its images; the finished ones are kept and charged, the rest are not
+BATCH_TIMEOUT = 600   # a photo batch waits this long for its images; the finished ones are kept and charged, the rest are not
 REFUND_RETRIES, REFUND_RETRY_DELAY = 3, 0.2  # a failed-job refund that hits a database error is retried before it falls back to reconciliation
 STITCH_TIMEOUT = 300  # extra time for ffmpeg frame extraction / concatenation of a long video
 

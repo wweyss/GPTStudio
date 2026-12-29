@@ -32,6 +32,7 @@ TASK_ID = re.compile(r"[A-Za-z0-9_-]{6,80}")
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{1,80}")
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 POLL_INTERVAL = 4.0
+IMAGE_DEADLINE = 600.0       # photo tasks: 10 minutes
 MEDIA_DEADLINE = 900.0       # hard cap for a media task (seconds); afterwards the reservation is refunded
 CHAT_DEADLINE = 120
 log = logging.getLogger(__name__)

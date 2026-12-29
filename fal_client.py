@@ -23,6 +23,7 @@ from ai_provider import AIError, TransientError, UnknownOutcome, compress_refere
 QUEUE_URL = "https://queue.fal.run"
 QUEUE_HOST = "queue.fal.run"
 MAX_FILE = 49 * 1024 * 1024
+IMAGE_DEADLINE = MUSIC_DEADLINE = 600.0   # photo / music / voice: 10 minutes
 DEADLINE = 1800.0       # seconds a live queue job is awaited (no earlier give-up, no time-based refund)
 POLL_INTERVAL = 3.0
 MAX_POLL_ERRORS = 15    # consecutive transient status failures tolerated ...
@@ -553,7 +554,7 @@ def flux_request(prompt: str, ratio: str = "1:1", refs=None):
 
 async def generate_flux(prompt: str, ratio: str = "1:1", refs=None, **kw) -> FalImage:
     endpoint, body = flux_request(prompt, ratio, refs)
-    data, _ = await run(endpoint, body, "images", "изображение", **kw)
+    data, _ = await run(endpoint, body, "images", "изображение", **{"deadline": IMAGE_DEADLINE, **kw})
     return FalImage(data)
 
 
@@ -635,7 +636,7 @@ def image_request(model: str, prompt: str, ratio: str = "1:1", refs=None, resolu
 
 async def generate_image(model: str, prompt: str, ratio: str = "1:1", refs=None, resolution: str = "", **kw) -> FalImage:
     endpoint, body = image_request(model, prompt, ratio, refs, resolution)
-    data, _ = await run(endpoint, body, "images", "изображение", **kw)
+    data, _ = await run(endpoint, body, "images", "изображение", **{"deadline": IMAGE_DEADLINE, **kw})
     return FalImage(data)
 
 
@@ -684,5 +685,5 @@ async def generate_voice(mode: str, text: str, voice: str = "", sample=None, **k
         endpoint, body = tts_request(text, voice)
     else:
         raise AIError("Неизвестный режим озвучки.")
-    data, _ = await run(endpoint, body, "audio", "аудио", **kw)
+    data, _ = await run(endpoint, body, "audio", "аудио", **{"deadline": MUSIC_DEADLINE, **kw})
     return FalAudio(data)
