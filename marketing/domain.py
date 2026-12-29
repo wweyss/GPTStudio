@@ -156,10 +156,15 @@ _DIRECT_TEXT = re.compile(r"[\w .:+\-/|]+")
 _CLICK_ID_SOURCE = (("yclid", "yandex"), ("gclid", "google"))
 
 
+def vk_click_id(query):
+    value = query.get("rb_clickid")
+    return value if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9._~-]{1,256}", value) else None
+
+
 def direct_ad_params(query):
     """UTM identity of a direct ad visit (landing opened with ?utm_* / yclid / gclid, no /r/ link): dict or None.
     Only plain short text survives; an invalid optional field is dropped, an invalid source ends the capture.
-    A bare yclid / gclid is attributed to its platform as medium `cpc`; the click id itself is never stored."""
+    A bare yclid / gclid is attributed to its platform as medium `cpc`; VK IDs stay separate from the shared placement."""
     def clean(key, limit):
         value = " ".join(str(query.get(key) or "").split())[:limit]
         return value if value and _DIRECT_TEXT.fullmatch(value) else None
@@ -168,6 +173,8 @@ def direct_ad_params(query):
         return None
     if source is None:
         source = next((name for key, name in _CLICK_ID_SOURCE if str(query.get(key) or "").strip()), None)
+        if source is None and vk_click_id(query):
+            source = "vk"
         medium = medium or ("cpc" if source else None)
     if source is None:
         return None

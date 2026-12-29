@@ -10,7 +10,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0056_studio_drafts"
+SCHEMA_REVISION = "0057_refund_events_vk"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -95,8 +95,11 @@ class BudgetExceeded(Exception):
 
 
 def _fully_refunded(row) -> bool:
-    """One payment row of has_net_deposit. Telegram refunds Stars in full; YooKassa may refund in parts (coins per refund in the intent note)."""
+    """One payment row of has_net_deposit. Telegram refunds Stars in full; YooKassa may refund in parts (legacy rows only recorded rounded coins)."""
     if row["provider"] == "yookassa":
+        if row.get("refund_events"):
+            # A rounded debit can reach the credit limit before the last kopeck.
+            return sum(event["minor"] for event in row["refund_events"]) >= row["amount_minor"]
         noted = sum(int(n) for n in re.findall(r"refund:[^=;]+=(\d+);", row["note"] or ""))
         return max(noted, int(row["taken"])) >= int(row["amount"])
     return bool(row["refunded_at"] or row["marked"] or int(row["taken"]) > 0)
@@ -2243,10 +2246,9 @@ class Database:
             return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
     async def refund_yookassa_payment(self, payment_id, refund_id, amount_minor):
-        """YooKassa returned money for a credited payment: take the matching main credits back, once per refund_id.
-        Mirrors refund_stars_payment: never below zero, a shortfall leaves the intent in 'reconciliation', the first-payment
-        referral bonus is revoked. Processed refunds are remembered in payment_intents.note as `refund:<id>=<coins>;`
-        (also when nothing could be debited, where no ledger row exists)."""
+        """Settle each verified refund once. Never collect a previous shortfall from a later top-up."""
+        if type(amount_minor) is not int or amount_minor <= 0 or not refund_id:
+            raise ValueError("Invalid refund")
         charge_id = f"yk:{payment_id}"
         async with self.engine.begin() as conn:
             paid = (await query(conn, "SELECT l.user_id, l.amount, COALESCE(u.merged_into, l.user_id) FROM ledger l "
@@ -2255,16 +2257,23 @@ class Database:
                 return {"done": False, "debited": 0, "deficit": 0, "unknown": True}
             payer, credits, owner = paid[0], int(paid[1]), paid[2]
             await query(conn, "SELECT 1 FROM wallets WHERE user_id=:u FOR UPDATE", u=owner)
-            intent = (await query(conn, "SELECT id, amount_minor, status, note FROM payment_intents "
+            intent = (await query(conn, "SELECT id, amount_minor, status, note, refund_events FROM payment_intents "
                                         "WHERE provider='yookassa' AND external_id=:e FOR UPDATE", e=payment_id)).mappings().one_or_none()
             if intent is None:
                 return {"done": False, "debited": 0, "deficit": 0, "unknown": True}
             note = intent["note"] or ""
-            if f"refund:{refund_id}=" in note:
+            events = intent["refund_events"]
+            if f"refund:{refund_id}=" in note or any(event["id"] == refund_id for event in events):
                 return {"done": False, "debited": 0, "deficit": 0}
-            already = sum(int(n) for n in re.findall(r"refund:[^=;]+=(\d+);", note))
             total = int(intent["amount_minor"])
-            coins = max(0, min(-(-credits * int(amount_minor) // total), credits - already))   # ceil, capped at what was credited
+            previous = sum(event["minor"] for event in events)
+            cumulative = previous + amount_minor
+            # Legacy notes have no kopecks. Keep new cash events for reporting, but
+            # never guess a debit or silently reopen a settled payment.
+            review = bool(re.search(r"refund:[^=;]+=\d+;", note)) or cumulative > total
+            def target(minor):
+                return -(-credits * minor // total)
+            coins = 0 if review else target(cumulative) - target(previous)
             wallet = (await query(conn, "SELECT paid_credits FROM wallets WHERE user_id=:u", u=owner)).scalar_one()
             take = min(coins, int(wallet))
             if take:
@@ -2276,10 +2285,19 @@ class Database:
                     return {"done": False, "debited": 0, "deficit": 0}
                 await query(conn, "UPDATE wallets SET paid_credits=paid_credits-:t, balance=balance-:t WHERE user_id=:u", t=take, u=owner)
             deficit = coins - take
-            status = ("reconciliation" if deficit or intent["status"] == "reconciliation"
-                      else "refunded" if already + coins >= credits else "paid")
-            await query(conn, "UPDATE payment_intents SET status=:s, refunded_at=now(), updated_at=now(), note=:n WHERE id=:i",
-                        s=status, n=f"{note}refund:{refund_id}={coins};", i=intent["id"])
+            status = ("reconciliation" if review or deficit or intent["status"] == "reconciliation"
+                      else "refunded" if cumulative == total else "paid")
+            await query(conn, """
+                UPDATE payment_intents SET status=:s, refunded_at=statement_timestamp(), updated_at=now(),
+                    refund_events=refund_events || jsonb_build_array(jsonb_build_object(
+                        'id', CAST(:rid AS text), 'minor', CAST(:minor AS bigint), 'at', statement_timestamp(),
+                        'debited', CAST(:take AS bigint), 'deficit', CAST(:deficit AS bigint),
+                        'review', CAST(:review AS boolean)))
+                WHERE id=:i
+            """, s=status, rid=refund_id, minor=amount_minor, take=take, deficit=deficit,
+                review=review, i=intent["id"])
+            if review:
+                logging.warning("YooKassa refund requires manual reconciliation for intent %s", intent["id"])
             revoked = await self._revoke_referral_bonus(conn, payer, charge_id)
             return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
@@ -2361,8 +2379,18 @@ class Database:
         async with self.engine.connect() as conn:
             paid = (await query(conn, "SELECT COUNT(*), COALESCE(SUM(amount_minor),0) FROM payment_intents WHERE provider='yookassa' AND currency='RUB' "
                                       "AND paid_at>=:a AND paid_at<:b", a=start, b=end)).one()
-            refunded = (await query(conn, "SELECT COALESCE(SUM(amount_minor),0) FROM payment_intents WHERE provider='yookassa' AND currency='RUB' "
-                                          "AND status='refunded' AND refunded_at>=:a AND refunded_at<:b", a=start, b=end)).scalar_one()
+            refunded = (await query(conn, """
+                SELECT COALESCE(SUM(minor), 0) FROM (
+                    SELECT CAST(event->>'minor' AS bigint) AS minor
+                    FROM payment_intents CROSS JOIN LATERAL jsonb_array_elements(refund_events) AS event
+                    WHERE provider='yookassa' AND currency='RUB' AND refunded_at>=:a
+                      AND CAST(event->>'at' AS timestamptz)>=:a AND CAST(event->>'at' AS timestamptz)<:b
+                    UNION ALL
+                    SELECT amount_minor FROM payment_intents
+                    WHERE provider='yookassa' AND currency='RUB' AND refund_events='[]'::jsonb
+                      AND status='refunded' AND refunded_at>=:a AND refunded_at<:b
+                ) AS refunds
+            """, a=start, b=end)).scalar_one()
         return {"yk_count": int(paid[0]), "yk_rub": int(paid[1]) / 100, "yk_refund_rub": int(refunded) / 100}
 
     # ------------------------------------------------------------------ idempotent paid prompt enhancer
@@ -3058,7 +3086,7 @@ class Database:
         async with self.engine.connect() as conn:
             rows = (await query(conn, """
                 SELECT p.amount,
-                       i.provider, i.note, i.refunded_at,
+                       i.provider, i.note, i.refunded_at, i.refund_events, i.amount_minor,
                        EXISTS(SELECT 1 FROM ledger x WHERE x.refund_charge_id = 'refund:' || p.charge_id) AS marked,
                        (SELECT COALESCE(-SUM(r.amount), 0) FROM ledger r WHERE r.refund_charge_id IS NOT NULL AND r.amount < 0
                           AND strpos(r.reason, '(charge ' || p.charge_id || ')') > 0) AS taken

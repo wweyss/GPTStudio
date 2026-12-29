@@ -157,7 +157,12 @@ class MarketingReport:
             cash AS (
                 SELECT c.placement_id,
                     COALESCE(sum(p.amount_minor) FILTER (WHERE p.currency='RUB' AND p.paid_at>=c.registered_at AND p.paid_at<:cutoff),0) AS received_rub_kopecks,
-                    COALESCE(sum(p.amount_minor) FILTER (WHERE p.currency='RUB' AND p.refunded_at>=c.registered_at AND p.refunded_at<:cutoff),0) AS refunded_rub_kopecks,
+                    COALESCE(sum(CASE
+                        WHEN p.refund_events <> '[]'::jsonb THEN (
+                            SELECT sum(CAST(event->>'minor' AS bigint)) FROM jsonb_array_elements(p.refund_events) AS event
+                            WHERE CAST(event->>'at' AS timestamptz)>=c.registered_at AND CAST(event->>'at' AS timestamptz)<:cutoff)
+                        WHEN p.status='refunded' AND p.refunded_at>=c.registered_at AND p.refunded_at<:cutoff THEN p.amount_minor
+                    END) FILTER (WHERE p.currency='RUB'),0) AS refunded_rub_kopecks,
                     COALESCE(sum(p.amount_minor) FILTER (WHERE p.currency='XTR' AND p.refunded_at>=c.registered_at AND p.refunded_at<:cutoff),0) AS refunded_stars
                 FROM acquired c JOIN account_map m USING (canonical_id)
                 JOIN payment_intents p ON p.user_id=m.original_id

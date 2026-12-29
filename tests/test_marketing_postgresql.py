@@ -35,6 +35,7 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.conn.execute(text("INSERT INTO users(user_id) VALUES (7), (8)"))
         for statement in STATEMENTS:
             await self.conn.execute(text(statement))
+        await self.conn.execute(text("ALTER TABLE marketing_clicks ADD COLUMN rb_clickid VARCHAR(256)"))
         self.store = MarketingStore()
         self.attribution = AttributionStore()
         self.campaign = await self.store.create_campaign(self.conn, 7, "Новый год")
@@ -56,7 +57,8 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_clicks_separate_platforms_and_anonymization(self):
         pid, browser = self.placement["id"], uuid4()
-        click = await self.store.record_click(self.conn, pid, "bot", browser)
+        click = await self.store.record_click(self.conn, pid, "bot", browser, rb_clickid="QA123")
+        self.assertEqual(click["rb_clickid"], "QA123")
         await self.store.record_click(self.conn, pid, "web", browser)
         suspect = await self.store.record_click(self.conn, pid, "bot", None, True)
         self.assertIsNotNone(await self.store.verified_click(self.conn, click["id"], "bot"))
@@ -71,8 +73,8 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.conn.execute(text("UPDATE marketing_clicks SET occurred_at=now()-interval '31 days' WHERE id=:id"), {"id": click["id"]})
         await self.store.anonymize_expired_visitors(self.conn)
         self.assertIsNone(await self.store.verified_click(self.conn, click["id"], "bot"))
-        row = (await self.conn.execute(text("SELECT browser_id FROM marketing_clicks WHERE id=:id"), {"id": click["id"]})).one()
-        self.assertIsNone(row[0])
+        row = (await self.conn.execute(text("SELECT browser_id, rb_clickid FROM marketing_clicks WHERE id=:id"), {"id": click["id"]})).one()
+        self.assertEqual(tuple(row), (None, None))
 
     async def test_idempotent_confirmed_event_across_platforms(self):
         event = dict(event_type="topup_completed", operation_key="ledger:123", platform="bot",
@@ -208,7 +210,7 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         """))
         await self.conn.execute(text("""
             CREATE TABLE payment_intents(user_id BIGINT, currency TEXT, amount_minor BIGINT,
-                paid_at TIMESTAMPTZ, refunded_at TIMESTAMPTZ)
+                paid_at TIMESTAMPTZ, refunded_at TIMESTAMPTZ, status TEXT, refund_events JSONB)
         """))
         pid = self.placement["id"]
         click = await self.store.record_click(self.conn, pid, "bot", uuid4())
@@ -227,7 +229,11 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
             VALUES (7,'succeeded',FALSE,NULL,0,.01,FALSE),
                    (7,'succeeded',FALSE,1,100,.02,FALSE)
         """))
-        await self.conn.execute(text("INSERT INTO payment_intents VALUES (7,'RUB',10000,now(),NULL)"))
+        await self.conn.execute(text("""
+            INSERT INTO payment_intents VALUES (7,'RUB',10000,now(),now(),'paid',
+                jsonb_build_array(jsonb_build_object('minor',4000,'at',now()),
+                                  jsonb_build_object('minor',6000,'at',now()+interval '1 day')))
+        """))
         now = (await self.conn.execute(text("SELECT now()"))).scalar_one()
         _, rows = await MarketingReport(confirmed=True, usd_rub=lambda: 100).placement_snapshot(
             self.conn, coverage_from=now-timedelta(days=1))
@@ -241,5 +247,6 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(float(row["api_cost_rub"]), 4)
         self.assertEqual(float(row["nominal_margin_rub"]), 3)
         self.assertEqual(row["received_rub_kopecks"], 10000)
+        self.assertEqual(row["refunded_rub_kopecks"], 4000)
         self.assertEqual(row["received_stars"], 25)
         self.assertIsNone(row["romi_pct"])

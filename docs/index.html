@@ -999,6 +999,31 @@ async function loadServerProfile(){if(!isWeb()||profileLoading)return false;cons
 function initTelegram(){const tg=window.Telegram?.WebApp;try{if(tg){tg.ready();tg.expand();if(tg.isVersionAtLeast?.("6.1")){tg.setHeaderColor("#0b0807");tg.setBackgroundColor("#0b0807")}}}catch(e){/* Telegram UI methods may be unsupported. */}applyProfile();loadServerProfile();if(typeof document.visibilityState==='string'){document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadServerProfile()});window.addEventListener('focus',()=>loadServerProfile());setInterval(()=>{if(!document.hidden)loadServerProfile()},30000)}}
 refreshCatalog();renderDrafts();window.addEventListener('DOMContentLoaded',initTelegram);
 window.addEventListener('DOMContentLoaded',()=>{
+ // Keep the focused studio field above fixed controls when Telegram changes viewport height.
+ let pendingFrame;
+ function fitStudioInput(){
+  const input=document.activeElement;
+  if(!input?.matches?.('#view-studio textarea')||window.innerWidth>=900)return;
+  cancelAnimationFrame(pendingFrame);
+  pendingFrame=requestAnimationFrame(()=>{
+   if(input!==document.activeElement||!input.getClientRects().length)return;
+   const viewport=window.visualViewport;
+   const top=(viewport?.offsetTop||0)+12;
+   let bottom=top-12+(viewport?.height||window.innerHeight);
+   for(const panel of document.querySelectorAll('#gen-bar,.bottom,.gs-dock')){
+    const box=panel.getBoundingClientRect();
+    if(box.height&&box.top>top)bottom=Math.min(bottom,box.top);
+   }
+   const rect=input.getBoundingClientRect();
+   if(rect.bottom>bottom-12||rect.top<top){
+    const target=top+Math.max(0,(bottom-12-top-rect.height)/2);
+    window.scrollBy({top:rect.top-target,behavior:'instant'});
+   }
+  });
+ }
+ window.addEventListener('resize',fitStudioInput);
+ window.visualViewport?.addEventListener('resize',fitStudioInput);
+ document.addEventListener('focusin',fitStudioInput);
  if(isWeb())window.GSVideoPresets?.mount($('video-presets'),()=>{
   const a=webappAuth();
   return a?.init_data?{fields:{initData:a.init_data,delivery:$('chat-copy').checked?'both':'library'}}:a?.token?{fields:{token:a.token}}:null;

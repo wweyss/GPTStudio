@@ -239,3 +239,22 @@ test('Desktop composer pill sizes and expanded FAQ stay consistent',async({page}
   expect(await faq.evaluate(n=>Number(getComputedStyle(n.closest('aside')).zIndex)>Number(getComputedStyle(document.body,'::after').zIndex))).toBe(true);
   expect(await faq.evaluate(n=>getComputedStyle(n).userSelect)).toBe('none');
 });
+
+for(const [width,height] of [[320,640],[375,667],[393,852]]){
+  test('focused photo prompt remains above the CTA at '+width,async({page})=>{
+    await page.setViewportSize({width,height});
+    const events=await boot(page,{platform:'ios'});
+    await nav(page,'studio');await tab(page,'image');
+    const prompt=page.locator('#prompt');
+    const draft='Длинное описание фотографии '.repeat(18);
+    await prompt.fill(draft);
+    await page.setViewportSize({width,height:height-310});
+    await expect.poll(()=>prompt.evaluate(el=>{
+      const r=el.getBoundingClientRect(),cta=document.querySelector('#gen-go').getBoundingClientRect();
+      return el===document.activeElement && r.top>=0 && r.bottom<=Math.min(cta.top,innerHeight);
+    })).toBe(true);
+    await expect(prompt).toHaveValue(draft);
+    expect(events.requests).toHaveLength(0);
+    expect(events.pageErrors).toEqual([]);
+  });
+}

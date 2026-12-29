@@ -196,6 +196,49 @@ class RefundLedgerTests(unittest.IsolatedAsyncioTestCase):
         await self.db.set_intent_external(intent["id"], "pay-12345678")   # as checkout does; refunds find the intent by it
         await self.db.credit_stars_payment(7, 1000, 10000, "yk:pay-12345678", intent_id=intent["id"], currency="RUB", provider="yookassa")
 
+    async def test_split_and_simultaneous_replays(self):
+        import asyncio
+        refund = self.db.refund_yookassa_payment
+        results = await asyncio.gather(*(refund("pay-12345678", key, n)
+                                         for key, n in [("a", 501), ("b", 499)] * 2))
+        self.assertEqual(sum(r["done"] for r in results), 2)
+        self.assertEqual(sum(r["debited"] for r in results), 100)
+        self.assertEqual((await self.db.balances(7))["paid_credits"], 900)
+
+    async def test_ten_kopecks_and_last_kopeck(self):
+        for i in range(10):
+            result = await self.db.refund_yookassa_payment("pay-12345678", str(i), 1)
+            self.assertEqual(result["debited"], int(i == 0))
+        await self.db.refund_yookassa_payment("pay-12345678", "almost", 9989)
+        self.assertTrue(await self.db.has_net_deposit(7))
+        self.assertTrue((await self.db.refund_yookassa_payment("pay-12345678", "last", 1))["done"])
+        self.assertFalse(await self.db.has_net_deposit(7))
+
+    async def test_cash_report_uses_each_event_time_including_shortfalls(self):
+        from datetime import timedelta
+        async def db_time():
+            async with self.db.engine.connect() as conn:
+                return (await query(conn, "SELECT clock_timestamp()")).scalar_one()
+        start = await db_time() - timedelta(seconds=1)
+        await self.db.change_balance(7, -1000, "spent", paid_only=True)
+        for _ in range(2):
+            await self.db.refund_yookassa_payment("pay-12345678", "first", 4000)
+        boundary = await db_time()
+        await self.db.change_balance(7, 1000, "new deposit")
+        await self.db.refund_yookassa_payment("pay-12345678", "second", 6000)
+        end = await db_time() + timedelta(seconds=1)
+        for a, b, expected in [(start, boundary, 40), (boundary, end, 60), (start, end, 100)]:
+            self.assertEqual((await self.db.yookassa_day_sums(a, b))["yk_refund_rub"], expected)
+        self.assertEqual((await self.db.balances(7))["paid_credits"], 400)
+
+    async def test_legacy_partial_goes_to_review_without_debit(self):
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET note='refund:prior=51;', refunded_at=now()")
+        self.assertFalse((await self.db.refund_yookassa_payment("pay-12345678", "prior", 501))["done"])
+        self.assertEqual((await self.db.refund_yookassa_payment("pay-12345678", "new", 499))["debited"], 0)
+        async with self.db.engine.connect() as conn:
+            self.assertEqual((await query(conn, "SELECT status FROM payment_intents")).scalar_one(), "reconciliation")
+
     async def test_partial_then_full_refund_once_each_with_referral_revoked(self):
         first = await self.db.refund_yookassa_payment("pay-12345678", "rf-1", 4000)
         self.assertEqual((first["debited"], first["deficit"]), (400, 0))
