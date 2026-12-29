@@ -50,6 +50,24 @@ class AdAgentTests(unittest.TestCase):
         self.assertEqual(len(ag.state["ideas"]), 2)
         self.assertEqual(ag.state["recent"], ["Кот", "Жанр"])
 
+    def test_failed_batch_is_retried_then_given_up(self):
+        async def empty(system, prompt):
+            raise RuntimeError("empty")
+        with mock.patch.dict(os.environ, {"ADMIN_CHAT_ID": "5"}):
+            ag = self.agent(empty)
+            for _ in range(a.MAX_TRIES - 1):
+                asyncio.run(ag._attempt("2026-12-28"))
+                self.assertEqual(ag.state["day"], "")   # the day stays open for the next tick
+            asyncio.run(ag._attempt("2026-12-28"))
+        self.assertEqual(ag.state["day"], "2026-12-28")
+        self.assertEqual(len(ag.bot.sent), 1)   # one warning to the admins
+
+    def test_success_closes_the_day(self):
+        with mock.patch.dict(os.environ, {"ADMIN_CHAT_ID": "5"}):
+            ag = self.agent()
+            asyncio.run(ag._attempt("x"))
+        self.assertNotEqual(ag.state["day"], "")
+
     def test_skip_and_unknown_and_double_press(self):
         with mock.patch.dict(os.environ, {"ADMIN_CHAT_ID": "5"}):
             ag = self.agent()
