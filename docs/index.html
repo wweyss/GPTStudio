@@ -121,6 +121,10 @@ dialog.attlb.zoomed img{max-width:none;max-height:none}dialog.attlb.zoomed{overf
 #assist-result,#assist-status{scroll-margin-bottom:210px}
 #assist-result{padding-bottom:10px}
 #assist-output{width:100%;max-height:30vh;overflow:auto}
+/* Leave room for the submit bar and navigation when the keyboard reduces the viewport. */
+@media(max-width:899px) and (max-height:480px){
+ #view-studio .box textarea:focus{min-height:84px;max-height:32vh;max-height:32dvh;overflow-y:auto}
+}
 </style>
 <script defer src="/gs-presets.js?v=2"></script>
 <script defer src="/gs-mobile.js?v=11"></script>
@@ -1000,7 +1004,7 @@ function initTelegram(){const tg=window.Telegram?.WebApp;try{if(tg){tg.ready();t
 refreshCatalog();renderDrafts();window.addEventListener('DOMContentLoaded',initTelegram);
 window.addEventListener('DOMContentLoaded',()=>{
  // Keep the focused studio field above fixed controls when Telegram changes viewport height.
- let pendingFrame;
+ let pendingFrame, settledResize;
  function fitStudioInput(){
   const input=document.activeElement;
   if(!input?.matches?.('#view-studio textarea')||window.innerWidth>=900)return;
@@ -1021,8 +1025,14 @@ window.addEventListener('DOMContentLoaded',()=>{
    }
   });
  }
- window.addEventListener('resize',fitStudioInput);
- window.visualViewport?.addEventListener('resize',fitStudioInput);
+ function onStudioResize(){
+  fitStudioInput();
+  clearTimeout(settledResize);
+  // Some WebViews adjust scroll position after the keyboard animation.
+  settledResize=setTimeout(fitStudioInput,250);
+ }
+ window.addEventListener('resize',onStudioResize);
+ window.visualViewport?.addEventListener('resize',onStudioResize);
  document.addEventListener('focusin',fitStudioInput);
  if(isWeb())window.GSVideoPresets?.mount($('video-presets'),()=>{
   const a=webappAuth();
