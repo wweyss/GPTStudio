@@ -513,18 +513,18 @@ class WebPlatform(AdminMixin):
         from payments import MAX_CUSTOM_RUB, MIN_CUSTOM_RUB, PACKAGES
         bot = self.config.bot_username if self.config.methods()["telegram"] else ""
         channel = self.config.channel_url
-        yk, cp = pg.YooKassa.from_env(), pg.CryptoPay.from_env()
+        yk = pg.YooKassa.from_env()
         units = await self.topup_unit_prices()
         support_bot = legal_docs.support_bot() or (self.config.bot_username if re.fullmatch(r"[A-Za-z0-9_]{4,32}", self.config.bot_username or "") else "")
         return reply(200, {"ok": True, "bot": bot, "support_bot": support_bot, "channel": channel, "support": self.config.support_url,
-                           "methods": {"stars": False, "yookassa": yk.shop_visible, "crypto": cp.configured, "promo": False},
+                           "methods": {"stars": False, "yookassa": yk.shop_visible, "promo": False},
                            "custom": {"min": MIN_CUSTOM_RUB, "max": MAX_CUSTOM_RUB},
                            "legal": legal_docs.public_summary(),
                            "packages": [{"key": p.key, "name": p.name, "credits": p.credits, "stars": p.stars, "rub": p.rub, "bonus": 0,
                                          "examples": [{"label": label, "count": p.credits // units[key]} for key, label in self.TOPUP_EXAMPLE_SLOTS
                                                       if key in units and p.credits // units[key] >= 1]} for p in PACKAGES.values()]})
 
-    # ----------------------------------------------------------------- RUB (YooKassa) and crypto checkout
+    # ----------------------------------------------------------------- RUB (YooKassa) checkout
     async def _checkout(self, request, provider):
         """Create a provider payment for a package: price and credits are frozen server-side in a payment intent together with the
         legal edition the user accepted. The browser only receives the provider's payment page URL."""
@@ -544,7 +544,7 @@ class WebPlatform(AdminMixin):
             return reply(400, {"ok": False, "error": "Выберите пакет или сумму."})
         if body.get("consent") is not True:
             return reply(400, {"ok": False, "error": "Подтвердите согласие с офертой, тарифами и политикой конфиденциальности."})
-        gateway = pg.YooKassa.from_env() if provider == "yookassa" else pg.CryptoPay.from_env()
+        gateway = pg.YooKassa.from_env()
         if not gateway.configured:
             return reply(503, {"ok": False, "error": "Этот способ оплаты сейчас недоступен."})
         if not legal_docs.ready():
@@ -659,9 +659,6 @@ class WebPlatform(AdminMixin):
     async def topup_yookassa(self, request):
         return await self._checkout(request, "yookassa")
 
-    async def topup_crypto(self, request):
-        return await self._checkout(request, "cryptobot")
-
     async def _credit_intent(self, provider, intent_id, charge_id, amount_minor, currency, label):
         """Credit exactly what the frozen intent promised, once per charge id. Returns 'credited' | 'duplicate' | 'mismatch'."""
         from database import PaymentMismatch
@@ -764,30 +761,6 @@ class WebPlatform(AdminMixin):
         except nalog_receipts.NalogError as exc:
             log.error("receipt cancel for payment %s rejected: %s", payment_id, exc)
         return reply(200, {"ok": True, "result": "debited" if result["done"] else "duplicate"})
-
-    async def cryptobot_webhook(self, request):
-        """Crypto Pay `invoice_paid` update: HMAC signature over the raw body, then the invoice is re-read from the API."""
-        gateway = pg.CryptoPay.from_env()
-        raw = await request.read() if (request.content_length or 0) <= 65536 else b""
-        if not gateway.configured or not raw or not gateway.signature_ok(raw, request.headers.get("crypto-pay-api-signature")):
-            return reply(403, {"ok": False})
-        try:
-            body = json.loads(raw)
-        except ValueError:
-            return reply(400, {"ok": False})
-        payload = body.get("payload") if isinstance(body, dict) and body.get("update_type") == "invoice_paid" else None
-        if not isinstance(payload, dict):
-            return reply(200, {"ok": True})
-        try:
-            invoice = await gateway.get_invoice(payload.get("invoice_id"))
-        except pg.GatewayError as exc:
-            log.warning("cryptobot webhook: invoice lookup failed: %s", exc)
-            return reply(502, {"ok": False})
-        if invoice.get("status") != "paid" or invoice.get("currency_type") != "fiat" or invoice.get("fiat") != "RUB":
-            return reply(200, {"ok": True})
-        outcome = await self._credit_intent("cryptobot", str(invoice.get("payload") or ""), f"cp:{invoice['invoice_id']}",
-                                            pg.minor_from(invoice.get("amount")), "RUB", f"Пополнение криптовалютой (счёт {invoice['invoice_id']})")
-        return reply(200, {"ok": True, "result": outcome})
 
     async def job_input(self, request):
         """GET /api/public/job-input/{token}: one stored input file (audio of a Suno Upload & Cover job, the photo of a Kie upscale, or a video reference clip / recording), for Kie.ai to fetch. The link is
@@ -3345,9 +3318,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/web/topup/status", self.topup_status)
         add("GET", "/api/web/topup/resume", self.topup_resume)
         add("POST", "/api/web/topup/yookassa", self.topup_yookassa)
-        add("POST", "/api/web/topup/crypto", self.topup_crypto)
         add("POST", "/api/webhooks/yookassa", self.yookassa_webhook)
-        add("POST", "/api/webhooks/cryptobot", self.cryptobot_webhook)
         add("GET", "/api/user/avatar", self.user_avatar)
         add("POST", "/api/auth/logout", self.logout)
         add("POST", "/api/auth/logout-all", self.logout_all)

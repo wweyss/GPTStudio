@@ -1,4 +1,4 @@
-"""RUB (YooKassa, self-employed / НПД) and crypto (Crypto Pay) checkout clients.
+"""RUB (YooKassa, self-employed / НПД) checkout client.
 
 Only creation of a payment and authoritative status lookup live here; the price, the credits and the crediting are decided by the
 server (payment intent + Database.credit_stars_payment). Secrets come from the environment and are never logged.
@@ -124,54 +124,6 @@ class YooKassa:
         if not re.fullmatch(r"[0-9a-zA-Z_.-]{8,64}", str(refund_id or "")):
             raise GatewayError("bad refund id")
         return await _request("GET", f"{YOOKASSA_API}/refunds/{refund_id}", auth=self._auth())
-
-
-class CryptoPay:
-    """Crypto Pay (CryptoBot) invoices priced in RUB; the customer pays in any enabled asset."""
-
-    def __init__(self, token, base=None):
-        self.token = token
-        self.base = (base or "https://pay.crypt.bot/api").rstrip("/")
-
-    @classmethod
-    def from_env(cls):
-        return cls(os.getenv("CRYPTOBOT_TOKEN", "").strip(), os.getenv("CRYPTOBOT_API_URL", "").strip() or None)
-
-    @property
-    def configured(self):
-        return bool(self.token)
-
-    def _headers(self):
-        return {"Crypto-Pay-API-Token": self.token}
-
-    async def create_invoice(self, intent, title, return_url):
-        if not self.configured:
-            raise GatewayError("Crypto Pay is not configured")
-        body = {"currency_type": "fiat", "fiat": "RUB", "amount": money(intent["amount_minor"]), "description": title[:1024],
-                "payload": str(intent["id"]), "expires_in": 3600, "allow_comments": False, "allow_anonymous": False,
-                "paid_btn_name": "callback", "paid_btn_url": return_url}
-        data = await _request("POST", f"{self.base}/createInvoice", json=body, headers=self._headers())
-        res = data.get("result") or {}
-        url = res.get("bot_invoice_url") or res.get("pay_url")
-        if not data.get("ok") or not res.get("invoice_id") or not url or not str(url).startswith("https://"):
-            raise GatewayError("Crypto Pay returned no invoice")
-        return {"id": str(res["invoice_id"]), "url": url}
-
-    async def get_invoice(self, invoice_id):
-        if not re.fullmatch(r"[0-9]{1,20}", str(invoice_id or "")):
-            raise GatewayError("bad invoice id")
-        data = await _request("GET", f"{self.base}/getInvoices", params={"invoice_ids": str(invoice_id)}, headers=self._headers())
-        items = ((data.get("result") or {}).get("items")) or []
-        if not data.get("ok") or not items:
-            raise GatewayError("invoice not found")
-        return items[0]
-
-    def signature_ok(self, raw_body, signature):
-        """crypto-pay-api-signature = HMAC-SHA256(body, key = SHA256(token)), hex."""
-        if not self.token or not signature:
-            return False
-        key = hashlib.sha256(self.token.encode()).digest()
-        return hmac.compare_digest(hmac.new(key, raw_body, hashlib.sha256).hexdigest(), str(signature).strip().lower())
 
 
 def new_key():
