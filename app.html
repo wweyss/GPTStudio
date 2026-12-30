@@ -4431,7 +4431,7 @@ async function resumePay(o){if(!state.user)return;const r=await api('/api/web/to
  const dlg=modalShell('Оплата','topupdlg'),body=el('div',{});dlg.append(body);dlg.showModal();
  const rw={id:r.intent,credits:r.credits,rub:r.rub,t:Date.now()};
  if(!await ykWidget(body,r,rw,()=>paySuccess(dlg,body,rw))){dlg.close();toast('Не удалось открыть форму оплаты')}}
-async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.need>0?Math.ceil(o.need):0;const dlg=modalShell('Пополнение','topupdlg');const body=el('div',{});dlg.append(body);dlg.showModal();if(window.GSMetrika)GSMetrika.goal('topup_open',{});body.textContent='Загрузка…';
+async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.need>0?Math.ceil(o.need):0;const dlg=modalShell('Пополнение','topupdlg');const body=el('div',{});dlg.append(body);dlg.showModal();if(window.GSMetrika)GSMetrika.goal('topup_open',{},'topup_open');if(need>0&&window.GSMetrika)GSMetrika.goal('topup_need',{},'topup_need');body.textContent='Загрузка…';
  let t;try{t=await fetch('/api/web/topup').then(r=>r.json())}catch(e){t=null}
  if(!t||!t.ok||!(t.packages||[]).length){body.textContent='Пополнение временно недоступно.';return}
  const C=t.custom||{min:50,max:50000},cust=rub=>({key:'custom',custom:true,credits:rub*10,rub}),M=t.methods||{},lg=t.legal||{},linked=!!state.user.telegram_linked,rid=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);
@@ -4468,7 +4468,7 @@ async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.ne
  body.append(el('label',{className:'pkcons'},consent,el('span',{},'Я принимаю условия ',link(L.offer||'/legal/offer','Публичной оферты'),', ',link(L.tariffs||'/legal/tariffs','Тарифов и возврата'),' и даю согласие на обработку ПДн согласно ',link(L.privacy||'/legal/privacy','Политике конфиденциальности'))));
  consent.onchange=sync;mail.oninput=sync;
  pay.onclick=async()=>{if(pay.disabled||!sel||!method)return;
-  try{localStorage.setItem('gs.payemail',mail.value.trim())}catch(e){}busy=true;sync();let r=null;try{r=await api('/api/web/topup/'+method.id,{method:'POST',body:JSON.stringify({...(sel.custom?{amount_rub:sel.rub}:{package:sel.key}),consent:consent.checked,email:mail.value.trim()||null,request_id:rid,embedded:true})})}catch(e){r=null}
+  try{localStorage.setItem('gs.payemail',mail.value.trim())}catch(e){}busy=true;sync();let r=null;try{r=await api('/api/web/topup/'+method.id,{method:'POST',body:JSON.stringify({...(sel.custom?{amount_rub:sel.rub}:{package:sel.key}),consent:consent.checked,email:mail.value.trim()||null,request_id:rid,embedded:true})})}catch(e){r=null}if(r&&r.ok!==false&&window.GSMetrika)GSMetrika.goal('pay_start',{order_price:Number(sel.rub)||0,currency:'RUB'});
   busy=false;if(r&&r.ok&&r.confirmation_token){const w={id:r.intent,credits:sel.credits,rub:sel.rub,t:Date.now()};if(await ykWidget(body,r,w,()=>paySuccess(dlg,body,w)))return;r=await ykRedirect(sel,mail.value.trim(),consent.checked,rid+'r')}
   if(r&&r.ok&&r.url){window.open(r.url,'_blank','noopener');msg.dataset.keep='Страница оплаты открыта в новой вкладке. Баланс обновится здесь автоматически.';dlg.close();payWatch({id:r.intent,credits:sel.credits,rub:sel.rub,t:Date.now()})}else msg.dataset.keep=(r&&r.error)||'Не удалось создать платёж. Попробуйте позже.';sync();if(!pay.disabled&&msg.dataset.keep)msg.textContent=msg.dataset.keep};
  body.append(pay,msg);
@@ -4657,7 +4657,7 @@ async function loadFeed(){clearTimeout(feedT);if(!feedEl)return;const box=feedEl
   else if(res.status===401||res.status===403||res.status===404){cvLatest.delete(feedKind);toast('Результат недоступен. Проверьте библиотеку.')}
   else items.unshift(focus)
  }
- items.forEach(j=>{if(['queued','running','reconciliation','needs_review'].includes(j.status)){active=true;cvTrack.add(j.id)}if(seen[j.id]&&seen[j.id]!==j.status){changed=true;if(j.status==='succeeded'||j.status==='failed')document.dispatchEvent(new Event('gs-job-done'));if(j.status==='succeeded'&&['queued','running','reconciliation'].includes(seen[j.id]))notifyDone(j)}seen[j.id]=j.status});
+ items.forEach(j=>{if(['queued','running','reconciliation','needs_review'].includes(j.status)){active=true;cvTrack.add(j.id)}if(seen[j.id]&&seen[j.id]!==j.status){changed=true;if(j.status==='succeeded'||j.status==='failed')document.dispatchEvent(new Event('gs-job-done'));if(j.status==='succeeded'&&['queued','running','reconciliation'].includes(seen[j.id])){notifyDone(j);if(window.GSMetrika)GSMetrika.goal('first_generation',{free:j.credits>0?0:1,kind:j.action||''},'first_generation')}}seen[j.id]=j.status});
  const latestJob=focus&&items.find(x=>x.id===focus.id);
  const candidates=latestJob?[latestJob]:items;
  const j=null;   // no forced takeover of the current view: results live in the floating «Список генераций» (GQ)

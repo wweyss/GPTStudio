@@ -52,7 +52,8 @@ def evaluate(row, usd_rub):
     gross_pct = _percentage(gross_profit, revenue)
     net_pct = _percentage(net_profit, net_revenue)
     anomalies = []
-    if api_rub is not None and revenue < api_rub:
+    # free trials/bonus generations (credits == 0) are acquisition cost, not a pricing loss
+    if credits > 0 and api_rub is not None and revenue < api_rub:
         anomalies.append("loss")
     if gross_pct is not None and gross_pct < LOW_MARGIN_PCT:
         anomalies.append("low_margin")
