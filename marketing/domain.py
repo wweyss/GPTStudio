@@ -162,6 +162,17 @@ _DIRECT_TEXT = re.compile(r"[\w .:+\-/|]+")
 _CLICK_ID_SOURCE = (("yclid", "yandex"), ("gclid", "google"))
 
 
+DEFAULT_DIRECT_SOURCES = ("yandex", "google", "vk", "telegram", "direct")
+
+
+def direct_source_allowed(source):
+    """Auto-created placements are limited to known ad sources (env MARKETING_DIRECT_SOURCES, comma separated). Other sources use manual /r/ links."""
+    import os
+    raw = os.environ.get("MARKETING_DIRECT_SOURCES", "")
+    allowed = {x.strip().lower() for x in raw.split(",") if x.strip()} or set(DEFAULT_DIRECT_SOURCES)
+    return str(source or "").strip().lower() in allowed
+
+
 def vk_click_id(query):
     value = query.get("rb_clickid")
     return value if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9._~-]{1,256}", value) else None
