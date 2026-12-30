@@ -16,7 +16,7 @@ class ReceiptDB:
     def __init__(self, *, email="buyer@example.com"):
         self.row = {"id": "i1", "user_id": 7, "credits": 5000, "amount_minor": 50000, "paid_at": dt.datetime(2026, 12, 24, 9, tzinfo=dt.timezone.utc),
                     "provider": "yookassa", "currency": "RUB", "status": "paid", "external_id": "pay-1", "receipt_status": None, "receipt_uuid": None,
-                    "receipt_url": None, "receipt_attempts": 0, "receipt_next_at": None, "receipt_emailed_at": None, "receipt_email": None}
+                    "receipt_url": None, "receipt_attempts": 0, "receipt_next_at": None, "receipt_emailed_at": None, "receipt_email": None, "refunded": 0}
         self.now, self.email = 0, email
 
     async def user_email(self, uid):
@@ -36,6 +36,9 @@ class ReceiptDB:
         return free and (r["receipt_status"] == "pending" or (r["receipt_status"] == "issued" and r["receipt_emailed_at"] is None and (r["receipt_next_at"] is not None or late)))
 
     async def receipt_claim(self, iid, lease):
+        r = self.row
+        if r["receipt_status"] == "pending" and r["receipt_uuid"] is None and r["refunded"] >= r["amount_minor"]:
+            r["receipt_status"] = "cancelled"
         if not self._due():
             return None
         self.row["receipt_attempts"] += 1
@@ -68,7 +71,7 @@ class ReceiptDB:
 
     async def receipt_cancel_target(self, payment_id):
         r = self.row
-        if r["external_id"] == payment_id and r["status"] == "refunded" and r["receipt_status"] == "issued":
+        if r["external_id"] == payment_id and r["refunded"] >= r["amount_minor"] and r["receipt_status"] == "issued":
             return {"id": r["id"], "receipt_uuid": r["receipt_uuid"], "paid_at": r["paid_at"]}
         return None
 
@@ -208,9 +211,45 @@ class ReceiptFlowTests(unittest.IsolatedAsyncioTestCase):
         await db.receipt_enqueue("i1")
         await rc.process("i1")
         self.assertIsNone(await rc.cancel_for_payment("pay-1"))   # not refunded yet
-        db.row["status"] = "refunded"
+        db.row["refunded"] = 50000
         self.assertEqual(await rc.cancel_for_payment("pay-1"), "cancelled")
         self.assertIsNone(await rc.cancel_for_payment("pay-1"))
+        self.assertEqual(rc.client.cancelled, [("uuid-1", "Возврат средств")])
+        self.assertEqual(db.row["receipt_status"], "cancelled")
+
+    async def test_reconciliation_status_still_cancels_a_fully_refunded_receipt(self):
+        db, rc, _, _ = make()
+        await db.receipt_enqueue("i1")
+        await rc.process("i1")
+        db.row.update(status="reconciliation", refunded=50000)
+        self.assertEqual(await rc.cancel_for_payment("pay-1"), "cancelled")
+
+    async def test_partial_refund_keeps_the_receipt(self):
+        db, rc, _, _ = make()
+        await db.receipt_enqueue("i1")
+        await rc.process("i1")
+        db.row["refunded"] = 20000
+        self.assertIsNone(await rc.cancel_for_payment("pay-1"))
+
+    async def test_pending_receipt_is_never_issued_after_a_full_refund(self):
+        db, rc, _, _ = make()
+        await db.receipt_enqueue("i1")
+        db.row["refunded"] = 50000
+        self.assertIsNone(await rc.process("i1"))
+        self.assertEqual(rc.client.created, [])
+        self.assertEqual(db.row["receipt_status"], "cancelled")
+
+    async def test_refund_during_issuing_cancels_the_new_receipt(self):
+        db, rc, _, _ = make()
+        await db.receipt_enqueue("i1")
+        orig = rc.client.create_receipt
+
+        async def create(*a, **k):
+            out = await orig(*a, **k)
+            db.row["refunded"] = 50000   # the refund webhook landed while FNS was working
+            return out
+        rc.client.create_receipt = create
+        await rc.process("i1")
         self.assertEqual(rc.client.cancelled, [("uuid-1", "Возврат средств")])
         self.assertEqual(db.row["receipt_status"], "cancelled")
 
@@ -218,7 +257,7 @@ class ReceiptFlowTests(unittest.IsolatedAsyncioTestCase):
         db, rc, _, _ = make()
         await db.receipt_enqueue("i1")
         await rc.process("i1")
-        db.row["status"] = "refunded"
+        db.row["refunded"] = 50000
         rc.client.errors = [nr.NalogTransient("503")]
         with self.assertRaises(nr.NalogTransient):
             await rc.cancel_for_payment("pay-1")
@@ -318,13 +357,13 @@ class WebhookWiringTests(CheckoutTests):
         await self.webhook(status="pending")
         self.assertEqual(self.enqueued, [])
 
-    async def test_enqueue_failure_does_not_break_the_webhook(self):
+    async def test_enqueue_failure_asks_yookassa_to_retry(self):
         async def boom(iid):
             raise RuntimeError("db")
         self.platform.receipts = mock.Mock(enqueue=boom)
         resp = await self.webhook()
-        self.assertEqual(resp.status, 200)
-        self.assertEqual(len(self.db.credited), 1)
+        self.assertEqual(resp.status, 503)
+        self.assertEqual(len(self.db.credited), 1)   # credited once; the retry re-enters via the duplicate path
 
     async def test_transient_cancel_error_asks_yookassa_to_retry_the_refund_webhook(self):
         async def cancel(pid):

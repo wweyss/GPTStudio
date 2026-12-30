@@ -2302,9 +2302,10 @@ class Database:
             return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
     # ------------------------------------------------------------------ self-employed (NPD) receipts for YooKassa top-ups
-    _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts, receipt_email, note"
-    _MAIL_TODO = ("(receipt_status='pending' OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND (receipt_next_at IS NOT NULL "
-                  "OR (receipt_email IS NOT NULL AND receipt_attempts < 8))))")   # 8 = nalog_receipts.MAX_ATTEMPTS
+    _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts, receipt_email, note, external_id"
+    _FULLY_REFUNDED = ("(amount_minor > 0 AND COALESCE((SELECT SUM((e->>'minor')::bigint) FROM jsonb_array_elements(refund_events) e), 0) >= amount_minor)")
+    _MAIL_TODO = (f"((receipt_status='pending' AND NOT {_FULLY_REFUNDED}) OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND (receipt_next_at IS NOT NULL "
+                  "OR (receipt_email IS NOT NULL AND receipt_attempts < 8)))))")   # 8 = nalog_receipts.MAX_ATTEMPTS
 
     async def receipt_enqueue(self, intent_id):
         """Mark a credited RUB YooKassa intent `pending` exactly once (a repeated webhook finds receipt_status set). True = this call did it."""
@@ -2316,6 +2317,9 @@ class Database:
     async def receipt_claim(self, intent_id, lease_seconds):
         """Take a short lease on a due receipt (attempt+1, next try after the lease): the webhook task and the loop never issue the same one twice."""
         async with self.engine.begin() as conn:
+            # a fully refunded payment never gets a receipt: retire a not-yet-issued one instead of issuing it
+            await query(conn, f"UPDATE payment_intents SET receipt_status='cancelled', receipt_next_at=NULL, updated_at=now() "
+                              f"WHERE id=CAST(:i AS UUID) AND receipt_status='pending' AND receipt_uuid IS NULL AND {self._FULLY_REFUNDED}", i=str(intent_id))
             row = (await query(conn, f"""UPDATE payment_intents SET receipt_attempts=receipt_attempts+1,
                        receipt_next_at=now() + make_interval(secs => :s), updated_at=now()
                     WHERE id=CAST(:i AS UUID) AND {self._MAIL_TODO}
@@ -2367,7 +2371,7 @@ class Database:
         """The issued receipt of a fully refunded YooKassa payment, or None (not issued / still partly paid / already cancelled)."""
         async with self.engine.connect() as conn:
             row = (await query(conn, "SELECT id, receipt_uuid, paid_at FROM payment_intents WHERE provider='yookassa' AND external_id=:e "
-                                     "AND status='refunded' AND receipt_status='issued' AND receipt_uuid IS NOT NULL", e=str(payment_id))).mappings().one_or_none()
+                                     f"AND {self._FULLY_REFUNDED} AND receipt_status='issued' AND receipt_uuid IS NOT NULL", e=str(payment_id))).mappings().one_or_none()
         return dict(row) if row else None
 
     async def receipt_cancelled(self, intent_id):
