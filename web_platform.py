@@ -3222,7 +3222,7 @@ class WebPlatform(AdminMixin):
         auto, glow, arms = False, "ribbons", list(self.THEME_SPLIT_ARMS)
         try:
             conf = await self.db.get_settings("theme_auto_split", "bg_glow", "theme_split_arms")
-            auto = conf.get("theme_auto_split") == "1"
+            auto = conf.get("theme_auto_split") != "0"   # on by default; admin can switch it off ("0")
             glow = "classic" if conf.get("bg_glow") == "classic" else "ribbons"
             arms = self.split_arms(conf.get("theme_split_arms"))
         except Exception:
@@ -3286,7 +3286,7 @@ class WebPlatform(AdminMixin):
             t["reg_rate"] = round(t["registrations"] / t["views"], 4) if t["views"] else 0.0
             t["pay_rate"] = round(t["paid_users"] / t["registrations"], 4) if t["registrations"] else 0.0
         conf = await self.db.get_settings("theme_auto_split", "bg_glow")
-        return reply(200, {"ok": True, "auto_split": conf.get("theme_auto_split") == "1", "glow": "classic" if conf.get("bg_glow") == "classic" else "ribbons",
+        return reply(200, {"ok": True, "auto_split": conf.get("theme_auto_split") != "0", "glow": "classic" if conf.get("bg_glow") == "classic" else "ribbons",
                            "totals": totals, "days": out})
 
     async def admin_bg_glow(self, request):
