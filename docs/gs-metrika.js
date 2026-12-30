@@ -1,5 +1,5 @@
 /* Optional Yandex Metrika (GS_METRIKA): the counter id arrives as <meta name="gs-ym"> only when YANDEX_METRIKA_ID is set on the server.
-   Nothing loads until the visitor accepts the cookie notice (localStorage gs_cookie_ok=1). Goals: registration, purchase. */
+   Nothing loads until the visitor accepts the cookie notice (localStorage gs_cookie_ok=1). Goals: registration, purchase, topup_open. */
 (function(){
   var meta=document.querySelector('meta[name="gs-ym"]'),id=meta&&/^\d{4,12}$/.test(meta.content)?meta.content:'',on=false;
   function ok(){try{return localStorage.getItem('gs_cookie_ok')==='1'}catch(e){return false}}
