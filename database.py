@@ -2395,6 +2395,29 @@ class Database:
             await query(conn, "INSERT INTO admin_audit_log(admin_id, action, target, details) VALUES (:a, :act, :t, CAST(:d AS JSONB))",
                         a=admin_id, act=action[:60], t=(str(target)[:120] if target is not None else None), d=json.dumps(details or {}, default=str))
 
+    PRICE_AUDIT_ACTIONS = ("competitor_price_apply", "price_unpin", "price_revert")
+
+    async def price_history(self, key, limit=5):
+        """Newest-first price changes of ONE model from the audit journal (read-only): id, who, what, when and the stored state before."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT id, admin_id, action, details, created_at FROM admin_audit_log WHERE target=:k AND action = ANY(:a) "
+                                      "ORDER BY id DESC LIMIT :n", k=str(key)[:120], a=list(self.PRICE_AUDIT_ACTIONS), n=max(1, min(int(limit), 20)))).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def price_actuals(self, days=7):
+        """{catalog key: {n, credits, api_usd, unknown}} of settled paid successes of the last `days` days (read-only, one grouped query).
+        Same join as margin_audit: the final capture of the job's own reservation; `unknown` counts rows without a stored API cost."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT j.model_slot AS slot, COUNT(*) AS n, COALESCE(SUM(-l.amount), 0) AS credits,
+                       COALESCE(SUM(COALESCE(l.api_usd, j.api_usd)), 0) AS usd,
+                       COUNT(*) FILTER (WHERE COALESCE(l.api_usd, j.api_usd) IS NULL) AS unknown
+                FROM generation_jobs j JOIN ledger l ON l.id=j.reservation_ledger_id
+                WHERE j.status='succeeded' AND NOT j.refunded AND l.settle_state='captured' AND l.amount<0
+                  AND j.updated_at >= now() - make_interval(days => :d)
+                GROUP BY j.model_slot""", d=max(1, min(int(days), 90)))).mappings().all()
+        return {r["slot"]: {"n": int(r["n"]), "credits": int(r["credits"]), "api_usd": Decimal(str(r["usd"])), "unknown": int(r["unknown"])} for r in rows}
+
     async def admin_open_reservations(self, limit=20):
         async with self.engine.connect() as conn:
             rows = (await query(conn, """
