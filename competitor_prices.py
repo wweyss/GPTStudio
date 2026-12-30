@@ -516,7 +516,10 @@ async def advisor(db, cbr, *, cac=0, undercut=0, orders_per_payer=None):
                      "recommended": rec["recommended"], "gross": gross, "net": net, "anomalies": anomalies, "sources": sources,
                      "pin": provider_prices.price_pin(spec.key), "margin": str(provider_prices.price_margin(spec.key) or "")})
     return {"ok": True, "cbr_usd": float(cbr), "credit_rub": float(CREDIT_RUB), "cac_share": float(share), "assumptions": assume, "rows": rows,
-            "clamp": [float(CLAMP_DOWN), float(CLAMP_UP)]}
+            "clamp": [float(CLAMP_DOWN), float(CLAMP_UP)],
+            # the same numbers the server enforces in apply_prices / margin_watchdog: the page must not keep its own copies
+            "rules": {"net_factor": float(margin_watchdog.TOPUP_NET_FACTOR), "min_gross_pct": float(margin_watchdog.LOW_MARGIN_PCT),
+                      "max_raise": float(MAX_RAISE)}}
 
 
 # ------------------------------------------------------------------------------------------------ applying

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -216,6 +217,29 @@ class ApplyTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdvisorRulesAndUnpinTests(unittest.IsolatedAsyncioTestCase):
+    async def test_advisor_publishes_the_rules_the_server_enforces(self):
+        import margin_watchdog
+        with mock.patch.object(cp.openrouter_pricing, "get_catalog", return_value={}), mock.patch.object(cp.openrouter_pricing, "get_media_catalog", return_value={}):
+            data = await cp.advisor(FakeDB(), Decimal(90))
+        self.assertEqual(data["rules"], {"net_factor": float(margin_watchdog.TOPUP_NET_FACTOR),
+                                         "min_gross_pct": float(margin_watchdog.LOW_MARGIN_PCT), "max_raise": float(cp.MAX_RAISE)})
+
+    async def test_save_pin_none_removes_only_that_pin(self):
+        saved = {}
+
+        class DB:
+            async def set_setting(self, k, v):
+                saved[k] = v
+        provider_prices.set_pins({"a": 100, "b": 200})
+        try:
+            await provider_prices.save_pin(DB(), "a", None)
+            self.assertEqual((provider_prices.price_pin("a"), provider_prices.price_pin("b")), (None, 200))
+            self.assertEqual(json.loads(saved[provider_prices.PINS_SETTING]), {"b": 200})
+        finally:
+            provider_prices.set_pins({})
 
 
 class FetchRedirectTests(unittest.IsolatedAsyncioTestCase):
