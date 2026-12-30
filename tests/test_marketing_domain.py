@@ -124,6 +124,7 @@ class DirectAdParamsTests(unittest.TestCase):
     def test_utm_identity_is_cleaned_and_defaults_are_filled(self):
         got = direct_ad_params({"utm_source": " yandex ", "utm_medium": "cpc", "utm_campaign": "Зима 2027", "utm_content": "ban-1", "utm_term": "<b>x</b>"})
         self.assertEqual(got, {"utm_source": "yandex", "utm_medium": "cpc", "campaign": "Зима 2027", "utm_content": "ban-1", "utm_term": None})
+        self.assertEqual(direct_ad_params({"utm_source": "ya", "utm_medium": "cpc"})["utm_source"], "yandex")
         got = direct_ad_params({"utm_source": "vk"})
         self.assertEqual((got["utm_medium"], got["campaign"]), ("unknown", "Прямая реклама: vk"))
 

@@ -195,6 +195,7 @@ def direct_ad_params(query):
         medium = medium or ("cpc" if source else None)
     if source is None:
         return None
+    source = {"ya": "yandex"}.get(source.lower(), source)   # Direct sends both spellings; one source, one row
     campaign = clean("utm_campaign", 200) or f"Прямая реклама: {source}"
     return {"utm_source": source, "utm_medium": medium or "unknown", "campaign": campaign,
             "utm_content": clean("utm_content", 200), "utm_term": clean("utm_term", 200)}
