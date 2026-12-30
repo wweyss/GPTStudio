@@ -106,7 +106,10 @@ class MarketingStore:
         return row
 
     async def ensure_direct_placement(self, conn, params):
-        """Placement of a direct ad link, matched on the UTM identity (an existing campaign / placement is reused, else both are created).
+        """Placement of a direct ad link, matched on campaign + source + medium + utm_content (an existing campaign / placement is reused, else both are created).
+        utm_content stays (Direct puts the ad id there: a few dozen values, it keeps the split by direction). utm_term is NOT part of the
+        identity: Direct fills it with each search query, so keying on it would create a placement per query and exhaust
+        DIRECT_PLACEMENT_LIMIT, after which clicks would silently stop being attributed.
         Returns the placement row, or None once DIRECT_PLACEMENT_LIMIT auto placements exist. No admin audit row: the system, not an admin, acts."""
         await _query(conn, "SELECT pg_advisory_xact_lock(hashtext('marketing_direct_placement'))")
         campaign = _mapping(await _query(conn, "SELECT id FROM marketing_campaigns WHERE name=:name ORDER BY created_at LIMIT 1",
@@ -116,10 +119,10 @@ class MarketingStore:
             found = _mapping(await _query(conn, """
                 SELECT p.*, c.name AS campaign_name FROM marketing_placements p JOIN marketing_campaigns c ON c.id=p.campaign_id
                  WHERE p.campaign_id=:cid AND p.utm_source=:src AND p.utm_medium=:med
-                   AND p.utm_content IS NOT DISTINCT FROM :content AND p.utm_term IS NOT DISTINCT FROM :term
+                   AND p.utm_content IS NOT DISTINCT FROM :content AND p.platform_name=:pname
                  ORDER BY p.created_at LIMIT 1
             """, cid=campaign_id, src=params["utm_source"], med=params["utm_medium"],
-                content=params["utm_content"], term=params["utm_term"]))
+                content=params["utm_content"], pname=DIRECT_PLATFORM_NAME))
             if found is not None:
                 return found
         created = (await _query(conn, "SELECT count(*) FROM marketing_placements WHERE platform_name=:n", n=DIRECT_PLATFORM_NAME)).scalar_one()
@@ -133,10 +136,10 @@ class MarketingStore:
             campaign_id = _mapping(await _query(conn, "INSERT INTO marketing_campaigns(id, name) VALUES (:id, :name) RETURNING id",
                                                 id=uuid4(), name=required_text(params["campaign"], "Кампания")))["id"]
         return _mapping(await _query(conn, """
-            INSERT INTO marketing_placements(id, campaign_id, platform_name, utm_source, utm_medium, utm_content, utm_term)
-            VALUES (:id, :cid, :name, :src, :med, :content, :term) RETURNING *
+            INSERT INTO marketing_placements(id, campaign_id, platform_name, utm_source, utm_medium, utm_content)
+            VALUES (:id, :cid, :name, :src, :med, :content) RETURNING *
         """, id=uuid4(), cid=campaign_id, name=DIRECT_PLATFORM_NAME, src=params["utm_source"], med=params["utm_medium"],
-            content=params["utm_content"], term=params["utm_term"]))
+            content=params["utm_content"]))
 
     async def record_click(self, conn, placement_id, platform, browser_id=None, suspected=False, *, rb_clickid=None):
         if platform not in PLATFORMS or type(suspected) is not bool:
