@@ -637,7 +637,7 @@ html,body{-webkit-user-select:none;user-select:none}
 *:focus:not(:focus-visible){outline:none!important}
 div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible,aside:focus-visible{outline:none!important}
 </style>
-<link rel="stylesheet" href="/themes.css?v=20261222">
+<link rel="stylesheet" href="/themes.css?v=20261230">
 <link rel="stylesheet" href="/gs-music.css?v=1">
 <script defer src="/gs-music.js?v=1"></script>
 <link rel="stylesheet" href="/gs-support.css?v=1">
@@ -1448,11 +1448,17 @@ function gsNote(title,body){let st=document.querySelector('.ncstack');if(!st){st
   const p=document.createElement('div');p.className='tqp';p.hidden=true;p.append(dots());b.onclick=e=>{e.preventDefault();e.stopPropagation();p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden))};
   document.addEventListener('click',e=>{if(!w.contains(e.target)){p.hidden=true;b.setAttribute('aria-expanded','false')}});w.append(b,p);return w};
  window.gsTheme={dots,quick};
+ {const sp=document.querySelector('#top .bar .sp');if(sp&&!sp.parentNode.querySelector('.tq')){const q=quick();q.classList.add('tq-hdr');sp.after(q)}}
  fetch('/api/public/theme-config',{credentials:'same-origin'}).then(r=>r.json()).then(c=>{if(c&&c.ok){const g=c.glow==='classic'?'classic':'ribbons',h=document.documentElement;g==='classic'?h.setAttribute('data-glow','classic'):h.removeAttribute('data-glow');try{localStorage.setItem('gs_glow',g)}catch(e){}}}).catch(()=>{});
- send({visitor_id:vid,theme:d.getAttribute('data-theme')||'default',event:'view'});
+ // A/B: the arm is drawn ONCE per visitor from the server list (control + candidates) and kept in gs_theme_arm. The exposure ("view") is counted
+ // for the assigned arm, never for the page's pre-split default and never for a theme the visitor switched to later; a manual switch is its own event.
+ const ARM='gs_theme_arm',getArm=()=>{try{const a=localStorage.getItem(ARM);return T.indexOf(a)<0?'':a}catch(e){return ''}};
+ const view=()=>send({visitor_id:vid,theme:getArm()||d.getAttribute('data-theme')||'default',event:'view'});
  (async()=>{try{let q=null,sv=null;try{q=new URLSearchParams(location.search).get('theme')}catch(e){}try{sv=localStorage.getItem('gs_theme')}catch(e){}
-  if(q||sv)return;const r=await fetch('/api/public/theme-config',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();if(!j||!j.ok||!j.auto_split)return;
-  const t=T[Math.floor(Math.random()*T.length)];applyTheme(t);send({visitor_id:vid,theme:t,event:'view'})}catch(e){}})();
+  if(q||sv){view();return}
+  const r=await fetch('/api/public/theme-config',{credentials:'same-origin'}),j=r.ok?await r.json():null;
+  if(j&&j.ok&&j.auto_split){const A=(j.arms||[]).filter(x=>T.indexOf(x)>=0);if(A.length>1){const t=A[Math.floor(Math.random()*A.length)];try{localStorage.setItem(ARM,t)}catch(e){}applyTheme(t)}}
+  view()}catch(e){view()}})();
 })();
 
 document.querySelectorAll('details.fq').forEach(d=>{const sm=d.querySelector('summary');sm.addEventListener('click',e=>{e.preventDefault();if(d.open){d.classList.remove('on');setTimeout(()=>{if(!d.classList.contains('on'))d.open=false},290)}else{d.open=true;requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.add('on')))}})});
