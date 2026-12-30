@@ -1966,7 +1966,9 @@ async def successful_payment(message: types.Message):
             log.warning("payment %s was not credited, retrying", charge, exc_info=True)
     else:
         record = stars_record(message.from_user, payment)
-        log.critical("payment NOT credited yet, will be reconciled: %s", record)  # the raw payload survives in the log
+        # no PII (username / full_name / payload) in the log; the full record is saved to the pending store below
+        log.critical("payment NOT credited yet, will be reconciled: charge=%s user=%s amount=%s %s", charge, message.from_user.id,
+                     payment.total_amount, payment.currency)
         root = WebConfig().storage_path
         if root:
             try:
@@ -2023,7 +2025,7 @@ async def reconcile_stars(bot, now=None):
         history = await stars_transactions(bot)
     except Exception:
         log.warning("Stars transaction list is unavailable", exc_info=True)
-        history = []
+        return   # refund state unknown: never credit a pending charge that may already be refunded; retried next cycle
     refunded = {t.id for t in history if t.receiver is not None}
     for record in pending:
         if record["telegram_payment_charge_id"] in refunded:  # returned before it was ever credited

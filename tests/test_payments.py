@@ -243,6 +243,21 @@ class StarsLedgerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(rows), 1)
         self.assertTrue(await self.db.credit_stars_payment(7, 300, 199, "ch2"))
 
+    async def test_referral_not_paid_for_tiny_payment_or_self_referral(self):
+        await self.db.ensure_user(8, "inv", referrer_id=7)
+        await self.db.claim_welcome_bonus(8)
+        self.assertTrue(await self.db.credit_stars_payment(8, 10, 1, "tiny", currency="RUB"))   # 1 kopeck: no reward
+        async with self.db.engine.connect() as conn:
+            self.assertIsNone((await query(conn, "SELECT referral_rewarded_at FROM users WHERE user_id=8")).scalar_one())
+
+    async def test_partial_refund_keeps_referral_bonus(self):
+        await self.db.ensure_user(8, "inv", referrer_id=7)
+        await self.db.claim_welcome_bonus(8)
+        result = await self.db.credit_stars_payment(8, 1000, 10000, "full1", currency="RUB")
+        self.assertEqual(result.referrer_id, 7)
+        async with self.db.engine.begin() as conn:
+            self.assertEqual(await self.db._revoke_referral_bonus(conn, 8, "full1", full=False), {"referrer": 0, "user": 0})
+
     async def test_concurrent_duplicate_credits_once(self):
         import asyncio
         res = await asyncio.gather(*(self.db.credit_stars_payment(7, 100, 75, "same") for _ in range(8)))

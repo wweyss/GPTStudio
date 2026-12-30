@@ -659,12 +659,15 @@ class WebPlatform(AdminMixin):
     async def topup_yookassa(self, request):
         return await self._checkout(request, "yookassa")
 
-    async def _credit_intent(self, provider, intent_id, charge_id, amount_minor, currency, label):
+    async def _credit_intent(self, provider, intent_id, charge_id, amount_minor, currency, label, payment_id=None):
         """Credit exactly what the frozen intent promised, once per charge id. Returns 'credited' | 'duplicate' | 'mismatch'."""
         from database import PaymentMismatch
         intent = await self.db.payment_intent(intent_id)
         if intent is None or intent["provider"] != provider:
             log.error("%s payment %s: unknown intent %s", provider, charge_id, intent_id)
+            return "mismatch"
+        if payment_id is not None and intent.get("external_id") and str(intent["external_id"]) != str(payment_id):
+            log.error("%s payment %s does not belong to intent %s (bound to another payment)", provider, charge_id, intent_id)
             return "mismatch"
         if intent["amount_minor"] != amount_minor or intent["currency"] != currency:
             log.error("%s payment %s: amount %s %s differs from intent %s", provider, charge_id, amount_minor, currency, intent_id)
@@ -674,8 +677,21 @@ class WebPlatform(AdminMixin):
                                                         intent_id=intent["id"], currency=currency, provider=provider, reason=label)
         except PaymentMismatch:
             log.error("%s payment %s does not match its intent %s", provider, charge_id, intent_id)
+            if intent["status"] in ("failed", "cancelled"):
+                # genuinely paid but the intent is closed and not bound to this payment: never auto-credit, hand to a human
+                await self.db.intent_reconciliation(intent["id"], f"paid {charge_id} on a {intent['status']} intent")
+                await self._alert_admins(f"⚠️ Платёж {charge_id} оплачен, но заказ {intent['id']} закрыт ({intent['status']}). Нужна ручная сверка.")
             return "mismatch"
         return "credited" if result else "duplicate"
+
+    async def _alert_admins(self, text):
+        if not self.user_notify:
+            return
+        for admin in admin_ids():
+            try:
+                await self.user_notify(admin, text)
+            except Exception:
+                log.warning("admin alert was not delivered", exc_info=True)
 
     async def yookassa_webhook(self, request):
         """YooKassa notification. The body is never trusted: the payment is re-read from the API (authoritative) before anything is credited.
@@ -683,6 +699,9 @@ class WebPlatform(AdminMixin):
         if os.getenv("YOOKASSA_VERIFY_IP", "").strip() == "1":
             if not pg.yookassa_ip_ok(client_ip(request)):
                 return reply(403, {"ok": False})
+        elif self.guard is not None and not pg.yookassa_ip_ok(client_ip(request)) \
+                and not self.guard.ip_allowed(f"yk-webhook:{client_ip(request)}"):
+            return reply(429, {"ok": False})   # each POST costs an outbound API call; YooKassa's own networks are never limited
         gateway = pg.YooKassa.from_env()
         if not gateway.configured or (request.content_length or 0) > 65536:
             return reply(400, {"ok": False})
@@ -711,7 +730,8 @@ class WebPlatform(AdminMixin):
         if payment.get("status") != "succeeded" or payment.get("paid") is not True or not intent_id:
             return reply(200, {"ok": True})
         outcome = await self._credit_intent("yookassa", intent_id, f"yk:{payment['id']}", pg.minor_from(amount.get("value")),
-                                            str(amount.get("currency") or ""), f"Пополнение ЮKassa (платёж {payment['id']})")
+                                            str(amount.get("currency") or ""), f"Пополнение ЮKassa (платёж {payment['id']})",
+                                            payment_id=payment["id"])
         if outcome == "credited" and self.user_notify:   # payments started in the Telegram bot get a chat confirmation (once: only the first delivery credits)
             await self._notify_bot_payment(intent_id)
         if outcome in ("credited", "duplicate"):   # a repeated webhook re-enters here: enqueue is once-only and never delays the answer
