@@ -96,7 +96,9 @@
 `marketing/` is mounted by WebPlatform before the admin catch-all. Admin-gated
 `/api/admin/marketing/{campaigns,placements,report,performance}` and CSV reports
 use existing admin authorization; public `/r/{placement_id}/{platform}`
-redirects use a bounded per-IP limiter. `gs_mkt_v` is a first-party secure
+redirects use a bounded per-IP limiter. A direct ad visit to `/` or `/studio` (`?utm_source`/`yclid`/`gclid`) is measured by `direct_web` and sent through
+`/r/{placement}/web[?to=studio]` back to the same page (allowlist `WEB_DESTINATIONS`, the `#section` is kept by the browser).
+`gs_mkt_v` is a first-party secure
 HttpOnly 30-day pseudonym; verified account creation/login and verified Telegram
 payloads claim immutable touches. Referral rewards are unchanged. Account
 aliases follow `users.merged_into`. Marketing reports aggregate authoritative

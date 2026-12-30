@@ -142,6 +142,9 @@ class NeedsReviewJobTests(JobCase):
         self.assertIn(gid, sent[0])
         self.assertIn("Seedream 5.5", sent[0])
         self.assertIn("fal.ai", sent[0])
+        again = await self.client.post("/api/web/support", json={"kind": "job_review", "job_id": gid}, headers=headers)   # a repeat / double click
+        self.assertEqual((again.status, (await again.json()).get("duplicate")), (200, True))
+        self.assertEqual(len(self.db.support_notes), 1)   # no second ticket
         self.db.by_id[gid]["error"] = "other"  # only a job that really waits for review can be sent
         r = await self.client.post("/api/web/support", json={"kind": "job_review", "job_id": gid}, headers=headers)
         self.assertEqual(r.status, 404)
