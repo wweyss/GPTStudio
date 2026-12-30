@@ -1831,7 +1831,8 @@ class Database:
     # ------------------------------------------------------------------ Sprint 6: durable browser generation jobs
     JOB_COLUMNS = ("id, user_id, request_id, fingerprint, action, model_slot, actual_model, prompt, params, status, "
                    "reservation_ledger_id, reserved_paid, reserved_bonus, reserved_bonus_exp, reserved_bonus_exp_at, charged_credits, refunded, "
-                   "result, error, progress, provider_task_id, created_at")
+                   "result, error, progress, provider_task_id, created_at, updated_at")
+    REVIEW_FREES_SLOT_HOURS = 6  # a needs_review job older than this stops counting toward MAX_ACTIVE_JOBS (its reserve stays held)
     QUEUE_LIMIT = 50  # queued web jobs (PostgreSQL is the queue): new submissions are refused BEFORE credits are reserved
     MAX_ACTIVE_JOBS = max(1, int(os.getenv("MAX_USER_CONCURRENT_JOBS", "4") or 4)) if os.getenv("MAX_USER_CONCURRENT_JOBS", "4").strip().isdigit() else 4
 
@@ -1846,8 +1847,9 @@ class Database:
                                uid=user_id, rid=job["request_id"])).mappings().one_or_none()
             if old is not None:
                 return ("existing", dict(old)) if old["fingerprint"] == job["fingerprint"] else ("conflict", None)
-            active = (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:uid AND status IN ('queued','running','reconciliation')",
-                                  uid=user_id)).scalar_one()
+            active = (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:uid AND (status IN ('queued','running') OR (status='reconciliation' "
+                                  "AND NOT (error LIKE 'needs_review%' AND updated_at < now() - make_interval(hours => :h))))",
+                                  uid=user_id, h=self.REVIEW_FREES_SLOT_HOURS)).scalar_one()
             if active >= self.MAX_ACTIVE_JOBS:
                 return "busy", None
             if (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE status='queued'")).scalar_one() >= self.QUEUE_LIMIT:
