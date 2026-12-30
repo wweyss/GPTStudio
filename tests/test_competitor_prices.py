@@ -298,8 +298,9 @@ class FetchRedirectTests(unittest.IsolatedAsyncioTestCase):
             self.content = self
             self._b = body
 
-        async def read(self, n):
-            return self._b
+        async def iter_chunked(self, n):
+            for i in range(0, len(self._b), 3):   # several small chunks: the whole body must be read, not just the first one
+                yield self._b[i:i + 3]
 
         charset = "utf-8"
 

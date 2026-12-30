@@ -69,8 +69,7 @@ async def prepare_coverage(db, config):
         previous = await db.get_settings("marketing_coverage_from")
         stored = previous.get("marketing_coverage_from")
         if not active:
-            if stored:
-                await db.set_setting("marketing_coverage_from", "")
+            # Keep the stored start: wiping it made the next enabled boot restart at "now" and hide all earlier data.
             return
         coverage = aware_datetime(stored) if stored else datetime.now(timezone.utc)
         if config.marketing_coverage_from:

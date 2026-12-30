@@ -173,7 +173,7 @@
     const cohortExport=btn('Скачать CSV когорт',()=>download(base+'/report.csv'+cohortQuery));
     cohortExport.disabled=true;
     const exportBtn = btn('Скачать CSV',()=>download(base+'/performance.csv'+reportQuery));
-    exportBtn.disabled = true;
+    exportBtn.disabled = true;exportBtn.className='btn sm';
     root.replaceChildren(el('h2',{text:'Маркетинг'}),campaignForm,form,
       el('h3',{text:'Размещения'}),listToolbar,listMsg,list,
       el('h3',{text:'Эффективность за всё время размещения'}),reportFilter,exportBtn,reportMsg,reportBody,
@@ -229,21 +229,22 @@
       list.replaceChildren();
       if(!placements.length) list.append(el('p',{class:'muted',text:'Размещений пока нет.'}));
       for(const row of placements) {
-        const buttons = el('div',{class:'admact'});
+        const buttons = el('div',{class:'mktlinks'});
         for(const [key,text] of [['web','Web'],['bot','Telegram Bot'],['miniapp','Mini App']]) {
           const value=row.links && row.links[key];
           if(!value) continue;
           const linkField=input('link_'+key,'text',{value,readOnly:true,'aria-label':'Ссылка '+text});
-          const b=btn('Копировать '+text,async()=>{
+          const b=btn('Копировать',async()=>{
             try { await copy(value); listMsg.textContent='Ссылка скопирована: '+text; }
             catch (_) { linkField.focus();linkField.select();listMsg.textContent='Скопируйте выделенную ссылку вручную.'; }
           });
-          buttons.append(label(text,linkField),b);
+          b.className='btn sm';b.setAttribute('aria-label','Копировать '+text);
+          buttons.append(el('div',{class:'mktlink'},el('span',{class:'muted',text}),el('div',{class:'mktrow'},linkField,b)));
         }
-        list.append(el('div',{class:'card admlist'},el('b',{text:row.platform_name}),
+        list.append(el('div',{class:'card admlist mktplace'},el('b',{text:row.platform_name}),
           el('small',{class:'muted',text:[row.campaign_name||campaigns.find(c=>c.id===row.campaign_id)?.name,row.utm_source,dateText(row.published_at)].filter(Boolean).join(' · ')}),
           el('span',{text:'Расходы: '+num(row.spend_kopecks,100)+' ₽ · Просмотры: '+num(row.actual_views)}),
-          buttons,btn('Редактировать',()=>editPlacement(row))));
+          buttons,(()=>{const e=btn('Редактировать',()=>editPlacement(row));e.className='btn sm';return e;})()));
       }
       pageLabel.textContent='Страница '+(Math.floor(offset/20)+1);
       prev.disabled=offset===0;
@@ -286,7 +287,7 @@
     function drawReport() {
       reportBody.replaceChildren();
       if(!reportRows.length){reportBody.append(el('p',{class:'muted',text:'Нет размещений по выбранным фильтрам.'}));return;}
-      const totals=el('div',{class:'admtools'});
+      const totals=el('div',{class:'mktkpis'});
       for(const [key,text,scale] of [
         ['spend_kopecks','Расходы, ₽',100],['actual_views','Просмотры',1],
         ['eligible_clicks','Переходы',1],['new_registrations','Регистрации',1],
@@ -294,7 +295,7 @@
         ['received_stars','Поступления Stars, ⭐',1], ['nominal_paid_rub','Потребление paid (номинал), ₽',1],
         ['api_actual_usd','API факт, $',1], ['api_estimated_usd','API оценка, $',1], ['nominal_result_rub','Оценочный результат, ₽',1]
       ]) totals.append(el('div',{class:'card'},el('div',{class:'muted',text}),el('b',{text:num(knownSum(reportRows,key),scale)})));
-      const table=el('table'),head=el('tr');
+      const table=el('table',{class:'mkttbl'}),head=el('tr');
       for(const [key,text,kind] of labels){
         const header=el('th',{scope:'col','aria-sort':key===sortKey?(descending?'descending':'ascending'):'none'});
         header.append(btn(text+(key===sortKey?(descending?' ↓':' ↑'):''),()=>{

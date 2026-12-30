@@ -3210,19 +3210,30 @@ class WebPlatform(AdminMixin):
 
     # ----------------------------------------------------------------- colour themes: public config, anonymous analytics, admin stats
     THEME_EVENTS_PER_HOUR = 40
-    THEME_SPLIT_ARMS = ("default", "titanium", "platinum", "sapphire")   # control + candidates; app_settings.theme_split_arms (comma list) overrides
+    THEME_SPLIT_ARMS = ("platinum", "titanium", "sapphire", "aqua")   # control + candidates; app_settings.theme_split_arms (comma list) overrides
 
     @classmethod
     def split_arms(cls, raw):
         """The A/B arms: known themes only, de-duplicated, 2..6 of them, else the default set (a typo in the setting never breaks the page)."""
         arms = list(dict.fromkeys(t.strip() for t in str(raw or "").split(",") if t.strip() in THEMES))
-        return arms[:6] if len(arms) >= 2 else list(cls.THEME_SPLIT_ARMS)
+        return arms[:6] if len(arms) >= 2 else cls.wave_arms()
+
+    @classmethod
+    def wave_arms(cls, today=None):
+        """Default A/B set: the control ("platinum") plus a wave of 3 other themes, rotating weekly so every theme gets its turn."""
+        from datetime import datetime, timezone
+        others = [t for t in THEMES if t not in ("default", "platinum")]
+        if len(others) < 3:
+            return list(cls.THEME_SPLIT_ARMS)
+        waves = -(-len(others) // 3)
+        week = (today or datetime.now(timezone.utc)).isocalendar()[1] % waves
+        return ["platinum"] + [others[(week * 3 + i) % len(others)] for i in range(3)]
 
     async def theme_config(self, request):
         auto, glow, arms = False, "ribbons", list(self.THEME_SPLIT_ARMS)
         try:
             conf = await self.db.get_settings("theme_auto_split", "bg_glow", "theme_split_arms")
-            auto = conf.get("theme_auto_split") == "1"
+            auto = conf.get("theme_auto_split") != "0"   # on by default; admin can switch it off ("0")
             glow = "classic" if conf.get("bg_glow") == "classic" else "ribbons"
             arms = self.split_arms(conf.get("theme_split_arms"))
         except Exception:
@@ -3286,7 +3297,7 @@ class WebPlatform(AdminMixin):
             t["reg_rate"] = round(t["registrations"] / t["views"], 4) if t["views"] else 0.0
             t["pay_rate"] = round(t["paid_users"] / t["registrations"], 4) if t["registrations"] else 0.0
         conf = await self.db.get_settings("theme_auto_split", "bg_glow")
-        return reply(200, {"ok": True, "auto_split": conf.get("theme_auto_split") == "1", "glow": "classic" if conf.get("bg_glow") == "classic" else "ribbons",
+        return reply(200, {"ok": True, "auto_split": conf.get("theme_auto_split") != "0", "glow": "classic" if conf.get("bg_glow") == "classic" else "ribbons",
                            "totals": totals, "days": out})
 
     async def admin_bg_glow(self, request):
