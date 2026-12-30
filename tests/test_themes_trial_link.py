@@ -10,6 +10,7 @@ from PIL import Image
 
 import cbr_rate
 import database
+import models_catalog as mc
 import pricing
 import watermark
 from test_admin_trends_refs import AdminTrendCase
@@ -148,6 +149,16 @@ class ThemeCase(AdminTrendCase):
         return {"visitor_id": "visitor-123456", "theme": "indigo", "event": "view", **over}
 
 
+class TopupExamplesTests(unittest.TestCase):
+    def test_chat_example_is_a_current_flagship_not_deepseek(self):
+        import web_platform
+        keys = [k for k, _ in web_platform.WebPlatform.TOPUP_EXAMPLE_SLOTS]
+        labels = " ".join(label for _, label in web_platform.WebPlatform.TOPUP_EXAMPLE_SLOTS)
+        self.assertIn("sonnet56", keys)
+        self.assertNotIn("DeepSeek", labels)
+        self.assertTrue(all(k in mc.ALL for k in keys))   # every example is a real catalog slot priced by the live quote()
+
+
 class ThemeEventTests(ThemeCase):
     async def test_view_and_switch_are_stored_anonymously(self):
         for event in ("view", "switch"):
@@ -166,6 +177,21 @@ class ThemeEventTests(ThemeCase):
         self.client.session.cookie_jar.clear()                  # anonymous 'active' is accepted but attributes nobody
         await self.client.post("/api/web/theme-event", json=self.body(event="active"), headers=ORIGIN)
         self.assertEqual(len(self.db.theme_active), 1)
+
+    async def test_staff_account_does_not_skew_the_experiment(self):
+        with mock.patch.dict(os.environ, ADMIN):
+            self.db.tg[self.uid] = 777                          # an ADMIN_IDS account
+            r = await self.client.post("/api/web/theme-event", json=self.body(event="active", theme="burgundy"), headers=ORIGIN)
+            self.assertEqual(r.status, 200)
+        self.assertEqual(self.db.theme_active, [])
+
+    async def test_config_serves_the_split_arms(self):
+        cfg = await (await self.client.get("/api/public/theme-config")).json()
+        self.assertEqual(cfg["arms"], ["default", "titanium", "platinum", "sapphire"])
+        self.db.settings["theme_split_arms"] = "aqua, bogus, aqua, ruby"       # unknown names and repeats are dropped
+        self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["arms"], ["aqua", "ruby"])
+        self.db.settings["theme_split_arms"] = "aqua"                          # fewer than two arms is no experiment: back to the default set
+        self.assertEqual(len((await (await self.client.get("/api/public/theme-config")).json())["arms"]), 4)
 
     async def test_bad_input_is_rejected(self):
         for bad in (self.body(theme="neon"), self.body(event="purchase"), self.body(visitor_id="x"), self.body(visitor_id="a b c d e f g h"),

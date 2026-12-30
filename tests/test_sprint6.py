@@ -51,6 +51,12 @@ class FakeDB:
         self.__dict__.setdefault("support_ctx", []).append(ctx)
         return len(notes)
 
+    async def open_job_review(self, user_id, job_id):
+        for i, (u, k, _) in enumerate(self.__dict__.get("support_notes", [])):
+            if u == user_id and k == "job_review" and str(self.support_ctx[i].get("job_id")) == str(job_id):
+                return i + 1
+        return None
+
     async def support_job(self, job_id):
         return None
 

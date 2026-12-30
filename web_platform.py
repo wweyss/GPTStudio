@@ -485,7 +485,7 @@ class WebPlatform(AdminMixin):
     async def methods(self, request):
         return reply(200, {"ok": True, "methods": self.config.methods()})
 
-    TOPUP_EXAMPLE_SLOTS = (("banana3", "фото в Nano Banana 3"), ("wan", "видео по 5 с (HappyWan 4.0)"), ("primary", "ответов в чате (DeepSeek V4)"))
+    TOPUP_EXAMPLE_SLOTS = (("banana3", "фото в Nano Banana 3"), ("wan", "видео по 5 с (HappyWan 4.0)"), ("sonnet56", "коротких ответов в чате (Claude Sonnet 5.6)"))   # the minimum answer price of a current flagship; counts follow the live quote()
     TOPUP_EXAMPLE_TTL = 300
 
     async def topup_unit_prices(self):
@@ -1432,6 +1432,8 @@ class WebPlatform(AdminMixin):
                 raw = split_error(row.get("error"))[1].strip() or (row.get("error") or "").strip() or "(техническая причина не сохранена)"
                 await self.db.add_error_report(uid, job_id, row["model_slot"], raw, " ".join((row["prompt"] or "").split())[:1000])
                 return reply(200, {"ok": True})
+        if job_review and (known := await self.db.open_job_review(uid, job_id)) is not None:
+            return reply(200, {"ok": True, "id": int(known), "duplicate": True})   # already with support: no second ticket, no second notice
         who = f"u{uid}" if uid is not None else "ip:" + wa.ip_hash(client_ip(request), self.config.session_secret)
         now, (limit, window) = asyncio.get_running_loop().time(), self.SUPPORT_LIMIT
         recent = [t for t in self._support_log.get(who, []) if now - t < window]
@@ -3208,16 +3210,24 @@ class WebPlatform(AdminMixin):
 
     # ----------------------------------------------------------------- colour themes: public config, anonymous analytics, admin stats
     THEME_EVENTS_PER_HOUR = 40
+    THEME_SPLIT_ARMS = ("default", "titanium", "platinum", "sapphire")   # control + candidates; app_settings.theme_split_arms (comma list) overrides
+
+    @classmethod
+    def split_arms(cls, raw):
+        """The A/B arms: known themes only, de-duplicated, 2..6 of them, else the default set (a typo in the setting never breaks the page)."""
+        arms = list(dict.fromkeys(t.strip() for t in str(raw or "").split(",") if t.strip() in THEMES))
+        return arms[:6] if len(arms) >= 2 else list(cls.THEME_SPLIT_ARMS)
 
     async def theme_config(self, request):
-        auto, glow = False, "ribbons"
+        auto, glow, arms = False, "ribbons", list(self.THEME_SPLIT_ARMS)
         try:
-            conf = await self.db.get_settings("theme_auto_split", "bg_glow")
+            conf = await self.db.get_settings("theme_auto_split", "bg_glow", "theme_split_arms")
             auto = conf.get("theme_auto_split") == "1"
             glow = "classic" if conf.get("bg_glow") == "classic" else "ribbons"
+            arms = self.split_arms(conf.get("theme_split_arms"))
         except Exception:
             log.warning("theme config is unavailable", exc_info=True)
-        return reply(200, {"ok": True, "auto_split": auto, "glow": glow}, headers={"Cache-Control": "public, max-age=60"})
+        return reply(200, {"ok": True, "auto_split": auto, "glow": glow, "arms": arms}, headers={"Cache-Control": "public, max-age=60"})
 
     async def theme_event(self, request):
         """POST {visitor_id, theme, event: view | switch | active}. Anonymous and aggregated: only counters are stored, the visitor id is hashed
@@ -3244,7 +3254,7 @@ class WebPlatform(AdminMixin):
         try:
             if event == "active":
                 uid, _ = await self.session(request)
-                if uid is not None:
+                if uid is not None and not await self.is_admin(uid):   # staff / test accounts must not skew the experiment
                     await self.db.theme_user_active(uid, theme)
             else:
                 await self.db.theme_event(vhash, theme, event)

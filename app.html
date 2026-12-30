@@ -1391,7 +1391,7 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 .sthread .smsg{margin:6px 0;padding:8px 12px;border-radius:12px;background:rgba(var(--ac-hi-rgb),.12)}.sthread .smsg.user{background:rgba(255,255,255,.05)}.sthread .smsg div{white-space:pre-wrap}.sthread .smsg .fb{margin-left:6px}
 .sthread .sreply{display:flex;gap:8px;margin-top:8px}.sthread .sreply input{flex:1;min-width:0}
 </style>
-<link rel="stylesheet" href="/themes.css?v=20261222">
+<link rel="stylesheet" href="/themes.css?v=20261230">
 <link rel="stylesheet" href="/gs-music.css?v=1">
 <script src="/gs-music.js?v=1"></script>
 <link rel="stylesheet" href="/gs-support.css?v=1">
@@ -5288,7 +5288,8 @@ function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function curTheme(){const t=document.documentElement.getAttribute('data-theme');return THEMES.some(x=>x[0]===t)?t:'default'}
 function visitorId(){let v=lsGet('gs_vid');if(!v||!/^[A-Za-z0-9_-]{12,32}$/.test(v)){const a=new Uint8Array(16);try{crypto.getRandomValues(a)}catch(e){for(let i=0;i<16;i++)a[i]=Math.floor(Math.random()*256)}v=Array.from(a,b=>'abcdefghijklmnopqrstuvwxyz0123456789'[b%36]).join('');lsSet('gs_vid',v)}return v}
-function themeEvent(ev){try{const body=JSON.stringify({visitor_id:visitorId(),theme:curTheme(),event:ev});if(body.length>500)return;fetch('/api/web/theme-event',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body}).catch(()=>{})}catch(e){}}
+function themeArm(){const a=lsGet('gs_theme_arm');return THEMES.some(x=>x[0]===a)?a:''}
+function themeEvent(ev){try{const body=JSON.stringify({visitor_id:visitorId(),theme:ev==='switch'?curTheme():(themeArm()||curTheme()),event:ev});if(body.length>500)return;fetch('/api/web/theme-event',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body}).catch(()=>{})}catch(e){}}
 function themeActive(){try{if(!state.user||sessionStorage.getItem('gs_theme_active')==='1')return;sessionStorage.setItem('gs_theme_active','1')}catch(e){if(!state.user)return}themeEvent('active')}
 function syncThemeUi(){const t=curTheme();document.querySelectorAll('.thsw button,.tdots button').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.t===t)))}
 function setTheme(t,manual){if(!THEMES.some(x=>x[0]===t))return;document.documentElement.setAttribute('data-theme',t);lsSet('gs_theme',t);syncThemeUi();if(manual)themeEvent('switch')}
@@ -5299,7 +5300,7 @@ function themeSwitch(){const box=el('div',{className:'thsw',role:'radiogroup','a
 fetch('/api/public/theme-config',{credentials:'same-origin'}).then(r=>r.json()).then(c=>{if(c&&c.ok){const g=c.glow==='classic'?'classic':'ribbons',h=document.documentElement;g==='classic'?h.setAttribute('data-glow','classic'):h.removeAttribute('data-glow');try{localStorage.setItem('gs_glow',g)}catch(e){}}}).catch(()=>{});
 (function themeInit(){const finish=()=>themeEvent('view');
  let saved=lsGet('gs_theme');if(saved==='luxury'){saved='burgundy';lsSet('gs_theme',saved)}if(saved&&THEMES.some(x=>x[0]===saved)){finish();return}
- fetch('/api/public/theme-config',{credentials:'same-origin'}).then(r=>r.json()).then(c=>{if(c&&c.ok&&c.auto_split&&!THEMES.some(x=>x[0]===lsGet('gs_theme')))setTheme(THEMES[Math.floor(Math.random()*THEMES.length)][0],false)}).catch(()=>{}).then(finish)})();
+ fetch('/api/public/theme-config',{credentials:'same-origin'}).then(r=>r.json()).then(c=>{if(c&&c.ok&&c.auto_split&&!THEMES.some(x=>x[0]===lsGet('gs_theme'))){const A=(c.arms||[]).filter(x=>THEMES.some(y=>y[0]===x));if(A.length>1){const t=A[Math.floor(Math.random()*A.length)];lsSet('gs_theme_arm',t);setTheme(t,false)}}}).catch(()=>{}).then(finish)})();
 // ---- referral link, Telegram bonus badge and the «open in Telegram» card (every field may be absent: degrade quietly)
 const TG_FALLBACK='';
 function tgBonus(){const n=Number((state.bonusCfg||{}).tg_link);return Number.isFinite(n)&&n>0?Math.floor(n):0}
@@ -5353,7 +5354,7 @@ function tourSeen(){try{return localStorage.getItem(TOUR_KEY)==='1'}catch(e){ret
 async function startTour(){if(tourOn)return;tourOn=true;
  const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
  const needStudio=()=>!document.querySelector('.umodes')||!document.querySelector('#st-model')||!document.querySelector('.enhtog,.ucomp-bar');
- if(needStudio()){const h=location.hash.slice(1).split('?')[0];if(h==='voice'){tourOn=false;return}if(h!=='images'&&h!=='video'){state.lastKey='images';location.hash='#images'}}
+ if(needStudio()){const h=location.hash.slice(1).split('?')[0];if(h==='voice'||/[?&]utm_source=/.test(location.search)&&h&&h!=='studio'){tourOn=false;return}if(h!=='images'&&h!=='video'){state.lastKey='images';location.hash='#images'}}
  for(let i=0;i<30&&needStudio();i++)await wait(100);
  if(needStudio()){tourOn=false;return}
  const root=el('div',{className:'tour',role:'dialog','aria-modal':'true','aria-label':'Гид по студии'}),ring=el('div',{className:'tour-ring'}),card=el('div',{className:'tour-card'});

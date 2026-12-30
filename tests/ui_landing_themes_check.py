@@ -29,7 +29,7 @@ class Handler(base_check.Handler):
             return self.send(200, {"ok": True, "csrf": "x", "user": user,
                                    "links": {"bot": "https://t.me/GPTStudio_bot", "miniapp": "https://t.me/GPTStudio_bot?startapp", "ref": ""}})
         if path.startswith("/api/public/theme-config"):
-            return self.send(200, {"ok": True, "auto_split": STATE["auto_split"]})
+            return self.send(200, {"ok": True, "auto_split": STATE["auto_split"], "arms": ["default", "titanium", "platinum", "sapphire"]})
         if path.startswith(BROKEN):
             return self.send(404, {"ok": False})
         return super().do_GET()

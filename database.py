@@ -2593,6 +2593,12 @@ class Database:
             await query(conn, "INSERT INTO support_messages(request_id, author, text, attachment_key) VALUES (:r, 'user', :t, :a)", r=rid, t=str(text)[:2000], a=attachment_key)
         return rid
 
+    async def open_job_review(self, user_id, job_id):
+        """Id of this user's still-open «check the task» ticket for the job (a double click or a repeat must not open a second one), else None."""
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT id FROM support_requests WHERE user_id=:u AND job_id=CAST(:j AS UUID) AND kind='job_review' "
+                                      "AND status NOT IN ('done','rejected') ORDER BY id DESC LIMIT 1", u=user_id, j=str(job_id))).scalar_one_or_none()
+
     async def list_support_requests(self, status=None, limit=200):
         async with self.engine.connect() as conn:
             rows = (await query(conn, f"""

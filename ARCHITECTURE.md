@@ -96,7 +96,9 @@
 `marketing/` is mounted by WebPlatform before the admin catch-all. Admin-gated
 `/api/admin/marketing/{campaigns,placements,report,performance}` and CSV reports
 use existing admin authorization; public `/r/{placement_id}/{platform}`
-redirects use a bounded per-IP limiter. `gs_mkt_v` is a first-party secure
+redirects use a bounded per-IP limiter. A direct ad visit to `/` or `/studio` (`?utm_source`/`yclid`/`gclid`) is measured by `direct_web` and sent through
+`/r/{placement}/web[?to=studio]` back to the same page (allowlist `WEB_DESTINATIONS`, the `#section` is kept by the browser).
+`gs_mkt_v` is a first-party secure
 HttpOnly 30-day pseudonym; verified account creation/login and verified Telegram
 payloads claim immutable touches. Referral rewards are unchanged. Account
 aliases follow `users.merged_into`. Marketing reports aggregate authoritative
@@ -215,5 +217,5 @@ UI — `reelView` в `app.html` (`#reel`, 3 шага; запуск из сайд
 - `1`/`2` кадра = один платный клип (при `2` F2 уходит как `last_frame`); `3` кадра = два клипа F1→F2 и F2→F3 (каждый — отдельный шаг прогресса `video` сцены 1 и 2 по замороженной цене), склеенные `video_stitch.concat_files` в один файл сцены. Цена до резерва: `quote_scene` = цена клипа × `reel.clip_count` (1/1/2). Сбой любого клипа — полный refund; сбой одной склейки ffmpeg повторяется без вызова ИИ (`StitchPending`). Длительность результата = длительность слота × число клипов; `result.reel.keyframes` хранит число кадров.
 - UI (`app.html`, `tlView`): пилюли «1 кадр / 2 кадра / 3 кадра» (`.tl-kf`, недоступные помечены `aria-disabled` и подсказкой), список «Движение камеры», слоты «Кадр 2/3» (`.tl-kfs`: загрузка или «Создать кадр» с необязательным описанием). Тесты: `tests/test_reel_multishot.py`.
 
-### Админка цен: история, откат, фактическая маржа (без миграций)
-Вкладка «Цены: рекомендации и применение»: у каждой модели 🕘 «История» — последние изменения цены из `admin_audit_log` (`competitor_price_apply`, `price_unpin`, `price_revert`; `GET /api/admin/pricing/history`). Откатить можно только **последнее** изменение модели (`POST /api/admin/pricing/revert`, `competitor_prices.revert_price`): восстанавливаются пин и целевая маржа из сохранённого `before`, результат обязан пройти пол маржи, иначе всё возвращается как было; откат тоже пишется в журнал (и сам откатывается). Колонка «Факт 7 дн.» — фактический gross по захваченным списаниям `generation_jobs` ↔ `ledger` за 7 дней (`Database.price_actuals`, только чтение; показывается от 3 операций и только при известной себестоимости всех). «Применить выбранные» перед подтверждением показывает сводку (сколько дорожает/дешевеет, средний gross до → после).
+### A/B тем оформления (без миграций)
+`app_settings.theme_auto_split` включает сплит; группы — `GET /api/public/theme-config` → `arms` (по умолчанию `default, titanium, platinum, sapphire`, переопределяются `app_settings.theme_split_arms` списком через запятую, 2–6 известных тем). Группа выдаётся один раз на посетителя (`localStorage gs_theme_arm`, лендинг и студия общие). Показ (`view`) и «активен» (`active`, привязка регистрации и оплат) уходят для **выданной группы**, а не для текущей темы; ручное переключение — отдельное событие `switch` и группу не меняет. Админ-аккаунты (`is_admin`) в `active` не попадают. Переключатель темы `.tq` стоит в шапке лендинга для всех. Старые счётчики (до этой версии) считались по текущей теме и «Классика» получала лишний просмотр — сравнивать только данные после включения.
