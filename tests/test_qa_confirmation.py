@@ -14,7 +14,7 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             self.enterContext(patch.dict(getattr(main, name), clear=True))
         self.enterContext(patch.object(main, "register", AsyncMock()))
         self.enterContext(patch.object(main, "navigate", AsyncMock()))
-        self.enterContext(patch.object(main, "db", SimpleNamespace(section=AsyncMock(return_value="studio"))))
+        self.enterContext(patch.object(main, "db", SimpleNamespace(section=AsyncMock(return_value="studio")), create=True))
 
     async def test_video_once(self):
         main.video_pending[71] = ("abc", "model", "prompt", 10, time.monotonic()+60)

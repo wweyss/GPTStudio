@@ -128,6 +128,27 @@ class MarketingWebTests(unittest.IsolatedAsyncioTestCase):
             res = await client.get("/?utm_source=yandex", headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
             self.assertEqual(res.status, 200)
 
+    async def test_vk_click_reaches_storage_without_leaking_to_final_destination(self):
+        routes = MarketingRoutes(Engine(), None, "https://gptstudioai.ru", "GPTStudioBot", store=self.store)
+        app = web.Application()
+        async def landing(request):
+            return await routes.direct_web(request) or web.Response(text="landing")
+        app.router.add_get("/", landing)
+        self.store.ensure_direct_placement.return_value = self.placement
+        headers = {"User-Agent": "Mozilla/5.0"}
+        async with TestClient(TestServer(app)) as client:
+            response = await client.get("/?rb_clickid=QA-123&ref=WEB-5", headers=headers, allow_redirects=False)
+            params = self.store.ensure_direct_placement.await_args.args[1]
+            self.assertEqual((params["utm_source"], params["utm_medium"]), ("vk", "cpc"))
+            self.assertNotIn("rb_clickid", params)
+            final = await self.client.get(response.headers["Location"], headers=headers, allow_redirects=False)
+            self.assertEqual(self.store.record_click.await_args.kwargs["rb_clickid"], "QA-123")
+            self.assertNotIn("QA-123", final.headers["Location"])
+            self.assertIn("ref=WEB-5", final.headers["Location"])
+            for invalid in ("", "a" * 257, "bad%20value"):
+                result = await client.get("/?rb_clickid=" + invalid, headers=headers, allow_redirects=False)
+                self.assertEqual(result.status, 200)
+
     async def test_studio_ad_click_is_measured_and_returns_to_studio(self):
         app = web.Application()
         routes = MarketingRoutes(Engine(), None, "https://gptstudioai.ru", "GPTStudioBot", store=self.store)

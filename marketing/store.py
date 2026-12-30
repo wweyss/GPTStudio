@@ -133,14 +133,15 @@ class MarketingStore:
         """, id=uuid4(), cid=campaign_id, name=DIRECT_PLATFORM_NAME, src=params["utm_source"], med=params["utm_medium"],
             content=params["utm_content"], term=params["utm_term"]))
 
-    async def record_click(self, conn, placement_id, platform, browser_id=None, suspected=False):
+    async def record_click(self, conn, placement_id, platform, browser_id=None, suspected=False, *, rb_clickid=None):
         if platform not in PLATFORMS or type(suspected) is not bool:
             raise ValueError("Некорректный переход")
         return _mapping(await _query(conn, """
-            INSERT INTO marketing_clicks(id, placement_id, platform, browser_id, suspected_automation)
-            VALUES (:id, :placement, :platform, :browser, :suspected) RETURNING *
+            INSERT INTO marketing_clicks(id, placement_id, platform, browser_id, suspected_automation, rb_clickid)
+            VALUES (:id, :placement, :platform, :browser, :suspected, :rb) RETURNING *
         """, id=uuid4(), placement=uuid_value(placement_id), platform=platform,
-            browser=uuid_value(browser_id) if browser_id is not None else None, suspected=suspected))
+            browser=uuid_value(browser_id) if browser_id is not None else None, suspected=suspected,
+            rb=None if suspected else rb_clickid))
 
     async def verified_click(self, conn, click_id, platform):
         """Validates stored campaign/platform and expiry; not a user identity proof.
@@ -193,6 +194,8 @@ class MarketingStore:
         """Scheduled maintenance hook; preserve aggregate counts, erase visitor IDs.
         Do not claim exact 90-day unique counts after anonymous IDs have expired.
         """
+        await _query(conn, "UPDATE marketing_clicks SET rb_clickid=NULL WHERE rb_clickid IS NOT NULL "
+                     "AND occurred_at < now() - interval '30 days'")
         for table in ("marketing_clicks", "marketing_events"):
             await _query(conn, f"UPDATE {table} SET browser_id=NULL WHERE browser_id IS NOT NULL "
                          "AND occurred_at < now() - interval '30 days'")

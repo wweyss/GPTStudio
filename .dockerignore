@@ -3,6 +3,8 @@
 .env.*
 **/.env
 **/.env.*
+..env.sw?
+**/..env.sw?
 
 # Git metadata and CI configuration
 .git

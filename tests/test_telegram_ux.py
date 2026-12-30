@@ -32,7 +32,7 @@ class TelegramUXTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_music_keeps_choice_and_valid_request_requires_confirmation(self):
         message = SimpleNamespace(from_user=SimpleNamespace(id=12), text="a" * 501, answer=AsyncMock())
         db = SimpleNamespace(section=AsyncMock(return_value="studio"))
-        with patch.object(main, "register", AsyncMock()), patch.object(main, "db", db), \
+        with patch.object(main, "register", AsyncMock()), patch.object(main, "db", db, create=True), \
                 patch.object(main, "navigate", AsyncMock()) as navigate, \
                 patch.dict(main.music_pending, {}, clear=True), \
                 patch.dict(main.music_tokens, {12: "initial"}, clear=True), \

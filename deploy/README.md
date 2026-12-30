@@ -130,3 +130,17 @@ after those checks pass.
 The Compose file remains at `/opt/gptstudio/docker-compose.yml`; it is not
 copied into the repository by this change. Persistent application data remains
 at `/opt/gptstudio/data`.
+
+## If deployment stops on an untracked ..env.swp
+
+Keep the clean-tree check enabled. A Vim swap can contain credentials and
+unsaved settings. On the host, have the editing user check whether the .env
+session is active. Finish that session normally, or recover pending edits
+privately with the owner before moving a stale swap to restricted storage
+outside the checkout. Never print its contents in CI. Verify a clean working
+tree and the deployed revision before scheduling another release.
+
+For 0057_refund_events_vk, keep the pre-migration backup. Drain older payment
+workers before enabling the new handler. Do not mix versions processing refunds.
+Compare old partial refunds marked for reconciliation with the provider records
+before any manual balance adjustment. Historical notes hold rounded credits only.
