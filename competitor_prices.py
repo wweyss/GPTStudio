@@ -290,9 +290,11 @@ async def fetch_page(session, url, proxy=None):
                 continue
             if resp.status != 200:
                 raise RuntimeError(f"HTTP {resp.status}")
-            body = await resp.content.read(MAX_PAGE_BYTES + 1)
-            if len(body) > MAX_PAGE_BYTES:
-                raise RuntimeError("page too large")
+            body = b""
+            async for chunk in resp.content.iter_chunked(65536):   # StreamReader.read(n) returns only the first chunk: read to EOF
+                body += chunk
+                if len(body) > MAX_PAGE_BYTES:
+                    raise RuntimeError("page too large")
             return body.decode(resp.charset or "utf-8", errors="replace")
     raise RuntimeError("too many redirects")
 
@@ -490,6 +492,53 @@ def _units(spec):
     return spec.duration if spec.kind == "video" else 1
 
 
+ACTUAL_MIN_OPS = 3
+
+
+def actual_margin(row, cbr):
+    """{n, gross}: realised gross % of the last 7 days from captured charges and stored API costs. gross is None when there are fewer than
+    ACTUAL_MIN_OPS operations or any API cost is unknown (an unknown cost is never counted as zero)."""
+    if not row or not row.get("n"):
+        return {"n": 0, "gross": None}
+    if row["n"] < ACTUAL_MIN_OPS or row.get("unknown") or row["credits"] <= 0:
+        return {"n": row["n"], "gross": None}
+    revenue = Decimal(row["credits"]) * pricing.NET_RUB_PER_CREDIT
+    return {"n": row["n"], "gross": float((revenue - Decimal(row["api_usd"]) * Decimal(str(cbr))) / revenue * 100)}
+
+
+async def revert_price(db, admin_id, key, audit_id, cbr):
+    """Undo the LATEST audited price change of one model by restoring the pin / target margin stored as `before`. Older entries are refused
+    (their `before` would overwrite newer changes). The restored price must still pass the margin floor, otherwise nothing changes."""
+    spec = mc.ALL.get(key)
+    if spec is None or spec.kind not in ("image", "video"):
+        return {"ok": False, "error": "unknown model"}
+    latest = (await db.price_history(key, 1) or [None])[0]
+    if latest is None or int(latest["id"]) != int(audit_id):
+        return {"ok": False, "error": "only the latest change can be undone"}
+    details = latest["details"] if isinstance(latest["details"], dict) else json.loads(latest["details"] or "{}")
+    before = details.get("before")
+    if not isinstance(before, dict):
+        return {"ok": False, "error": "this entry has no stored previous state"}
+    cbr = Decimal(str(cbr))
+    catalog, media = await openrouter_pricing.get_catalog(), await openrouter_pricing.get_media_catalog()
+    now = {"pin": provider_prices.price_pin(key), "margin": str(provider_prices.price_margin(key) or "")}
+    pin = before.get("pin") if isinstance(before.get("pin"), int) and not isinstance(before.get("pin"), bool) else None
+    margin = Decimal(before["margin"]) if before.get("margin") else None
+
+    async def put(p, m):
+        await provider_prices.save_price_margin(db, key, m)
+        await provider_prices.save_pin(db, key, p)
+    await put(pin, margin)
+    q = await mc.quote(spec, catalog, cbr, media)
+    floor = floor_credits(q.api_usd * cbr, spec.category) if q.api_usd else None
+    anomalies = check(q.credits, q.api_usd, cbr)[2] if q.api_usd else ["cost unknown"]
+    if floor is None or q.credits < floor or anomalies:
+        await put(now["pin"], Decimal(now["margin"]) if now["margin"] else None)   # back to what was live
+        return {"ok": False, "error": f"the previous price no longer passes the margin floor ({floor})"}
+    await db.audit(admin_id, "price_revert", key, {"reverted": int(audit_id), "before": now, "restored": {"pin": pin, "margin": str(margin or "")}, "credits": q.credits})
+    return {"ok": True, "credits": q.credits}
+
+
 async def advisor(db, cbr, *, cac=0, undercut=0, orders_per_payer=None):
     """One row per sellable image / video slot: current price, floor, benchmarks and the recommendation (nothing is changed)."""
     cbr = Decimal(str(cbr))
@@ -498,6 +547,10 @@ async def advisor(db, cbr, *, cac=0, undercut=0, orders_per_payer=None):
     bench = benchmarks(await db.competitor_rows(days=MANUAL_DAYS))
     catalog, media = await openrouter_pricing.get_catalog(), await openrouter_pricing.get_media_catalog()
     rows = []
+    try:   # realised margin of the last 7 days next to the formula's promise; a read failure never breaks the advisor
+        actuals = await db.price_actuals(7)
+    except Exception:
+        actuals = {}
     for spec in mc.CATALOG:
         if spec.kind not in ("image", "video") or spec.hidden or spec.category not in pricing.MARGINS:
             continue
@@ -514,9 +567,13 @@ async def advisor(db, cbr, *, cac=0, undercut=0, orders_per_payer=None):
                      "units": _units(spec), "current": q.credits, "formula": formula, "api_usd": float(q.api_usd), "api_rub": float(q.api_usd * cbr),
                      "floor": rec["floor"], "cac_load": rec["cac_load"], "market_cr": rec["market"], "market_rub": float(market) if market is not None else None,
                      "recommended": rec["recommended"], "gross": gross, "net": net, "anomalies": anomalies, "sources": sources,
-                     "pin": provider_prices.price_pin(spec.key), "margin": str(provider_prices.price_margin(spec.key) or "")})
+                     "pin": provider_prices.price_pin(spec.key), "margin": str(provider_prices.price_margin(spec.key) or ""),
+                     "actual": actual_margin(actuals.get(spec.key), cbr)})
     return {"ok": True, "cbr_usd": float(cbr), "credit_rub": float(CREDIT_RUB), "cac_share": float(share), "assumptions": assume, "rows": rows,
-            "clamp": [float(CLAMP_DOWN), float(CLAMP_UP)]}
+            "clamp": [float(CLAMP_DOWN), float(CLAMP_UP)],
+            # the same numbers the server enforces in apply_prices / margin_watchdog: the page must not keep its own copies
+            "rules": {"net_factor": float(margin_watchdog.TOPUP_NET_FACTOR), "min_gross_pct": float(margin_watchdog.LOW_MARGIN_PCT),
+                      "max_raise": float(MAX_RAISE)}}
 
 
 # ------------------------------------------------------------------------------------------------ applying

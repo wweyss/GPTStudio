@@ -149,6 +149,33 @@ class MarketingWebTests(unittest.IsolatedAsyncioTestCase):
                 result = await client.get("/?rb_clickid=" + invalid, headers=headers, allow_redirects=False)
                 self.assertEqual(result.status, 200)
 
+    async def test_studio_ad_click_is_measured_and_returns_to_studio(self):
+        app = web.Application()
+        routes = MarketingRoutes(Engine(), None, "https://gptstudioai.ru", "GPTStudioBot", store=self.store)
+
+        async def studio(request):
+            return await routes.direct_web(request) or web.Response(text="studio")
+        app.router.add_get("/studio", studio)
+        routes.install(app)
+        self.store.ensure_direct_placement = AsyncMock(return_value=self.placement)
+        async with TestClient(TestServer(app)) as client:
+            res = await client.get("/studio?utm_source=yandex&utm_medium=cpc&utm_campaign=karty",
+                                   headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
+            self.assertEqual(res.status, 302)
+            self.assertEqual(res.headers["Location"], f"/r/{self.pid.hex}/web?to=studio")
+            res = await client.get(res.headers["Location"], headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
+            self.assertEqual(res.status, 302)
+            loc = res.headers["Location"]
+            self.assertTrue(loc.startswith("https://gptstudioai.ru/studio?"), loc)
+            self.assertIn(f"click_id={self.click.hex}", loc)
+            self.assertNotIn("#", loc)   # the fragment is inherited from the original URL by the browser
+            self.store.ensure_direct_placement.reset_mock()
+            res = await client.get(loc[len("https://gptstudioai.ru"):], headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
+            self.assertEqual(res.status, 200)   # already measured: no loop, no second click
+            self.store.ensure_direct_placement.assert_not_awaited()
+            res = await client.get(f"/r/{self.pid.hex}/web?to=//evil.com", allow_redirects=False)
+            self.assertEqual(res.status, 404)
+
     async def test_invalid_placement_or_platform_does_not_record_click(self):
         res = await self.client.get(f"/r/{self.pid.hex}/evil", allow_redirects=False)
         self.assertEqual(res.status, 404)

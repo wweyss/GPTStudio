@@ -995,6 +995,11 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return page("index.html")
 
     async def workspace(request):
+        # an ad click straight to /studio?utm_*#section is measured like one to the landing, then returns here
+        if web_on and getattr(platform, "marketing", None) is not None and not any(k in request.query for k in ("data", "sig", "tok")):
+            redirect = await platform.marketing.direct_web(request)
+            if redirect is not None:
+                return redirect
         return metrika_page("app.html")
 
     async def legacy_app(request):

@@ -127,8 +127,10 @@ class ThemeFilesTests(unittest.TestCase):
         for key in keys:
             self.assertIn(f"['{key}'", admin)
         self.assertEqual(len(re.findall(r'id="thsw"', landing)), 0)  # no theme picker in the landing footer any more
-        self.assertIn("Math.random()*T.length", landing)
-        self.assertIn("Math.random()*THEMES.length", app)
+        for page in (landing, app):  # theme A/B (#310): no random pick, ?theme= / gs_theme decide
+            self.assertIn("gs_theme", page)
+            self.assertNotIn("Math.random()*T.length", page)
+            self.assertNotIn("Math.random()*THEMES.length", page)
 
     def test_palette_tokens_of_the_new_themes(self):
         css = read("themes.css")

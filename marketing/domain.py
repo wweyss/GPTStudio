@@ -128,10 +128,16 @@ def advertising_links(base_url, placement_id):
     return {platform: f"{origin}/r/{code}/{platform}" for platform in PLATFORMS}
 
 
-def redirect_target(base_url, bot_username, platform, placement, click_id):
+# Web landing pages an ad click may continue to (the #fragment is kept by the browser across the 302).
+WEB_DESTINATIONS = {"": "/", "studio": "/studio"}
+
+
+def redirect_target(base_url, bot_username, platform, placement, click_id, destination=""):
     """Allowlisted destination. Never redirect to a link provided by an advertiser."""
     if platform not in PLATFORMS:
         raise ValueError("Неизвестная платформа")
+    if destination not in WEB_DESTINATIONS:
+        raise ValueError("Неизвестная страница")
     origin = site_origin(base_url)
     click = uuid_value(click_id).hex
     if platform == "web":
@@ -144,7 +150,7 @@ def redirect_target(base_url, bot_username, platform, placement, click_id):
             "utm_content": placement.get("utm_content"),
             "utm_term": placement.get("utm_term"),
         }
-        return origin + "/?" + urlencode({k: v for k, v in params.items() if v is not None})
+        return origin + WEB_DESTINATIONS[destination] + "?" + urlencode({k: v for k, v in params.items() if v is not None})
     if not isinstance(bot_username, str) or not re.fullmatch(r"[A-Za-z0-9_]{5,32}", bot_username) or not bot_username.lower().endswith("bot"):
         raise ValueError("Telegram-бот не настроен")
     parameter = "start" if platform == "bot" else "startapp"

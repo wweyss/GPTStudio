@@ -1,4 +1,5 @@
 import asyncio
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -218,6 +219,78 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class AdvisorRulesAndUnpinTests(unittest.IsolatedAsyncioTestCase):
+    async def test_advisor_publishes_the_rules_the_server_enforces(self):
+        import margin_watchdog
+        with mock.patch.object(cp.openrouter_pricing, "get_catalog", return_value={}), mock.patch.object(cp.openrouter_pricing, "get_media_catalog", return_value={}):
+            data = await cp.advisor(FakeDB(), Decimal(90))
+        self.assertEqual(data["rules"], {"net_factor": float(margin_watchdog.TOPUP_NET_FACTOR),
+                                         "min_gross_pct": float(margin_watchdog.LOW_MARGIN_PCT), "max_raise": float(cp.MAX_RAISE)})
+
+    async def test_save_pin_none_removes_only_that_pin(self):
+        saved = {}
+
+        class DB:
+            async def set_setting(self, k, v):
+                saved[k] = v
+        provider_prices.set_pins({"a": 100, "b": 200})
+        try:
+            await provider_prices.save_pin(DB(), "a", None)
+            self.assertEqual((provider_prices.price_pin("a"), provider_prices.price_pin("b")), (None, 200))
+            self.assertEqual(json.loads(saved[provider_prices.PINS_SETTING]), {"b": 200})
+        finally:
+            provider_prices.set_pins({})
+
+
+class ActualMarginTests(unittest.TestCase):
+    def test_gross_from_captured_charges_and_known_costs(self):
+        row = {"n": 4, "credits": 1000, "api_usd": Decimal("1"), "unknown": 0}      # 100 RUB revenue, 1 USD * 90 = 90 RUB cost
+        got = cp.actual_margin(row, Decimal(90))
+        self.assertEqual(got["n"], 4)
+        self.assertAlmostEqual(got["gross"], 10.0, places=6)
+
+    def test_too_few_or_unknown_cost_gives_no_percentage(self):
+        self.assertEqual(cp.actual_margin(None, 90), {"n": 0, "gross": None})
+        self.assertIsNone(cp.actual_margin({"n": 2, "credits": 500, "api_usd": Decimal("0.1"), "unknown": 0}, 90)["gross"])
+        self.assertIsNone(cp.actual_margin({"n": 5, "credits": 500, "api_usd": Decimal("0.1"), "unknown": 1}, 90)["gross"])   # never counted as a zero cost
+
+
+class RevertTests(ApplyTests):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.log = []
+
+        async def history(key, limit=5):
+            return [{"id": i, "details": d} for i, (_, action, k, d) in reversed(list(enumerate(self.db.audits, 1)))
+                    if k == key and action in ("competitor_price_apply", "price_unpin", "price_revert")][:limit]
+        self.db.price_history = history
+
+    async def revert(self, audit_id):
+        with mock.patch.object(cp.openrouter_pricing, "get_catalog", return_value={}), mock.patch.object(cp.openrouter_pricing, "get_media_catalog", return_value={}):
+            return await cp.revert_price(self.db, 7, self.spec.key, audit_id, self.cbr)
+
+    async def test_latest_change_can_be_undone_and_is_audited(self):
+        target = self.formula + 3
+        if target > self.q.credits * 3:
+            self.skipTest("model too cheap for the 3x guard")
+        await self.apply(target)
+        self.assertEqual(provider_prices.price_pin(self.spec.key), target)
+        got = await self.revert(1)
+        self.assertTrue(got["ok"], got)
+        self.assertIsNone(provider_prices.price_pin(self.spec.key))
+        self.assertEqual(self.db.audits[-1][1], "price_revert")
+
+    async def test_only_the_latest_entry_is_accepted(self):
+        target = self.formula + 3
+        if target > self.q.credits * 3:
+            self.skipTest("model too cheap for the 3x guard")
+        await self.apply(target)
+        await self.apply(self.formula + 4)
+        got = await self.revert(1)                       # the first entry is no longer the latest
+        self.assertFalse(got["ok"])
+        self.assertEqual(provider_prices.price_pin(self.spec.key), self.formula + 4)
+
+
 class FetchRedirectTests(unittest.IsolatedAsyncioTestCase):
     class _Resp:
         def __init__(self, status, headers=None, body=b"ok"):
@@ -225,8 +298,9 @@ class FetchRedirectTests(unittest.IsolatedAsyncioTestCase):
             self.content = self
             self._b = body
 
-        async def read(self, n):
-            return self._b
+        async def iter_chunked(self, n):
+            for i in range(0, len(self._b), 3):   # several small chunks: the whole body must be read, not just the first one
+                yield self._b[i:i + 3]
 
         charset = "utf-8"
 

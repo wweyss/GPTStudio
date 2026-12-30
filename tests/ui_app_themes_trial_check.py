@@ -88,7 +88,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if bare == "/api/auth/me":
             return self.send(200, me())
         if bare == "/api/public/theme-config":
-            return self.send(200, {"ok": True, "auto_split": STATE["auto_split"]})
+            return self.send(200, {"ok": True, "auto_split": STATE["auto_split"], "arms": ["platinum", "titanium", "sapphire", "aqua"]})
         if bare.startswith("/api/miniapp/catalog"):
             return self.send(200, catalog())
         if bare.startswith("/api/auth/methods"):

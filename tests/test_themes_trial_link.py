@@ -10,6 +10,7 @@ from PIL import Image
 
 import cbr_rate
 import database
+import models_catalog as mc
 import pricing
 import watermark
 from test_admin_trends_refs import AdminTrendCase
@@ -148,6 +149,16 @@ class ThemeCase(AdminTrendCase):
         return {"visitor_id": "visitor-123456", "theme": "indigo", "event": "view", **over}
 
 
+class TopupExamplesTests(unittest.TestCase):
+    def test_chat_example_is_a_current_flagship_not_deepseek(self):
+        import web_platform
+        keys = [k for k, _ in web_platform.WebPlatform.TOPUP_EXAMPLE_SLOTS]
+        labels = " ".join(label for _, label in web_platform.WebPlatform.TOPUP_EXAMPLE_SLOTS)
+        self.assertIn("sonnet56", keys)
+        self.assertNotIn("DeepSeek", labels)
+        self.assertTrue(all(k in mc.ALL for k in keys))   # every example is a real catalog slot priced by the live quote()
+
+
 class ThemeEventTests(ThemeCase):
     async def test_view_and_switch_are_stored_anonymously(self):
         for event in ("view", "switch"):
@@ -167,6 +178,30 @@ class ThemeEventTests(ThemeCase):
         await self.client.post("/api/web/theme-event", json=self.body(event="active"), headers=ORIGIN)
         self.assertEqual(len(self.db.theme_active), 1)
 
+    async def test_staff_account_does_not_skew_the_experiment(self):
+        with mock.patch.dict(os.environ, ADMIN):
+            self.db.tg[self.uid] = 777                          # an ADMIN_IDS account
+            r = await self.client.post("/api/web/theme-event", json=self.body(event="active", theme="burgundy"), headers=ORIGIN)
+            self.assertEqual(r.status, 200)
+        self.assertEqual(self.db.theme_active, [])
+
+    async def test_config_serves_the_split_arms(self):
+        cfg = await (await self.client.get("/api/public/theme-config")).json()
+        self.assertEqual(cfg["arms"], self.platform.wave_arms())
+        self.assertEqual(len(cfg["arms"]), 4)
+        from datetime import datetime, timedelta, timezone
+        seen = set()
+        for w in range(1, 53, 1):
+            wave = self.platform.wave_arms(datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(weeks=w))
+            self.assertEqual((wave[0], len(set(wave))), ("platinum", 4))
+            seen.update(wave)
+        from database import THEMES
+        self.assertEqual(seen, set(THEMES) - {"default"})   # over a year every theme gets a wave
+        self.db.settings["theme_split_arms"] = "aqua, bogus, aqua, ruby"       # unknown names and repeats are dropped
+        self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["arms"], ["aqua", "ruby"])
+        self.db.settings["theme_split_arms"] = "aqua"                          # fewer than two arms is no experiment: back to the default set
+        self.assertEqual(len((await (await self.client.get("/api/public/theme-config")).json())["arms"]), 4)
+
     async def test_bad_input_is_rejected(self):
         for bad in (self.body(theme="neon"), self.body(event="purchase"), self.body(visitor_id="x"), self.body(visitor_id="a b c d e f g h"),
                     self.body(visitor_id="é" * 12), {"theme": "indigo", "event": "view"}):
@@ -182,8 +217,8 @@ class ThemeEventTests(ThemeCase):
         self.assertEqual(codes.count(200), self.platform.THEME_EVENTS_PER_HOUR)
         self.assertEqual(codes[-1], 429)
 
-    async def test_config_default_is_off_and_toggle_is_admin_only(self):
-        self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["auto_split"], False)
+    async def test_config_default_is_on_and_toggle_is_admin_only(self):
+        self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["auto_split"], True)
         with mock.patch.dict(os.environ, ADMIN):
             self.db.tg[self.uid] = 5
             h = await self.hdr_csrf()
@@ -226,7 +261,7 @@ class ThemeEventTests(ThemeCase):
             self.assertEqual(r.status, 400)
         self.assertEqual(len(database.THEMES), 12)
         js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "admin_panel.js"), encoding="utf-8").read()
-        self.assertIn("между 12 темами: ≈8,3% на каждую", js)
+        self.assertIn("между 4 группами", js)
         self.assertNotIn("33% / 33% / 33%", js)
         self.assertIn("h['Content-Type']='application/json'", js)
 

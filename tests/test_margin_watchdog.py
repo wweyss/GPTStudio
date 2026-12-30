@@ -49,7 +49,7 @@ class MarginMathTests(unittest.TestCase):
             self.assertIsNone(row["api_cost_rub"])
             self.assertIsNone(row["gross_margin_pct"])
         free = evaluate(operation(credits_charged=0, api_usd=Decimal(".01")), Decimal(100))
-        self.assertEqual(free["anomalies"], ["loss"])
+        self.assertEqual(free["anomalies"], [])  # free generation: acquisition cost, not a loss
         self.assertIsNone(free["gross_margin_pct"])
         self.assertEqual(free["net_profit_rub"], Decimal(-1))
 

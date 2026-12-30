@@ -227,6 +227,8 @@ class MarketingRoutes:
             query = self.referral_query(request)
             if rb := vk_click_id(request.query):
                 query["rb_clickid"] = rb
+            if request.path.rstrip("/") == "/studio":
+                query = {"to": "studio", **query}   # come back to the studio, not the landing; the #section is kept by the browser
             return web.Response(status=302, headers={**HEADERS, "Location":
                 f"/r/{placement_id.hex}/web" + ("?" + urlencode(query) if query else "")})
         except ValueError:
@@ -241,6 +243,7 @@ class MarketingRoutes:
         try:
             placement_id = uuid_value(request.match_info["placement_id"])
             platform = request.match_info["platform"]
+            destination = request.query.get("to", "")
             suspect = suspected_automation(request.headers)
             browser_id = None
             if not suspect:
@@ -256,11 +259,11 @@ class MarketingRoutes:
                 if placement is None:
                     raise web.HTTPNotFound(headers=HEADERS)
                 # Validate the configured destination before inserting a click.
-                redirect_target(self.base_url, self.bot_username, platform, placement, uuid4())
+                redirect_target(self.base_url, self.bot_username, platform, placement, uuid4(), destination)
                 rb = None if suspect else vk_click_id(request.query)
                 click = await self.store.record_click(conn, placement_id, platform, browser_id, suspect,
                                                       **({"rb_clickid": rb} if rb else {}))
-                target = redirect_target(self.base_url, self.bot_username, platform, placement, click["id"])
+                target = redirect_target(self.base_url, self.bot_username, platform, placement, click["id"], destination)
                 if uid is not None:
                     # Verified existing session: immediately retain the last touch.
                     try:
