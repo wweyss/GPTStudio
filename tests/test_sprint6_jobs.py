@@ -590,3 +590,56 @@ class LocalCutoutJobTests(JobCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReconcileHardeningTests(unittest.TestCase):
+    def test_label_unknown_slot(self):
+        import web_jobs as wj
+        self.assertEqual(wj.WebJobs.label(None, {"action": "generate"}), "AI")
+
+    def test_stale_running_goes_to_review_not_refund(self):
+        import asyncio, datetime, web_jobs as wj
+        now = datetime.datetime.now(datetime.timezone.utc)
+        calls = []
+
+        class Db:
+            async def unfinished_jobs(self):
+                return [{"id": "j1", "status": "running", "created_at": now - datetime.timedelta(hours=9), "updated_at": now - datetime.timedelta(hours=8)},
+                        {"id": "j2", "status": "running", "created_at": now, "updated_at": now}]
+
+            async def mark_reconciliation(self, jid, err):
+                calls.append((jid, err))
+
+        jobs = wj.WebJobs.__new__(wj.WebJobs)
+        jobs.db = Db()
+        self.assertEqual(asyncio.run(jobs.reconcile(now)), 1)
+        self.assertEqual(calls[0][0], "j1")
+        self.assertTrue(calls[0][1].startswith(wj.NEEDS_REVIEW))
+
+    def test_final_result_retries_settlement(self):
+        import asyncio, datetime, web_jobs as wj
+        now = datetime.datetime.now(datetime.timezone.utc)
+        seen = []
+        jobs = wj.WebJobs.__new__(wj.WebJobs)
+
+        class Db:
+            async def unfinished_jobs(self):
+                return [{"id": "j", "status": "reconciliation", "result": {"final": 5}, "created_at": now, "updated_at": now}]
+
+        async def settle(job, stored, api=None):
+            seen.append(stored)
+            return True
+        jobs.db, jobs._settle = Db(), settle
+        self.assertEqual(asyncio.run(jobs.reconcile(now)), 1)
+        self.assertEqual(seen, [{"final": 5}])
+
+    def test_trial_without_ip_is_refused(self):
+        import asyncio, web_jobs as wj
+
+        class Db:
+            async def trial_identity(self, uid): return "k"
+            async def has_paid(self, uid): return False
+            async def claim_trial(self, *a): raise AssertionError("must not claim")
+        jobs = wj.WebJobs.__new__(wj.WebJobs)
+        jobs.db = Db()
+        self.assertIsNone(asyncio.run(jobs._claim_trial(1, {})))
