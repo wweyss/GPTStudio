@@ -14,7 +14,7 @@
 - **Бренд**: исходный прозрачный SVG — `brand/gptstudio-logo.svg` (публичный `/gptstudio-logo.svg`). `python scripts/sync_gptstudio_logo.py` синхронизирует встроенные SVG с отдельными ID для шапки и сайдбара, favicon и зеркала Mini App (`docs/index.html`, `docs/themes.css`, `docs/favicon.svg`). Три цветовых стопа используют существующие `--ac-hi/mid/lo`. `social-preview-v3.jpg` — утверждённое статичное изображение для OG/Twitter и аватарки Telegram; прежний URL v2 оставлен доступным. `brand_assets.sync_bot_avatar` при запуске в фоновой задаче меняет фотографию именно подключённого бота один раз на SHA-256 изображения (ключ `brand_avatar_sha256:<bot_id>` в существующей `app_settings`); при ошибке не блокирует polling, повторяет при следующем запуске. Настройки тем отдельных пользователей не меняют общую аватарку Telegram.
 
 ## 2. БД и биллинг
-БД — **PostgreSQL** (`postgresql+asyncpg://`), не SQLite. Основные таблицы:
+БД — **PostgreSQL** (`postgresql+asyncpg://`), не SQLite. Для локальных тестов — одноразовый сервер `scripts/local_test_db.sh` (см. AGENTS.md), миграции `alembic upgrade head` применяет скрипт. Основные таблицы:
 - `users`, `auth_identities`, `auth_challenges`, `web_sessions` — аккаунты и вход;
 - `wallets` — `paid_credits` + `bonus_credits` (+ истекающие бонусы), `ledger` — журнал операций;
 - `generation_jobs` (+ `generation_subjobs`) — устойчивые задачи; `payment_intents` — оплаты, Stars;
