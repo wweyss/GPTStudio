@@ -53,6 +53,14 @@ class MarketingDomainTests(unittest.TestCase):
         self.assertEqual(parse_qs(p.query)["utm_campaign"], ["Новый год"])
         self.assertEqual(parse_qs(p.query)["click_id"], [self.click.hex])
 
+    def test_web_destination_is_allowlisted(self):
+        url = redirect_target("https://gptstudioai.ru", "", "web", self.placement, self.click, "studio")
+        self.assertEqual(urlsplit(url).path, "/studio")
+        self.assertEqual(urlsplit(redirect_target("https://gptstudioai.ru", "", "web", self.placement, self.click)).path, "/")
+        for bad in ("//evil.com", "https://evil.com", "/admin", "app"):
+            with self.subTest(to=bad), self.assertRaises(ValueError):
+                redirect_target("https://gptstudioai.ru", "", "web", self.placement, self.click, bad)
+
     def test_telegram_targets_and_parser(self):
         for platform, parameter in (("bot", "start"), ("miniapp", "startapp")):
             url = redirect_target("https://gptstudioai.ru", "GPTStudioBot", platform, self.placement, self.click)

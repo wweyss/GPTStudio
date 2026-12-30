@@ -1432,6 +1432,8 @@ class WebPlatform(AdminMixin):
                 raw = split_error(row.get("error"))[1].strip() or (row.get("error") or "").strip() or "(техническая причина не сохранена)"
                 await self.db.add_error_report(uid, job_id, row["model_slot"], raw, " ".join((row["prompt"] or "").split())[:1000])
                 return reply(200, {"ok": True})
+        if job_review and (known := await self.db.open_job_review(uid, job_id)) is not None:
+            return reply(200, {"ok": True, "id": int(known), "duplicate": True})   # already with support: no second ticket, no second notice
         who = f"u{uid}" if uid is not None else "ip:" + wa.ip_hash(client_ip(request), self.config.session_secret)
         now, (limit, window) = asyncio.get_running_loop().time(), self.SUPPORT_LIMIT
         recent = [t for t in self._support_log.get(who, []) if now - t < window]

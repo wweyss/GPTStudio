@@ -5353,7 +5353,7 @@ function tourSeen(){try{return localStorage.getItem(TOUR_KEY)==='1'}catch(e){ret
 async function startTour(){if(tourOn)return;tourOn=true;
  const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
  const needStudio=()=>!document.querySelector('.umodes')||!document.querySelector('#st-model')||!document.querySelector('.enhtog,.ucomp-bar');
- if(needStudio()){const h=location.hash.slice(1).split('?')[0];if(h==='voice'){tourOn=false;return}if(h!=='images'&&h!=='video'){state.lastKey='images';location.hash='#images'}}
+ if(needStudio()){const h=location.hash.slice(1).split('?')[0];if(h==='voice'||/[?&]utm_source=/.test(location.search)&&h&&h!=='studio'){tourOn=false;return}if(h!=='images'&&h!=='video'){state.lastKey='images';location.hash='#images'}}
  for(let i=0;i<30&&needStudio();i++)await wait(100);
  if(needStudio()){tourOn=false;return}
  const root=el('div',{className:'tour',role:'dialog','aria-modal':'true','aria-label':'Гид по студии'}),ring=el('div',{className:'tour-ring'}),card=el('div',{className:'tour-card'});
