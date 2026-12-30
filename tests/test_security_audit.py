@@ -242,9 +242,11 @@ class RefundLedgerTests(unittest.IsolatedAsyncioTestCase):
     async def test_partial_then_full_refund_once_each_with_referral_revoked(self):
         first = await self.db.refund_yookassa_payment("pay-12345678", "rf-1", 4000)
         self.assertEqual((first["debited"], first["deficit"]), (400, 0))
-        self.assertTrue(first["referral_revoked"]["referrer"])
+        self.assertEqual(first["referral_revoked"], {"referrer": 0, "user": 0})   # a partial refund never takes the referral bonus back
         self.assertFalse((await self.db.refund_yookassa_payment("pay-12345678", "rf-1", 4000))["done"])
-        self.assertEqual((await self.db.refund_yookassa_payment("pay-12345678", "rf-2", 6000))["debited"], 600)
+        last = await self.db.refund_yookassa_payment("pay-12345678", "rf-2", 6000)   # the refund that completes the payment revokes it, once
+        self.assertEqual(last["debited"], 600)
+        self.assertTrue(last["referral_revoked"]["referrer"])
         self.assertEqual((await self.db.balances(7))["paid_credits"], 0)
 
     async def test_net_deposit_ignores_grants_and_fully_refunded_payments(self):

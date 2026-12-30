@@ -128,6 +128,22 @@ class MarketingWebTests(unittest.IsolatedAsyncioTestCase):
             res = await client.get("/?utm_source=yandex", headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
             self.assertEqual(res.status, 200)
 
+    async def test_flood_of_random_sources_never_reaches_storage_but_real_direct_does(self):
+        app = web.Application()
+        routes = MarketingRoutes(Engine(), None, "https://gptstudioai.ru", "GPTStudioBot", store=self.store)
+
+        async def landing(request):
+            return await routes.direct_web(request) or web.Response(text="landing")
+        app.router.add_get("/", landing)
+        self.store.ensure_direct_placement = AsyncMock(return_value=self.placement)
+        async with TestClient(TestServer(app)) as client:
+            for i in range(20):
+                res = await client.get(f"/?utm_source=rnd{i}&utm_campaign=x{i}", headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
+                self.assertEqual(res.status, 200)
+            self.store.ensure_direct_placement.assert_not_awaited()
+            res = await client.get("/?utm_source=yandex&utm_medium=cpc&utm_campaign=718161297", headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
+            self.assertEqual(res.status, 302)
+
     async def test_vk_click_reaches_storage_without_leaking_to_final_destination(self):
         routes = MarketingRoutes(Engine(), None, "https://gptstudioai.ru", "GPTStudioBot", store=self.store)
         app = web.Application()

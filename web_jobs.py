@@ -50,6 +50,8 @@ FAST_WORKERS = _fast_workers()   # text / single photos: never wait behind video
 HEAVY_WORKERS = 2         # video (also chained 20/30/60 s), music, photo batches: bounded RAM / disk / ffmpeg pressure
 POLL_SECONDS = 5.0        # DB poll when no wake-up hint arrived (missed hint, restart)
 RECONCILE_EVERY = 300.0
+RUNNING_STALE_AGE = 6 * 3600   # a 'running' job untouched this long lost its worker (an exception escaped): moved to manual review, never refunded blindly
+TRIAL_MAX_USD = Decimal("0.10")   # fallback ceiling of the free trial (it reserves nothing)
 RECONCILE_MAX_AGE = 2 * 3600   # an unknown outcome unresolved for this long is settled (finished video parts) or refunded
 MIN_SEGMENT_SECONDS = 1.0
 TRIAL_MODEL = "flux"         # the light image model of the free watermarked trial (Nano Banana Lite)
@@ -106,8 +108,8 @@ def pack_error(user_text, raw=""):
 def split_error(stored):
     user, _, raw = (stored or "").partition(RAW_SEP)
     return user, raw
-# Hard ceilings per provider call (slightly above the provider's own timeouts): a hung call is cancelled and the reservation refunded.
-# Live generations are awaited up to 30 minutes (provider may still finish and bill); past it the job goes to manual review, never an automatic refund.
+# Hard ceilings per provider call (slightly above the provider's own timeouts).
+# A timeout never refunds: the provider may still finish and bill, so the job goes to manual review (needs_review) with its reserve held.
 LIVE_WAIT = 1800
 JOB_TIMEOUTS = {"text": 330, "image": 600, "edit": 600, "video": LIVE_WAIT, "music": 600, "voice": 600}   # video keeps 30 min
 NEEDS_REVIEW = "needs_review"
@@ -276,8 +278,21 @@ class WebJobs:
         now = now or datetime.datetime.now(datetime.timezone.utc)
         touched = 0
         for job in await self.db.unfinished_jobs():
-            if job["status"] != "reconciliation" or (isinstance(job.get("result"), dict) and "final" in job["result"]):
+            if job["status"] == "running":
+                stamp = job.get("updated_at") or job["created_at"]
+                if (now - stamp).total_seconds() > RUNNING_STALE_AGE:
+                    log.error("job %s stuck in 'running' for hours: moved to manual review (no refund)", job["id"])
+                    await self.db.mark_reconciliation(job["id"], pack_error(NEEDS_REVIEW, "stale running job"))
+                    touched += 1
                 continue
+            if job["status"] != "reconciliation":
+                continue
+            if isinstance(job.get("result"), dict) and "final" in job["result"]:
+                if await self._settle(job, dict(job["result"])):   # the provider result is stored: only the capture is retried (idempotent)
+                    touched += 1
+                continue
+            if (job.get("error") or "").startswith(NEEDS_REVIEW) and (now - (job.get("updated_at") or job["created_at"])).total_seconds() > RECONCILE_MAX_AGE:
+                log.error("job %s waits for manual review since %s (reserve held)", job["id"], job.get("updated_at") or job["created_at"])
             old = (now - job["created_at"]).total_seconds() > RECONCILE_MAX_AGE
             if self._resumable(job) and not old:
                 if await self.db.resume_job(job["id"]):
@@ -568,7 +583,9 @@ class WebJobs:
         if key is None or await self.db.has_paid(uid):
             return None
         ip = form.get("_ip") or ""
-        ip_hash = hashlib.sha256(("trial:" + ip).encode()).hexdigest()[:40] if ip else None
+        if not ip:   # the per-IP cap cannot be applied: no free trial rather than an uncapped one
+            return None
+        ip_hash = hashlib.sha256(("trial:" + ip).encode()).hexdigest()[:40]
         state = await self.db.claim_trial(uid, key, ip_hash)
         if state == "ok":
             return True
@@ -655,6 +672,8 @@ class WebJobs:
     def label(spec, form):
         if form["action"] in reel.ACTIONS:
             return reel.label(form)
+        if spec is None:
+            return "AI"
         if form["action"] == "photo_edit":
             steps = mc.parse_edit_chain(form["edit_preset"]) or [form["edit_preset"]]
             return f"Фоторедактор · {spec.title} · " + " + ".join(mc.BROWSER_EDIT_ACTIONS[k][0] for k in steps if k in mc.BROWSER_EDIT_ACTIONS)
@@ -740,6 +759,8 @@ class WebJobs:
                         holder["max_usd"] = Decimal(held) * NET_RUB_PER_CREDIT / Decimal(str(await mc.get_usd_rub()))
                 except Exception:
                     log.warning("fallback ceiling unavailable: only operator-verified link costs are enforced")
+                if not held and params.get("trial"):   # the free trial reserves nothing, yet a fallback must not cost more than a light image
+                    holder["max_usd"] = TRIAL_MAX_USD
                 PROVIDER_USED.set(holder)   # the provider layers record the link that really served the job (a fallback included)
                 result = await asyncio.wait_for(self._provide(job, spec, q, params), self._timeout(job, spec))
                 result["provider"], result["fallback"] = holder.get("provider"), bool(holder.get("fallback"))

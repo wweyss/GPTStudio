@@ -10,6 +10,7 @@ from sqlalchemy import text
 from .domain import (DIRECT_PLATFORM_NAME, EVENT_TYPES, PLATFORMS, PlacementInput, aware_datetime,
                      required_text, uuid_value)
 
+DIRECT_PLACEMENT_HOURLY_LIMIT = 60   # new auto placements per hour: a flood is slowed, known placements are always matched first
 DIRECT_PLACEMENT_LIMIT = 500   # auto-created placements: a flood of random UTM values cannot grow the tables without bound
 
 
@@ -123,6 +124,10 @@ class MarketingStore:
                 return found
         created = (await _query(conn, "SELECT count(*) FROM marketing_placements WHERE platform_name=:n", n=DIRECT_PLATFORM_NAME)).scalar_one()
         if created >= DIRECT_PLACEMENT_LIMIT:
+            return None
+        recent = (await _query(conn, "SELECT count(*) FROM marketing_placements WHERE platform_name=:n AND created_at >= now() - interval '1 hour'",
+                               n=DIRECT_PLATFORM_NAME)).scalar_one()
+        if recent >= DIRECT_PLACEMENT_HOURLY_LIMIT:
             return None
         if campaign_id is None:
             campaign_id = _mapping(await _query(conn, "INSERT INTO marketing_campaigns(id, name) VALUES (:id, :name) RETURNING id",

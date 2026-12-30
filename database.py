@@ -27,6 +27,7 @@ THEME_ALIASES = {"luxury": "burgundy"}  # retired theme -> its replacement
 TRIAL_IP_LIMIT = 2    # free trials per IP hash per TRIAL_IP_DAYS
 TRIAL_IP_DAYS = 30
 TRIAL_PROVIDERS = ("telegram", "google", "yandex")   # only real, provider-verified identities may take the free trial (never e-mail)
+REFERRAL_MIN_RUB = 50.0   # a payment below this does not trigger the referral reward (it stays available for the next one)
 REFERRAL_BONUS = 20   # Per side, paid after the invitee's first successful payment.
 BONUS_TTL_DAYS = 30   # Lifetime of promotional bonus_credits (referral / top-up). Welcome and gift bonuses never expire.
 
@@ -260,10 +261,15 @@ class Database:
         await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:u, :a, :r)", u=user_id, a=-take, r=reason)
         return take
 
-    async def _revoke_referral_bonus(self, conn, user_id, charge_id):
-        """The refunded payment was the first one of a referred user and paid REFERRAL_BONUS to both sides: take the bonus back
+    async def _revoke_referral_bonus(self, conn, user_id, charge_id, *, full=True):
+        """Rule: the bonus is revoked only when the first payment is refunded IN FULL (full=True). A partial refund never
+        takes it back (it would let a tiny refund wipe the whole bonus); a later refund that completes the payment
+        revokes it. Idempotent per charge (_revoke_bonus journals once per reason, never below zero).
+        The refunded payment was the first one of a referred user and paid REFERRAL_BONUS to both sides: take the bonus back
         (idempotent, never below zero, journaled in the ledger). -> {'referrer': taken, 'user': taken}."""
         out = {"referrer": 0, "user": 0}
+        if not full:
+            return out
         first = (await query(conn, "SELECT MIN(id) FROM ledger WHERE user_id=:u AND charge_id IS NOT NULL", u=user_id)).scalar_one_or_none()
         this = (await query(conn, "SELECT id FROM ledger WHERE user_id=:u AND charge_id=:c", u=user_id, c=charge_id)).scalar_one_or_none()
         user = (await query(conn, "SELECT referrer_id, referral_rewarded_at FROM users WHERE user_id=:u", u=user_id)).one_or_none()
@@ -389,7 +395,11 @@ class Database:
                 if (intent is None or intent["provider"] != provider or intent["user_id"] != user_id or intent["credits"] != credits or intent["amount_minor"] != stars
                         or intent["currency"] != currency or (intent["status"] not in ("created", "pending", "paid")
                             and not (provider == "telegram_stars" and intent["external_id"]
-                                     and intent["status"] in ("refunded", "reconciliation")))):
+                                     and intent["status"] in ("refunded", "reconciliation"))
+                            # a paid YooKassa payment on an intent we marked failed/cancelled (timeout / racing events):
+                            # credit only when the frozen external id IS this payment; the ledger charge_id stays the idempotency guard
+                            and not (provider == "yookassa" and intent["external_id"] and charge_id == f"yk:{intent['external_id']}"
+                                     and intent["status"] in ("failed", "cancelled")))):
                     raise PaymentMismatch("payment does not match its invoice")
             if wallet is None:
                 return PaymentResult(False)
@@ -420,14 +430,17 @@ class Database:
             elif intent_id is not None:
                 await query(conn, "UPDATE payment_intents SET status='paid', external_id=COALESCE(external_id, :c), paid_at=now(), updated_at=now() "
                                   "WHERE id=CAST(:i AS UUID)", c=charge_id, i=str(intent_id))
+            # Anti-farming: the reward needs a real payment (>= REFERRAL_MIN_RUB) and never pays a self-referral.
+            paid_rub = float(stars) * float(pricing.star_rub_rate(cbr_rate.last_known())) if currency == "XTR" else float(stars) / 100 if currency == "RUB" else 0.0
             referrer = (await query(conn, """
                 UPDATE users SET referral_rewarded_at=now()
-                WHERE user_id=:uid AND referrer_id IS NOT NULL AND referral_rewarded_at IS NULL RETURNING referrer_id
-            """, uid=user_id)).scalar_one_or_none()
+                WHERE user_id=:uid AND referrer_id IS NOT NULL AND referrer_id<>user_id AND referral_rewarded_at IS NULL
+                  AND CAST(:paid AS float) >= CAST(:minpay AS float) RETURNING referrer_id
+            """, uid=user_id, paid=paid_rub, minpay=REFERRAL_MIN_RUB)).scalar_one_or_none()
             if referrer is not None:
                 await self._grant_bonus(conn, referrer, REFERRAL_BONUS, f"Бонус за приглашённого друга (ID {user_id})")
                 await self._grant_bonus(conn, user_id, REFERRAL_BONUS, "Бонус за первую оплату по приглашению")
-            rub = float(stars) * float(pricing.star_rub_rate(cbr_rate.last_known())) if currency == "XTR" else float(stars) / 100 if currency == "RUB" else 0.0
+            rub = paid_rub
             await self._theme_payment(conn, user_id, rub)
             return PaymentResult(True, referrer)
 
@@ -1831,7 +1844,8 @@ class Database:
     # ------------------------------------------------------------------ Sprint 6: durable browser generation jobs
     JOB_COLUMNS = ("id, user_id, request_id, fingerprint, action, model_slot, actual_model, prompt, params, status, "
                    "reservation_ledger_id, reserved_paid, reserved_bonus, reserved_bonus_exp, reserved_bonus_exp_at, charged_credits, refunded, "
-                   "result, error, progress, provider_task_id, created_at")
+                   "result, error, progress, provider_task_id, created_at, updated_at")
+    REVIEW_FREES_SLOT_HOURS = 6  # a needs_review job older than this stops counting toward MAX_ACTIVE_JOBS (its reserve stays held)
     QUEUE_LIMIT = 50  # queued web jobs (PostgreSQL is the queue): new submissions are refused BEFORE credits are reserved
     MAX_ACTIVE_JOBS = max(1, int(os.getenv("MAX_USER_CONCURRENT_JOBS", "4") or 4)) if os.getenv("MAX_USER_CONCURRENT_JOBS", "4").strip().isdigit() else 4
 
@@ -1846,8 +1860,9 @@ class Database:
                                uid=user_id, rid=job["request_id"])).mappings().one_or_none()
             if old is not None:
                 return ("existing", dict(old)) if old["fingerprint"] == job["fingerprint"] else ("conflict", None)
-            active = (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:uid AND status IN ('queued','running','reconciliation')",
-                                  uid=user_id)).scalar_one()
+            active = (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:uid AND (status IN ('queued','running') OR (status='reconciliation' "
+                                  "AND NOT (error LIKE 'needs_review%' AND updated_at < now() - make_interval(hours => :h))))",
+                                  uid=user_id, h=self.REVIEW_FREES_SLOT_HOURS)).scalar_one()
             if active >= self.MAX_ACTIVE_JOBS:
                 return "busy", None
             if (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE status='queued'")).scalar_one() >= self.QUEUE_LIMIT:
@@ -2190,6 +2205,12 @@ class Database:
             await query(conn, "UPDATE payment_intents SET status=:s, note=COALESCE(:n, note), updated_at=now() "
                               "WHERE id=CAST(:i AS UUID) AND status IN ('created','pending')", s=status, n=note, i=str(intent_id))
 
+    async def intent_reconciliation(self, intent_id, note):
+        """A paid payment hit a failed/cancelled intent that cannot be matched safely: flag it for a manual decision (no credit)."""
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET status='reconciliation', note=:n, updated_at=now() "
+                              "WHERE id=CAST(:i AS UUID) AND status IN ('failed','cancelled')", n=note, i=str(intent_id))
+
     async def payment_intent(self, intent_id):
         try:
             import uuid
@@ -2298,13 +2319,14 @@ class Database:
                 review=review, i=intent["id"])
             if review:
                 logging.warning("YooKassa refund requires manual reconciliation for intent %s", intent["id"])
-            revoked = await self._revoke_referral_bonus(conn, payer, charge_id)
+            revoked = await self._revoke_referral_bonus(conn, payer, charge_id, full=cumulative >= total)
             return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
     # ------------------------------------------------------------------ self-employed (NPD) receipts for YooKassa top-ups
-    _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts, receipt_email, note"
-    _MAIL_TODO = ("(receipt_status='pending' OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND (receipt_next_at IS NOT NULL "
-                  "OR (receipt_email IS NOT NULL AND receipt_attempts < 8))))")   # 8 = nalog_receipts.MAX_ATTEMPTS
+    _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts, receipt_email, note, external_id"
+    _FULLY_REFUNDED = ("(amount_minor > 0 AND COALESCE((SELECT SUM((e->>'minor')::bigint) FROM jsonb_array_elements(refund_events) e), 0) >= amount_minor)")
+    _MAIL_TODO = (f"((receipt_status='pending' AND NOT {_FULLY_REFUNDED}) OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND (receipt_next_at IS NOT NULL "
+                  "OR (receipt_email IS NOT NULL AND receipt_attempts < 8)))))")   # 8 = nalog_receipts.MAX_ATTEMPTS
 
     async def receipt_enqueue(self, intent_id):
         """Mark a credited RUB YooKassa intent `pending` exactly once (a repeated webhook finds receipt_status set). True = this call did it."""
@@ -2316,6 +2338,9 @@ class Database:
     async def receipt_claim(self, intent_id, lease_seconds):
         """Take a short lease on a due receipt (attempt+1, next try after the lease): the webhook task and the loop never issue the same one twice."""
         async with self.engine.begin() as conn:
+            # a fully refunded payment never gets a receipt: retire a not-yet-issued one instead of issuing it
+            await query(conn, f"UPDATE payment_intents SET receipt_status='cancelled', receipt_next_at=NULL, updated_at=now() "
+                              f"WHERE id=CAST(:i AS UUID) AND receipt_status='pending' AND receipt_uuid IS NULL AND {self._FULLY_REFUNDED}", i=str(intent_id))
             row = (await query(conn, f"""UPDATE payment_intents SET receipt_attempts=receipt_attempts+1,
                        receipt_next_at=now() + make_interval(secs => :s), updated_at=now()
                     WHERE id=CAST(:i AS UUID) AND {self._MAIL_TODO}
@@ -2367,7 +2392,7 @@ class Database:
         """The issued receipt of a fully refunded YooKassa payment, or None (not issued / still partly paid / already cancelled)."""
         async with self.engine.connect() as conn:
             row = (await query(conn, "SELECT id, receipt_uuid, paid_at FROM payment_intents WHERE provider='yookassa' AND external_id=:e "
-                                     "AND status='refunded' AND receipt_status='issued' AND receipt_uuid IS NOT NULL", e=str(payment_id))).mappings().one_or_none()
+                                     f"AND {self._FULLY_REFUNDED} AND receipt_status='issued' AND receipt_uuid IS NOT NULL", e=str(payment_id))).mappings().one_or_none()
         return dict(row) if row else None
 
     async def receipt_cancelled(self, intent_id):
@@ -2838,11 +2863,11 @@ class Database:
                                   WHERE r.channel='chat' AND {where}""", **params)
 
     async def claim_visitor_chats(self, visitor_hash, user_id):
-        """A visitor signed in: their pre-login chat threads now belong to the account (the visitor hash is cleared). Returns the number moved."""
+        """A visitor signed in: their pre-login chat threads (used within the last 2 hours; older ones stay unclaimed, so a shared computer does not leak them) now belong to the account (the visitor hash is cleared). Returns the number moved."""
         if not visitor_hash or user_id is None:
             return 0
         async with self.engine.begin() as conn:
-            return (await query(conn, "UPDATE support_requests SET user_id=:u, visitor_hash=NULL WHERE channel='chat' AND user_id IS NULL AND visitor_hash=:v",
+            return (await query(conn, "UPDATE support_requests SET user_id=:u, visitor_hash=NULL WHERE channel='chat' AND user_id IS NULL AND visitor_hash=:v AND COALESCE(last_message_at, created_at) >= now() - interval '2 hours'",
                                 u=int(user_id), v=str(visitor_hash))).rowcount or 0
 
     async def support_attachments(self, request_id):

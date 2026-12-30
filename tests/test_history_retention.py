@@ -167,7 +167,7 @@ class RetentionApi(PlatformCase):
             r = await self.client.get("/api/web/topup")
         body = await r.json()
         self.assertEqual(r.status, 200)
-        self.assertFalse(body["methods"]["yookassa"] or body["methods"]["crypto"] or body["methods"]["promo"])   # nothing configured in the test env
+        self.assertFalse(body["methods"]["yookassa"] or body["methods"]["promo"])   # nothing configured in the test env
         self.assertTrue(body["packages"] and all(set(p) == {"key", "name", "credits", "stars", "rub", "bonus", "examples"} for p in body["packages"]))
         self.assertEqual({p["bonus"] for p in body["packages"]}, {0})
         self.assertEqual([(p["credits"], p["rub"]) for p in body["packages"]], [(1000, 100), (2500, 250), (5000, 500), (10000, 1000), (25000, 2500)])

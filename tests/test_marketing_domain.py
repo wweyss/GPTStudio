@@ -134,3 +134,16 @@ class DirectAdParamsTests(unittest.TestCase):
         self.assertIsNone(direct_ad_params({"ref": "WEB-1"}))
         self.assertIsNone(direct_ad_params({"utm_source": "<script>", "yclid": "1"}))   # an invalid source is never replaced by a guess
         self.assertEqual(len(direct_ad_params({"utm_source": "a" * 500})["utm_source"]), 100)
+
+
+class DirectSourceAllowlistTests(unittest.TestCase):
+    def test_default_allowlist_and_env_override(self):
+        import os
+        from unittest import mock
+        from marketing.domain import direct_source_allowed
+        for ok in ("yandex", "Google", "vk", "telegram", "direct"):
+            self.assertTrue(direct_source_allowed(ok))
+        self.assertFalse(direct_source_allowed("rnd123"))
+        with mock.patch.dict(os.environ, {"MARKETING_DIRECT_SOURCES": "mytarget"}):
+            self.assertTrue(direct_source_allowed("mytarget"))
+            self.assertFalse(direct_source_allowed("yandex"))

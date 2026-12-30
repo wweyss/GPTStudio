@@ -188,7 +188,7 @@ class CheckoutTests(PlatformCase):
         for bad in (49, 0, -50, 50001, 50.5, "100", True, None, [100]):
             self.assertEqual((await self.pay({"amount_rub": bad, "consent": True})).status, 400, bad)
         self.assertEqual((await self.pay({"amount_rub": 100})).status, 400)   # consent still required
-        self.assertEqual((await self.pay({"amount_rub": 100, "consent": True}, method="crypto")).status, 400)   # YooKassa only
+        self.assertEqual((await self.pay({"amount_rub": 100, "consent": True}, method="crypto")).status, 404)   # YooKassa only
         self.assertEqual(self.db.intents, {})
 
     async def test_topup_lists_custom_limits_and_no_stars_on_the_site(self):
@@ -308,16 +308,13 @@ class CheckoutTests(PlatformCase):
         await self.webhook()
         self.assertEqual(sent, [])
 
-    async def test_crypto_webhook_needs_a_valid_signature(self):
+    async def test_crypto_routes_are_gone(self):   # 259-FZ: only YooKassa and Telegram Stars
         body = json.dumps({"update_type": "invoice_paid", "payload": {"invoice_id": 7}}).encode()
-        bad = await self.client.post("/api/webhooks/cryptobot", data=body, headers={"crypto-pay-api-signature": "00"})
-        self.assertEqual(bad.status, 403)
-        key = hashlib.sha256(b"tok").digest()
-        sig = hmac.new(key, body, hashlib.sha256).hexdigest()
-        with mock.patch.object(pg.CryptoPay, "get_invoice", mock.AsyncMock(return_value={"status": "active", "invoice_id": 7})):
-            ok = await self.client.post("/api/webhooks/cryptobot", data=body, headers={"crypto-pay-api-signature": sig})
-        self.assertEqual(ok.status, 200)
-        self.assertEqual(self.db.credited, {})
+        self.assertEqual((await self.client.post("/api/webhooks/cryptobot", data=body)).status, 404)
+        self.assertEqual((await self.client.post("/api/web/topup/crypto", json={})).status, 404)
+        self.assertFalse(hasattr(pg, "CryptoPay"))   # CRYPTOBOT_TOKEN is set in this test env
+        info = await (await self.client.get("/api/web/topup")).json()
+        self.assertNotIn("crypto", info["methods"])
 
 
 class GatewayUnitTests(unittest.TestCase):

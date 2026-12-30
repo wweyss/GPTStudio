@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 
 from aiohttp import web
 
-from .domain import (VISITOR_TTL, advertising_links, aware_datetime, direct_ad_params, redirect_target, vk_click_id,
+from .domain import (VISITOR_TTL, advertising_links, aware_datetime, direct_ad_params, direct_source_allowed, redirect_target, vk_click_id,
                      suspected_automation, uuid_value)
 from .store import Conflict, MarketingStore
 from .attribution import AttributionStore
@@ -217,6 +217,8 @@ class MarketingRoutes:
             else:
                 params = direct_ad_params(request.query)
                 if params is None or suspected_automation(request.headers) or (self.rate_limit is not None and not self.rate_limit(request)):
+                    return None
+                if not direct_source_allowed(params["utm_source"]):
                     return None
                 async with self.engine.begin() as conn:
                     placement = await self.store.ensure_direct_placement(conn, params)

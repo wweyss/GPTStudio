@@ -177,6 +177,10 @@ class Receipts:
             return await self._fail(row, str(exc))
         await self.db.receipt_issued(row["id"], rid, url)   # saved before anything else: the next step cannot lose it
         row = dict(row, receipt_uuid=rid, receipt_url=url)
+        try:   # a full refund may have arrived while FNS was issuing: cancel at once
+            await self.cancel_for_payment(row.get("external_id"))
+        except Exception as exc:
+            log.warning("receipt cancel after issue postponed: %s", type(exc).__name__)
         if row.get("note") == "bot" and self.notify and receipt_url_ok(url):   # once: right after the link was saved
             try:
                 await self.notify(row["user_id"], f"🧾 Чек самозанятого: {url}")
@@ -227,7 +231,7 @@ class Receipts:
 
     async def cancel_for_payment(self, payment_id):
         """YooKassa fully refunded a payment: cancel its FNS receipt (once). Raises NalogTransient so the webhook is retried."""
-        if not self.enabled:
+        if not self.enabled or not payment_id:
             return None
         target = await self.db.receipt_cancel_target(payment_id)
         if target is None:
