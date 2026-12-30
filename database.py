@@ -2838,11 +2838,11 @@ class Database:
                                   WHERE r.channel='chat' AND {where}""", **params)
 
     async def claim_visitor_chats(self, visitor_hash, user_id):
-        """A visitor signed in: their pre-login chat threads now belong to the account (the visitor hash is cleared). Returns the number moved."""
+        """A visitor signed in: their pre-login chat threads (used within the last 2 hours; older ones stay unclaimed, so a shared computer does not leak them) now belong to the account (the visitor hash is cleared). Returns the number moved."""
         if not visitor_hash or user_id is None:
             return 0
         async with self.engine.begin() as conn:
-            return (await query(conn, "UPDATE support_requests SET user_id=:u, visitor_hash=NULL WHERE channel='chat' AND user_id IS NULL AND visitor_hash=:v",
+            return (await query(conn, "UPDATE support_requests SET user_id=:u, visitor_hash=NULL WHERE channel='chat' AND user_id IS NULL AND visitor_hash=:v AND COALESCE(last_message_at, created_at) >= now() - interval '2 hours'",
                                 u=int(user_id), v=str(visitor_hash))).rowcount or 0
 
     async def support_attachments(self, request_id):
