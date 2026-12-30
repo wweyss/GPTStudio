@@ -721,7 +721,8 @@ class WebPlatform(AdminMixin):
             try:
                 await self.receipts.enqueue(intent_id)
             except Exception:
-                log.warning("yookassa receipt enqueue failed", exc_info=True)   # the reconciliation loop cannot see it yet; logged for manual review
+                log.warning("yookassa receipt enqueue failed", exc_info=True)
+                return reply(503, {"ok": False})   # YooKassa retries; the duplicate path re-enqueues (enqueue is once-only)
         return reply(200, {"ok": True, "result": outcome})
 
     async def _notify_bot_payment(self, intent_id):
