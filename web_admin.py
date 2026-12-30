@@ -804,6 +804,7 @@ class AdminMixin:
                    "providers": provider_prices.provider_options(spec), "kie_id": kie_client.media_routes().get(spec.key) or "",
                    "kie_editable": (spec.kind in ("image", "video") or spec.key == "edit_upscale") and spec.provider != "suno",
                    "tier_hidden": bool(spec.res_usd) and not mc.tier_route_ready(spec), "price_pinned": provider_prices.price_pin(spec.key),
+                   "pin_active": bool(provider_prices.price_pin(spec.key)) and (live_credits is None or provider_prices.price_pin(spec.key) > live_credits),
                    "provider_id": provider, "provider_default": provider_prices.default_provider(spec),
                    "provider_pinned": provider_prices.provider_override(spec.key) == provider, "category": spec.category,
                    "chain": self.chain_of(spec), "chain_label": " → ".join(provider_registry.PROVIDERS[p].label for p in self.chain_of(spec)),
@@ -1150,6 +1151,26 @@ class AdminMixin:
                 await provider_prices.refresh_promos(self.db)
         except (ValueError, TypeError):
             return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        snap = await provider_prices.fetch_live_provider_prices()
+        return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
+
+    async def admin_price_unpin(self, request):
+        """POST /api/admin/pricing/unpin {key}: remove the kept-price pin of ONE model (the price then follows the live tariff + the target margin)."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            body = await request.json()
+            key = str(body["key"]) if isinstance(body, dict) else ""
+            if key not in mc.ALL:
+                raise ValueError
+        except (ValueError, TypeError, KeyError):
+            return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        before = provider_prices.price_pin(key)
+        if before is None:
+            return web.json_response({"ok": False, "error": "У модели нет зафиксированной цены."}, status=404)
+        await provider_prices.save_pin(self.db, key, None)
+        await self.db.audit(uid, "price_unpin", key, {"pin": before})
         snap = await provider_prices.fetch_live_provider_prices()
         return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
 

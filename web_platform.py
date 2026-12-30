@@ -3449,6 +3449,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/admin/pricing", self.admin_pricing)
         add("POST", "/api/admin/pricing/sync", self.admin_pricing_sync)
         add("POST", "/api/admin/pricing/promo", self.admin_promo_toggle)
+        add("POST", "/api/admin/pricing/unpin", self.admin_price_unpin)
         add("POST", "/api/admin/models/{model_key}/provider", self.admin_model_provider)
         add("POST", "/api/admin/models/{model_key}/chain", self.admin_model_chain)
         add("POST", "/api/admin/pricing/kie-routes", self.admin_kie_routes)
