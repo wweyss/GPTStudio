@@ -517,7 +517,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         summary = data["summary"]
         self.assertEqual(summary["total_requests"], 4)
         self.assertEqual(summary["credits_charged"], 35)
-        self.assertEqual(summary["loss_count"], 2)
+        self.assertEqual(summary["loss_count"], 1)   # the free trial (0 coins, known API cost) is acquisition cost, not a pricing loss
         self.assertEqual(summary["low_margin_count"], 2)
         self.assertEqual(summary["missing_cost_count"], 1)
         self.assertEqual(summary["estimated_cost_count"], 1)
@@ -529,7 +529,8 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[str(trial["id"])]["credits_charged"], 0)
         anomalies = await self.db.margin_audit(end-dt.timedelta(hours=1), end, Decimal(100), only_anomalies=True)
         self.assertEqual(anomalies["summary"], summary)
-        self.assertEqual(len(anomalies["rows"]), 4)
+        self.assertEqual(len(anomalies["rows"]), 3)
+        self.assertEqual(rows[str(trial["id"])]["anomalies"], [])
 
     async def test_full_refund_restores_the_expiring_bonus_with_its_original_expiry(self):
         await self.user(bonus=False)
