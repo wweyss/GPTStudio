@@ -1017,6 +1017,38 @@ class AdminMixin:
         results = await competitor_prices.apply_prices(self.db, uid, items, await get_usd_rub())
         return web.json_response({"ok": True, "results": results}, headers={"Cache-Control": "no-store"})
 
+    async def admin_price_history(self, request):
+        """GET /api/admin/pricing/history?key=: the last price changes of ONE model from the audit journal (read-only)."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        key = request.query.get("key", "")
+        if key not in mc.ALL:
+            return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        rows = await self.db.price_history(key, 5)
+        items = []
+        for i, r in enumerate(rows):
+            d = r["details"] if isinstance(r["details"], dict) else {}
+            items.append({"id": int(r["id"]), "admin_id": r["admin_id"], "action": r["action"], "at": r["created_at"].isoformat(), "mode": d.get("mode"),
+                          "credits": d.get("credits"), "before": d.get("before") if isinstance(d.get("before"), dict) else None,
+                          "can_undo": i == 0 and isinstance(d.get("before"), dict)})
+        return web.json_response({"ok": True, "key": key, "items": items}, headers={"Cache-Control": "no-store"})
+
+    async def admin_price_revert(self, request):
+        """POST /api/admin/pricing/revert {key, audit_id}: undo the latest audited price change of ONE model (floor-checked, audited)."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            body = await request.json()
+            key, audit_id = str(body["key"]), int(body["audit_id"])
+            if key not in mc.ALL or audit_id <= 0:
+                raise ValueError
+        except (ValueError, TypeError, KeyError):
+            return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        result = await competitor_prices.revert_price(self.db, uid, key, audit_id, await get_usd_rub())
+        return web.json_response(result, status=200 if result["ok"] else 409, headers={"Cache-Control": "no-store"})
+
     async def provider_switch_preview(self, spec, provider, snap):
         """What switching ONE slot to `provider` does to the coin price: the current price (a kept pin included) against the price that the
         new provider's live USD + the category margin give. `recalc` needs a matched live USD; `keep` must not leave a price below the
@@ -1170,7 +1202,7 @@ class AdminMixin:
         if before is None:
             return web.json_response({"ok": False, "error": "У модели нет зафиксированной цены."}, status=404)
         await provider_prices.save_pin(self.db, key, None)
-        await self.db.audit(uid, "price_unpin", key, {"pin": before})
+        await self.db.audit(uid, "price_unpin", key, {"pin": before, "before": {"pin": before, "margin": str(provider_prices.price_margin(key) or "")}})
         snap = await provider_prices.fetch_live_provider_prices()
         return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
 
