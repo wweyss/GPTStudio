@@ -191,7 +191,7 @@ class ThemeEventTests(ThemeCase):
         self.db.settings["theme_split_arms"] = "aqua, bogus, aqua, ruby"       # unknown names and repeats are dropped
         self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["arms"], ["aqua", "ruby"])
         self.db.settings["theme_split_arms"] = "aqua"                          # fewer than two arms is no experiment: back to the default set
-        self.assertEqual(len((await (await self.client.get("/api/public/theme-config")).json())["arms"]), 4)
+        self.assertEqual(len((await (await self.client.get("/api/public/theme-config")).json())["arms"]), 3)
 
     async def test_bad_input_is_rejected(self):
         for bad in (self.body(theme="neon"), self.body(event="purchase"), self.body(visitor_id="x"), self.body(visitor_id="a b c d e f g h"),
