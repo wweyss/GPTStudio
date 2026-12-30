@@ -3216,7 +3216,18 @@ class WebPlatform(AdminMixin):
     def split_arms(cls, raw):
         """The A/B arms: known themes only, de-duplicated, 2..6 of them, else the default set (a typo in the setting never breaks the page)."""
         arms = list(dict.fromkeys(t.strip() for t in str(raw or "").split(",") if t.strip() in THEMES))
-        return arms[:6] if len(arms) >= 2 else list(cls.THEME_SPLIT_ARMS)
+        return arms[:6] if len(arms) >= 2 else cls.wave_arms()
+
+    @classmethod
+    def wave_arms(cls, today=None):
+        """Default A/B set: the control ("default") plus a wave of 3 other themes, rotating weekly so every theme gets its turn."""
+        from datetime import datetime, timezone
+        others = [t for t in THEMES if t != "default"]
+        if len(others) < 3:
+            return list(cls.THEME_SPLIT_ARMS)
+        waves = -(-len(others) // 3)
+        week = (today or datetime.now(timezone.utc)).isocalendar()[1] % waves
+        return ["default"] + [others[(week * 3 + i) % len(others)] for i in range(3)]
 
     async def theme_config(self, request):
         auto, glow, arms = False, "ribbons", list(self.THEME_SPLIT_ARMS)

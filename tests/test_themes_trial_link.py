@@ -187,7 +187,16 @@ class ThemeEventTests(ThemeCase):
 
     async def test_config_serves_the_split_arms(self):
         cfg = await (await self.client.get("/api/public/theme-config")).json()
-        self.assertEqual(cfg["arms"], ["default", "titanium", "platinum", "sapphire"])
+        self.assertEqual(cfg["arms"], self.platform.wave_arms())
+        self.assertEqual(len(cfg["arms"]), 4)
+        from datetime import datetime, timedelta, timezone
+        seen = set()
+        for w in range(1, 53, 1):
+            wave = self.platform.wave_arms(datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(weeks=w))
+            self.assertEqual((wave[0], len(set(wave))), ("default", 4))
+            seen.update(wave)
+        from database import THEMES
+        self.assertEqual(seen, set(THEMES))   # over a year every theme gets a wave
         self.db.settings["theme_split_arms"] = "aqua, bogus, aqua, ruby"       # unknown names and repeats are dropped
         self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["arms"], ["aqua", "ruby"])
         self.db.settings["theme_split_arms"] = "aqua"                          # fewer than two arms is no experiment: back to the default set
