@@ -193,10 +193,10 @@ class ThemeEventTests(ThemeCase):
         seen = set()
         for w in range(1, 53, 1):
             wave = self.platform.wave_arms(datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(weeks=w))
-            self.assertEqual((wave[0], len(set(wave))), ("default", 4))
+            self.assertEqual((wave[0], len(set(wave))), ("platinum", 4))
             seen.update(wave)
         from database import THEMES
-        self.assertEqual(seen, set(THEMES))   # over a year every theme gets a wave
+        self.assertEqual(seen, set(THEMES) - {"default"})   # over a year every theme gets a wave
         self.db.settings["theme_split_arms"] = "aqua, bogus, aqua, ruby"       # unknown names and repeats are dropped
         self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["arms"], ["aqua", "ruby"])
         self.db.settings["theme_split_arms"] = "aqua"                          # fewer than two arms is no experiment: back to the default set
@@ -261,7 +261,7 @@ class ThemeEventTests(ThemeCase):
             self.assertEqual(r.status, 400)
         self.assertEqual(len(database.THEMES), 12)
         js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "admin_panel.js"), encoding="utf-8").read()
-        self.assertIn("между 12 темами: ≈8,3% на каждую", js)
+        self.assertIn("между 4 группами", js)
         self.assertNotIn("33% / 33% / 33%", js)
         self.assertIn("h['Content-Type']='application/json'", js)
 

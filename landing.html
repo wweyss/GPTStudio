@@ -13,7 +13,7 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash) || /[?&](data|tok|sig)
 <link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml">
 <link rel="stylesheet" href="/static/fonts/fonts.css">
 <script>try{var r=new URLSearchParams(location.search).get('ref');if(r&&/^(?:WEB-)?[0-9]{1,15}$/i.test(r)){r=r.toUpperCase();localStorage.setItem('gs_ref',r);document.cookie='gs_ref='+r+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}catch(e){}</script>
-<script>/* theme before first paint: ?theme= > localStorage gs_theme > default (shared with app.html) */(function(){var d=document.documentElement,t='default';try{var T=['default','burgundy','emerald','sapphire','ruby','orchid','indigo','platinum','titanium','crimson','aqua','amethyst'],q=new URLSearchParams(location.search).get('theme'),s=null;try{var g=localStorage.getItem('gs_glow');if(g==='classic')d.setAttribute('data-glow','classic');s=localStorage.getItem('gs_theme');if(s==='luxury'){s='burgundy';localStorage.setItem('gs_theme',s)}}catch(e){}if(q==='luxury')q='burgundy';if(q&&T.indexOf(q)>-1){t=q;try{localStorage.setItem('gs_theme',q)}catch(e){}}else if(s&&T.indexOf(s)>-1)t=s}catch(e){}d.setAttribute('data-theme',t)})();</script>
+<script>/* theme before first paint: ?theme= > localStorage gs_theme > default (shared with app.html) */(function(){var d=document.documentElement,t='platinum';try{var T=['default','burgundy','emerald','sapphire','ruby','orchid','indigo','platinum','titanium','crimson','aqua','amethyst'],q=new URLSearchParams(location.search).get('theme'),s=null;try{var g=localStorage.getItem('gs_glow');if(g==='classic')d.setAttribute('data-glow','classic');s=localStorage.getItem('gs_theme');if(s==='luxury'){s='burgundy';localStorage.setItem('gs_theme',s)}}catch(e){}if(q==='luxury')q='burgundy';if(q&&T.indexOf(q)>-1){t=q;try{localStorage.setItem('gs_theme',q)}catch(e){}}else if(s&&T.indexOf(s)>-1)t=s}catch(e){}d.setAttribute('data-theme',t)})();</script>
 <script>try{if(localStorage.getItem('gs_lite')==='1')document.documentElement.classList.add('gs-lite')}catch(e){}</script>
 <script>try{var f=localStorage.getItem('gs.font');if(localStorage.getItem('gs.dys')==='1')f='dys';if(f==='montserrat'||f==='dys')document.documentElement.setAttribute('data-font',f)}catch(e){}</script>
 <meta name="description" content="GPT Studio: AI-чат, генерация изображений и видео, редактор фото в одном кабинете. Единый баланс монеток, прозрачные цены.">
@@ -1453,7 +1453,7 @@ function gsNote(title,body){let st=document.querySelector('.ncstack');if(!st){st
  // A/B: the arm is drawn ONCE per visitor from the server list (control + candidates) and kept in gs_theme_arm. The exposure ("view") is counted
  // for the assigned arm, never for the page's pre-split default and never for a theme the visitor switched to later; a manual switch is its own event.
  const ARM='gs_theme_arm',getArm=()=>{try{const a=localStorage.getItem(ARM);return T.indexOf(a)<0?'':a}catch(e){return ''}};
- const view=()=>send({visitor_id:vid,theme:getArm()||d.getAttribute('data-theme')||'default',event:'view'});
+ const view=()=>send({visitor_id:vid,theme:getArm()||d.getAttribute('data-theme')||'platinum',event:'view'});
  (async()=>{try{let q=null,sv=null;try{q=new URLSearchParams(location.search).get('theme')}catch(e){}try{sv=localStorage.getItem('gs_theme')}catch(e){}
   if(q||sv){view();return}
   const r=await fetch('/api/public/theme-config',{credentials:'same-origin'}),j=r.ok?await r.json():null;
