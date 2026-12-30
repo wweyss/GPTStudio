@@ -208,8 +208,8 @@ class ThemeEventTests(ThemeCase):
         self.assertEqual(codes.count(200), self.platform.THEME_EVENTS_PER_HOUR)
         self.assertEqual(codes[-1], 429)
 
-    async def test_config_default_is_off_and_toggle_is_admin_only(self):
-        self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["auto_split"], False)
+    async def test_config_default_is_on_and_toggle_is_admin_only(self):
+        self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["auto_split"], True)
         with mock.patch.dict(os.environ, ADMIN):
             self.db.tg[self.uid] = 5
             h = await self.hdr_csrf()

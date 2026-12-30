@@ -290,9 +290,11 @@ async def fetch_page(session, url, proxy=None):
                 continue
             if resp.status != 200:
                 raise RuntimeError(f"HTTP {resp.status}")
-            body = await resp.content.read(MAX_PAGE_BYTES + 1)
-            if len(body) > MAX_PAGE_BYTES:
-                raise RuntimeError("page too large")
+            body = b""
+            async for chunk in resp.content.iter_chunked(65536):   # StreamReader.read(n) returns only the first chunk: read to EOF
+                body += chunk
+                if len(body) > MAX_PAGE_BYTES:
+                    raise RuntimeError("page too large")
             return body.decode(resp.charset or "utf-8", errors="replace")
     raise RuntimeError("too many redirects")
 
