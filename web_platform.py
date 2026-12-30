@@ -3210,7 +3210,7 @@ class WebPlatform(AdminMixin):
 
     # ----------------------------------------------------------------- colour themes: public config, anonymous analytics, admin stats
     THEME_EVENTS_PER_HOUR = 40
-    THEME_SPLIT_ARMS = ("default", "titanium", "platinum", "sapphire")   # control + candidates; app_settings.theme_split_arms (comma list) overrides
+    THEME_SPLIT_ARMS = ("platinum", "titanium", "sapphire")   # control + candidates; app_settings.theme_split_arms (comma list) overrides
 
     @classmethod
     def split_arms(cls, raw):

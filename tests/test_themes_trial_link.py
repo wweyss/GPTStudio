@@ -187,7 +187,7 @@ class ThemeEventTests(ThemeCase):
 
     async def test_config_serves_the_split_arms(self):
         cfg = await (await self.client.get("/api/public/theme-config")).json()
-        self.assertEqual(cfg["arms"], ["default", "titanium", "platinum", "sapphire"])
+        self.assertEqual(cfg["arms"], ["platinum", "titanium", "sapphire"])
         self.db.settings["theme_split_arms"] = "aqua, bogus, aqua, ruby"       # unknown names and repeats are dropped
         self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["arms"], ["aqua", "ruby"])
         self.db.settings["theme_split_arms"] = "aqua"                          # fewer than two arms is no experiment: back to the default set
