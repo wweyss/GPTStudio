@@ -34,7 +34,7 @@ def main():
                     pg.evaluate("document.body.dataset.holiday='new-year'; document.body.classList.add('snow')")
                 for key, _ in u.MODES:
                     pg.evaluate("k => { location.hash = '#' + k }", key)
-                    if key == "chat":  # the capsule is hidden on the chat welcome screen until «Начать общение»
+                    if key == "chat":  # the capsule is hidden on the chat welcome screen until «Создать чат»
                         pg.wait_for_selector(".wstart")
                         pg.click(".wstart")
                     pg.wait_for_selector(".ucomposer .ucomp-bar" if key == "chat" else ".ucomposer .ucomp-bar #st-go")  # chat: the send button shows once text is typed

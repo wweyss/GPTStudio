@@ -131,7 +131,7 @@ def main():
             page.click(".wstart")
             page.wait_for_timeout(300)
             if page.eval_on_selector(".ucomp-bar", "e => getComputedStyle(e).display") != "flex":
-                fails.append(f"{label}: capsule hidden after «Начать общение»")
+                fails.append(f"{label}: capsule hidden after «Создать чат»")
             # ---- auth logos
             page.evaluate("openAuth()")
             page.wait_for_selector("#g-btn")

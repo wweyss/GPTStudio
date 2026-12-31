@@ -610,6 +610,7 @@ details.fq.on summary::after{transform:rotate(135deg)}
 #ppop .pm-snow{width:auto;flex:none}
 /* logged in: the snow toggle lives in the profile menu, the header keeps one account capsule + the CTA */
 #ny-snow-btn:has(+ #acct:not([hidden])){display:none}
+@media (max-width:560px){#top .bar{gap:4px}#top .acc-sep{display:none}#top #cta-main,#top .bar>.menu{min-height:36px;padding:6px 8px;font-size:13px}}@media (max-width:400px){#top .tq-hdr{display:none}}
 @media (min-width:901px){#top>.wrap.bar{max-width:1560px;padding-inline:clamp(28px,3.5vw,56px)}}
 @media(min-width:900px){#ppop .pm-ref{margin:3px 0;padding:6px 9px;gap:4px;width:100%;box-sizing:border-box}#ppop .pm-ref b{font-size:12.5px;line-height:1.3}#ppop .pm-refa{gap:5px;flex-wrap:wrap}#ppop .pm-refc{padding:5px 9px;font-size:12px}#ppop .pm-refd{padding:3px 2px;font-size:12px}}
 
@@ -962,7 +963,6 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
  fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{items=d.items||[];fill()}).catch(fill);fill();
  document.getElementById('pbox').onsubmit=e=>{e.preventDefault();try{sessionStorage.setItem('gs.hero',JSON.stringify({mode,prompt:ta.value.slice(0,1000)}))}catch(x){}
   const go='/studio?from=hero#'+({text:'chat',image:'images',video:'video',music:'music',edit:'editor'}[mode]);
-  if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}
   location.href=go}})();
 // ---- «Вселенная идей»: direct navigation (no transition)
 function goTo(to){if(location.port==='8765')to=to.replace(/^\/studio(?=[#?]|$)/,'app.html');location.href=to}
@@ -1058,9 +1058,9 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   if(window.gsAuth&&!window.gsAuth.user){window.closeTrendLightbox(true);window.gsAuth.open(to);return}
   goTo(to)}
  function openTrend(t,src){const n=norm(t);window.openTrendLightbox(n,src,(act)=>lbAct(act,n))}
- function go(t){if(t.to==='editor'){const to='/studio#editor';if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to;return}
+ function go(t){if(t.to==='editor'){location.href='/studio#editor';return}
   try{sessionStorage.setItem('gs.hero',JSON.stringify({mode:t.mode,model:t.model,prompt:t.prompt}))}catch(x){}
-  const to='/studio?from=hero#'+SEC[t.mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to}
+  const to='/studio?from=hero#'+SEC[t.mode];location.href=to}
  function card(t,clone){const b=document.createElement('div');b.className='tc '+(t.sz||'');b.setAttribute('draggable','false');
   if(t.sz&&t.sz.includes('cmp')){const w=document.createElement('div');w.className='ba';w.setAttribute('draggable','false');
    const aft=poster(t),bef=poster(t,true);bef.classList.add('bef');const bar=document.createElement('span');bar.className='bar';
@@ -1166,7 +1166,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
  document.querySelectorAll('#mtiles .mtile[data-icon]').forEach(b=>{b.querySelector('.mi').innerHTML=PROVIDER_ICONS[b.dataset.icon]||PROVIDER_ICONS.default});
  document.querySelectorAll('#mtiles .mtile[data-model]').forEach(b=>b.onclick=()=>{const mode=MODE[b.dataset.mode];
   try{sessionStorage.setItem('gs.hero',JSON.stringify({mode,model:b.dataset.model,prompt:''}))}catch(x){}
-  const go='/studio?from=hero#'+SEC[mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}location.href=go});})();
+  const go='/studio?from=hero#'+SEC[mode];location.href=go});})();
 // models showcase: calm static chips; each one opens the Studio with the model preselected (or scrolls to its capability)
 (()=>{const U=document.getElementById('mshow');if(!U)return;
  const L=[['openai','GPT','chat','gpt4o'],['anthropic','Claude','chat','sonnet56'],['deepseek','DeepSeek','chat','primary'],['qwen','Qwen','chat','qwen4_max'],['gemini','Gemini','images','gemini_image'],['banana','Nano Banana Pro','images','banana_pro'],['flux','Flux','images','flux31'],['seedream','Seedream','images','seedream'],['veo','Veo 3.1','video','veo'],['kling','Kling','video','kling_5'],['bytedance','Seedance','video','seedance'],['suno','Suno','music','suno'],['minimax','MiniMax Music','music','minimax_music'],['acestep','ACE-Step','music','ace_step'],['eleven','ElevenLabs','voice','voice_tts']];
@@ -1253,7 +1253,6 @@ function qrSvg(text){const M=qrMatrix(text);if(!M)return '';const n=M.length,q=2
   $('auth-msg').textContent=(m.email||m.yandex||m.google||m.telegram)?'':'Вход на сайте временно недоступен. Попробуйте позже.';
   $('auth').showModal()}
  $('login-link').onclick=()=>window.gsAuth.open('/studio');
- $('cta-main').addEventListener('click',e=>{if(!window.gsAuth.user){e.preventDefault();window.gsAuth.open('/studio')}});
  $('tg-btn').onclick=e=>{e.preventDefault();tgStart()};$('bot-back').onclick=backToMethods;
  // a method the server has not configured is explained instead of redirecting into an error page
  $('ya-btn').onclick=e=>{if(!methods.yandex){e.preventDefault();$('auth-msg').textContent='Вход через Яндекс ID пока не настроен. Войдите по почте или через Google.'}};

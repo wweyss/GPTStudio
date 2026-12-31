@@ -132,7 +132,7 @@ class FrontendWiringTests(unittest.TestCase):
         self.assertRegex(self.html, r"\.pp2\.plen \.mppanel,\.pp2\.thinkpp \.mppanel\{z-index:9999!important;background:rgba\(12,14,20,\.96\)")
 
     def test_thinking_control_and_live_price_are_wired(self):
-        for needle in ("🧠 Размышления", "🧠 Всегда думает", "Стоимость ответа: ", "спишем по факту, заморожено до", "fd.append('reasoning'"):
+        for needle in ("🧠 Размышления", "🧠 Всегда думает", "Стоимость ответа: ", "Спишем по факту: неиспользованный резерв (заморожено до", "fd.append('reasoning'"):
             self.assertIn(needle, self.html, needle)
 
     def test_length_limits_match_the_server(self):
