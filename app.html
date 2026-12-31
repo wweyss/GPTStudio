@@ -1094,12 +1094,12 @@ body.lite .ustage.bgon .lshow.bgblur{filter:none}body.lite .ustage.start .uwel,b
 @media (min-width:900px){
  :root{--side:64px;--side-c:64px}
  aside{width:64px;padding:12px 8px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;transition:width .22s ease,box-shadow .22s ease}aside::-webkit-scrollbar{display:none}
- aside:hover,aside:has(a:focus-visible){width:256px;box-shadow:16px 0 40px rgba(0,0,0,.5)}
+ aside:is(:hover,.rail-open),aside:has(a:focus-visible){width:256px;z-index:71;box-shadow:16px 0 40px rgba(0,0,0,.5)}
  aside a{padding:0 12px;gap:12px}
  aside a .lb{opacity:0;transform:translateX(-6px);pointer-events:none;transition:opacity .16s ease,transform .22s ease}
- aside:hover a .lb,aside:has(a:focus-visible) a .lb{opacity:1;transform:none;pointer-events:auto}
+ aside:is(:hover,.rail-open) a .lb,aside:has(a:focus-visible) a .lb{opacity:1;transform:none;pointer-events:auto}
  aside a.active::before{left:0}
- aside:not(:hover):not(:has(a:focus-visible)) .sidechats{display:none!important}
+ aside:not(:hover):not(.rail-open):not(:has(a:focus-visible)) .sidechats{display:none!important}
  main{max-width:calc(1440px + 256px)}
 }
 /* ===== Library: seamless mahjong cloud + glass control plate ===== */
@@ -1177,7 +1177,7 @@ main:focus,main:focus-visible,#view:focus,#view:focus-visible{outline:none!impor
 header.top .logo{margin-left:2px;transition:filter .25s ease}.logo:hover{transform:none}.logo:hover,.logo:focus-visible{outline:none;filter:drop-shadow(0 0 12px rgba(var(--ac),.55))}
 aside{background:rgba(12,13,18,.74)!important;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-right:1px solid rgba(255,255,255,.08)!important}
 /* expanded rail: the page layers behind it start at the collapsed width (64px), so a translucent panel showed a seam there and a lighter strip on the left edge — one uniform, near-opaque glass from left:0 over the full width */
-aside{background-origin:border-box;background-clip:border-box;transition:width .22s ease .25s,box-shadow .22s ease,background-color .22s ease}aside:hover,aside:has(a:focus-visible){background:rgba(12,13,18,.96)!important;transition:width 0s,box-shadow .22s ease,background-color .22s ease}
+aside{background-origin:border-box;background-clip:border-box;transition:width .22s ease .25s,box-shadow .22s ease,background-color .22s ease}aside:is(:hover,.rail-open),aside:has(a:focus-visible){background:rgba(12,13,18,.96)!important;transition:width 0s,box-shadow .22s ease,background-color .22s ease}
 .lbox .gm-pc.lb-pc{width:min(520px,92%);height:auto;min-height:560px}.lbox .gm-pc.lb-pc .gm-pcv{width:min(340px,70%)}@media (max-width:520px){.lbox .gm-pc.lb-pc{min-height:0}.lbox .gm-pc.lb-pc .gm-pcv{width:min(240px,70%)}}
 aside a .lb2{display:flex;flex-direction:column;gap:2px;line-height:1.15}aside a .lb2 small{font-size:11px;color:var(--muted);font-weight:400;letter-spacing:.01em}
 aside a[data-k=studio]{height:54px}
@@ -1462,9 +1462,9 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
 /* Keep chat actions reachable in the compact desktop rail. */
 .sc-mini{display:none}
 @media(min-width:900px){
- body.inchat aside:not(:hover):not(:has(a:focus-visible)) .sidechats{display:flex!important}
- body.inchat aside:not(:hover):not(:has(a:focus-visible)):not(:has(.sc-open)):not(:focus-within) .sidechats>:not(.sc-mini){display:none}
- body.inchat aside:not(:hover):not(:has(a:focus-visible)):not(:has(.sc-open)):not(:focus-within) .sc-mini{display:flex;flex-direction:column;gap:6px;align-items:center}
+ body.inchat aside:not(:hover):not(.rail-open):not(:has(a:focus-visible)) .sidechats{display:flex!important}
+ body.inchat aside:not(:hover):not(.rail-open):not(:has(a:focus-visible)):not(:has(.sc-open)):not(:focus-within) .sidechats>:not(.sc-mini){display:none}
+ body.inchat aside:not(:hover):not(.rail-open):not(:has(a:focus-visible)):not(:has(.sc-open)):not(:focus-within) .sc-mini{display:flex;flex-direction:column;gap:6px;align-items:center}
  body.inchat aside:has(.sc-open),body.inchat aside:focus-within{width:256px}
  body.inchat aside:has(.sc-open) a .lb,body.inchat aside:focus-within a .lb{opacity:1;transform:none;pointer-events:auto}
  .sc-mini button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:20px}
@@ -1494,9 +1494,9 @@ summary{outline:none;-webkit-tap-highlight-color:transparent}
  body.inchat aside .sc-mini button{display:flex;align-items:center;justify-content:flex-start;gap:0;width:100%;min-width:0;height:36px;padding:0;overflow:hidden;white-space:nowrap;transition:background .22s ease,border-color .22s ease}
  .sc-mini .sc-icon{width:34px;flex:0 0 34px;text-align:center;font-size:20px}
  .sc-mini .sc-label{font-size:13px;white-space:nowrap;opacity:0;transform:translateX(-5px);transition:opacity .22s ease,transform .22s ease}
- body.inchat aside:is(:hover,:focus-within,:has(a:focus-visible)) .sc-label{opacity:1;transform:none}
+ body.inchat aside:is(:hover,.rail-open,:focus-within,:has(a:focus-visible)) .sc-label{opacity:1;transform:none}
  body.inchat aside .sidechats>:is(.sc-h,.cdsw,.cdl){display:block!important;min-width:0;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,visibility 0s linear .22s}
- body.inchat aside:is(:hover,:focus-within,:has(a:focus-visible)) .sidechats>:is(.sc-h,.cdsw,.cdl){opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease,visibility 0s}
+ body.inchat aside:is(:hover,.rail-open,:focus-within,:has(a:focus-visible)) .sidechats>:is(.sc-h,.cdsw,.cdl){opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease,visibility 0s}
 }
 @media(min-width:900px) and (prefers-reduced-motion:reduce){.sc-mini .sc-label,body.inchat aside .sidechats>:is(.sc-h,.cdsw,.cdl){transition:none!important}}
 
@@ -1729,19 +1729,19 @@ dialog.lyrdlg{width:min(560px,94vw);max-height:84vh;overflow:auto;border:1px sol
 /* ===== «Музыка и голос» hub, sidebar mini-player lifecycle, sidebar label clipping, composer bar alignment ===== */
 aside a .lb{display:inline-block;max-width:200px;overflow:hidden;transition:opacity 200ms,transform 200ms,max-width var(--motion-normal) var(--ease-premium)}
 body.collapsed aside .lb{max-width:0}
-@media (min-width:900px){aside .lb{max-width:0}aside:hover .lb,aside:has(a:focus-visible) .lb{max-width:200px}aside a{gap:0;transition:gap var(--motion-normal) var(--ease-premium)}aside:hover a,aside:has(a:focus-visible) a{gap:12px}}
+@media (min-width:900px){aside .lb{max-width:0}aside:is(:hover,.rail-open) .lb,aside:has(a:focus-visible) .lb{max-width:200px}aside a{gap:0;transition:gap var(--motion-normal) var(--ease-premium)}aside:is(:hover,.rail-open) a,aside:has(a:focus-visible) a{gap:12px}}
 @media (max-width:899px){body.collapsed aside .lb{max-width:200px}}
 .gplayer{position:relative;box-sizing:border-box;max-height:170px;overflow:hidden;transition:max-height var(--motion-normal) var(--ease-premium),opacity var(--motion-normal) var(--ease-premium),margin var(--motion-normal) var(--ease-premium),padding var(--motion-normal) var(--ease-premium),border-width var(--motion-normal) var(--ease-premium)}
-.gplayer.off,aside:not(:hover):not(:has(a:focus-visible)) .gplayer.off{max-height:0;opacity:0;margin-block:0;padding-block:0;border-width:0;pointer-events:none}
+.gplayer.off,aside:not(:hover):not(.rail-open):not(:has(a:focus-visible)) .gplayer.off{max-height:0;opacity:0;margin-block:0;padding-block:0;border-width:0;pointer-events:none}
 .gp-meta{padding-right:22px}
 .gp-x{position:absolute;top:4px;right:4px;width:22px;height:22px;border:0;border-radius:50%;background:none;color:var(--muted);display:grid;place-items:center;padding:0;cursor:pointer}.gp-x .gm-i{width:14px;height:14px}
 .gp-x:hover,.gp-x:focus-visible{color:var(--text);background:rgba(255,255,255,.1)}
 .gp-b .gm-i{width:18px;height:18px}.gp-b.gp-lyr .gm-i{width:16px;height:16px}.gp-sx{grid-column:1/-1;justify-self:end}
 .gp-cover .gm-i{position:relative;width:22px;height:22px}.pl-cv .gm-i,.ap-cover .gm-i{position:relative;width:20px;height:20px}.pl-ni{display:inline-grid}
 @media (min-width:900px){
- aside:not(:hover):not(:has(a:focus-visible)) .gplayer{grid-template-columns:minmax(0,1fr);padding:3px;justify-items:center}
- aside:not(:hover):not(:has(a:focus-visible)) .gplayer .gp-cover{width:40px;height:40px}
- aside:not(:hover):not(:has(a:focus-visible)) .gplayer :is(.gp-meta,.gp-seek,.gp-ctl,.gp-x){display:none}
+ aside:not(:hover):not(.rail-open):not(:has(a:focus-visible)) .gplayer{grid-template-columns:minmax(0,1fr);padding:3px;justify-items:center}
+ aside:not(:hover):not(.rail-open):not(:has(a:focus-visible)) .gplayer .gp-cover{width:40px;height:40px}
+ aside:not(:hover):not(.rail-open):not(:has(a:focus-visible)) .gplayer :is(.gp-meta,.gp-seek,.gp-ctl,.gp-x){display:none}
 }
 .aud{width:min(1300px,100%);min-width:0;box-sizing:border-box;margin-inline:auto}.aud .gm-stage{min-width:0;max-width:100%;overflow:hidden}body[data-active-view=audio] main{box-sizing:border-box;min-width:0;max-width:none;margin-right:0}body[data-active-view=audio] main>h1{width:min(1300px,100%);margin-inline:auto;box-sizing:border-box}.aud .pl{padding:8px;border-radius:16px;background:rgba(12,13,18,.86);border:1px solid rgba(255,255,255,.08)}.aud .pl:empty{display:none}
 .aud .plrow{background:transparent;border-color:transparent}.aud .plrow:hover,.aud .plrow.now{background:rgba(255,255,255,.08);border-color:rgba(var(--ac),.4)}
@@ -5249,6 +5249,10 @@ function gpSheet(open){const u=GP.sheetUi;if(!u)return;u.open=!!open&&!!gpCur();
 function gpSideNode(){if(!GP.sideUi){GP.sideUi=gpUi('side');GP.barUi=gpUi('bar');GP.sheetUi=gpUi('sheet');document.body.append(GP.barUi.root,GP.sheetUi.back,GP.sheetUi.sheet);gpEmit()}return GP.sideUi.root}
 window.addEventListener('hashchange',route);
 buildSide();
+(()=>{const sd=document.querySelector('aside');if(!sd)return;const mq=matchMedia('(min-width:900px)');let on=false;const set=v=>{if(v!==on){on=v;sd.classList.toggle('rail-open',v)}};
+ // rail opens as before (hover) and closes only when the pointer leaves the sidebar's own area, whatever is stacked over it
+ document.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||!mq.matches){set(false);return}const r=sd.getBoundingClientRect();set(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)},{passive:true});
+ document.documentElement.addEventListener('pointerleave',()=>set(false))})();
 // ---- prompt handed over from the landing hero (mode, model, text); guests are asked to sign in first and the request resumes after login
 function studioHandoffId(){try{return new URLSearchParams(location.hash.split('?')[1]||'').get('handoff')}catch(e){return null}}
 async function restoreStudioHandoff(){
