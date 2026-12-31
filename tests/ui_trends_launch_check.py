@@ -211,7 +211,7 @@ def run(args):
             if page.evaluate("() => (state.drafts.images||{}).files.length") != 0:
                 fail("a template must never carry someone else's photo")
 
-            # 3. chat welcome: the mode capsule is hidden until «Начать общение»
+            # 3. chat welcome: the mode capsule is hidden until «Создать чат»
             page.goto(base + "/studio#chat")
             page.wait_for_selector(".wstart")
             vis = page.evaluate("() => { const e=document.querySelector('.umodes'); const s=getComputedStyle(e); return s.visibility!=='hidden' && +s.opacity>0 }")
@@ -220,7 +220,7 @@ def run(args):
             page.click(".wstart")
             page.wait_for_timeout(500)
             if not page.evaluate("() => { const s=getComputedStyle(document.querySelector('.umodes')); return s.visibility!=='hidden' && +s.opacity>0.9 }"):
-                fail(".umodes did not appear after «Начать общение»")
+                fail(".umodes did not appear after «Создать чат»")
 
             # 4. result canvas: five compact round glass buttons + close + model badge
             page.goto(base + "/studio#images")

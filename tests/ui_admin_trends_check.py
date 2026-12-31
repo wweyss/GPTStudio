@@ -190,7 +190,7 @@ def run(args):
                 page.screenshot(path=os.path.join(shots, f"{tag}-seedream.png"))
             # 3. capsule indicator slides and the capsule height eases
             page.goto(base + "/studio#chat")
-            page.click(".wstart")  # the mode capsule appears together with the composer after «Начать общение»
+            page.click(".wstart")  # the mode capsule appears together with the composer after «Создать чат»
             page.wait_for_selector(".umodes .uind")
             before = page.evaluate("() => document.querySelector('.uind').getBoundingClientRect().left")
             page.evaluate("() => { document.querySelectorAll('.umodes button')[2].click() }")
