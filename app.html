@@ -2835,8 +2835,8 @@ async function openRoles(d){await loadRoles(true);const dlg=modalShell('Роли
  const add=el('button',{type:'button',className:'btn main',textContent:'+ Своя роль',onclick:()=>{if(ROLES.custom.length>=ROLES.limit){toast('Можно создать не больше '+ROLES.limit+' своих ролей.');return}dlg.close();roleForm(null,r=>{if(r)setRole(d,r.id)})}});
  dlg.append(el('p',{className:'muted',textContent:'Роль задаёт стиль и задачу ассистента. Её текст учитывается в цене запроса.'}),list,el('div',{className:'pact'},add));dlg.showModal()}
 // one dismissible pill in the composer bar: «Роль: Маркетолог ×» (tap = switch, × = clear)
-function rolePill(d,onChange){const root=el('span',{className:'ibtn rolepill on',}),open=el('button',{type:'button',className:'ibtn',title:'Выбрать роль'}),x=el('button',{type:'button',className:'ibtn',textContent:'×','aria-label':'Убрать роль'});
- const paint=()=>{const r=roleById(d.role);root.classList.toggle('on',!!r);x.hidden=!r;open.textContent=r?'🎭 '+r.name:'🎭 Роль'};
+function rolePill(d,onChange,emptyLabel){const root=el('span',{className:'ibtn rolepill on',}),open=el('button',{type:'button',className:'ibtn',title:'Выбрать роль'}),x=el('button',{type:'button',className:'ibtn',textContent:'×','aria-label':'Убрать роль'});
+ const paint=()=>{const r=roleById(d.role);root.classList.toggle('on',!!r);x.hidden=!r;open.textContent=r?'🎭 '+r.name:(emptyLabel||'🎭 Роль')};
  open.onclick=()=>openRoles(d);x.onclick=()=>setRole(d,'');root.append(open,x);
  const h=()=>{if(!root.isConnected){document.removeEventListener('gs-role',h);return}paint();if(onChange)onChange()};document.addEventListener('gs-role',h);
  loadRoles().then(paint);paint();return root}
@@ -3351,7 +3351,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const start=()=>{if(wrapF.querySelector('.welcome'))wrapF.textContent='';intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
  const welcome=reveal=>{reveal=reveal||!!d.prompt;chatReady=true;++typeTok;wrapF.textContent='';intro(!reveal);if(reveal)return;const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Создать чат'});go2.onclick=start;
-  wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,roleGrid(d),go2))};
+  wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,rolePill(d,null,'+ Роль'),go2))};
  const STARTERS=[['💻 Код и отладка','Помоги найти ошибку в моём коде и объясни, как её исправить. Вот код:\n'],['✍️ Тексты и правки','Отредактируй мой текст: сделай его яснее и живее, сохранив смысл. Вот текст:\n'],['💡 Идеи','Предложи 10 свежих идей для моего проекта и кратко опиши плюсы каждой. Тема: '],['🌐 Перевод и краткий пересказ','Переведи на русский и кратко перескажи главное в 5 пунктах:\n'],['🎓 Объясни по шагам','Объясни пошагово и простым языком, с примерами. Тема: ']];
  let si=0,typeTok=0;const reduceMo=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
  // smooth typewriter: writes `text` into set(str) char by char (instantly under reduced motion); a newer call cancels the older one
@@ -4449,8 +4449,8 @@ async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.ne
  const eq=(c,kinds)=>kinds.map(([k,w])=>{const r=rate(k);return r?'≈ '+Math.floor(c/r).toLocaleString('ru-RU')+' '+w:''}).filter(Boolean).join(' · ');
  const TASKS=[['🎓','Учёба и тексты',2500,[['text','ответов']]],['📱','Соцсети и Reels',5000,[['image','картинок'],['video','видео']],true],['🛍️','Маркетплейсы',10000,[['image','картинок']]],['🎬','Видео и клипы',25000,[['video','видео']]]];
  const grid=el('div',{className:'pk',role:'group','aria-label':'Пакеты монеток'});const pay=el('button',{type:'button',className:'btn main paycap',style:'width:100%'});const msg=el('div',{className:'err',role:'status'});
- const consent=el('input',{type:'checkbox',id:'pay-consent'});
- const mail=el('input',{type:'email',id:'pay-email',autocomplete:'email',inputMode:'email',maxLength:120,placeholder:'name@example.com','aria-label':'Email для чека (необязательно)'});try{mail.value=(state.user.email||state.user.receipt_email||localStorage.getItem('gs.payemail')||'').trim()}catch(e){mail.value=(state.user.email||'').trim()}
+ const consent=el('input',{type:'checkbox',id:'pay-consent'});let tried=false;
+ const mail=el('input',{type:'email',id:'pay-email',autocomplete:'email',inputMode:'email',maxLength:120,placeholder:'Email для чека — пришлём чек на почту (необязательно)','aria-label':'Email для чека (необязательно)'});try{mail.value=(state.user.email||state.user.receipt_email||localStorage.getItem('gs.payemail')||'').trim()}catch(e){mail.value=(state.user.email||'').trim()}
  const mailOk=()=>!mail.value.trim()||/^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s.]{2,}$/.test(mail.value.trim());
  const amount=(label,unit,caption)=>{const input=el('input',{type:'text',inputMode:'numeric',maxLength:String(C.max*10).length,'aria-label':label,autocomplete:'off'});const cap=el('small',{className:'muted',textContent:caption});return {input,cap,unitEl:unit,box:el('label',{className:'pkamount'},el('span',{className:'muted',textContent:label}),el('span',{className:'pkamountval'},input,unit),cap)}};
  const receive=amount('Вы получите',coin(),'Монеток'),unitSpan=el('span',{textContent:method?method.unit:'₽'}),cost=amount('Вы заплатите',unitSpan,method?method.cap:'');
@@ -4459,8 +4459,8 @@ async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.ne
   document.querySelectorAll('.pkm').forEach(b=>b.setAttribute('aria-pressed',String(!!method&&b.id==='pkm-'+method.id)));
   if(method){unitSpan.textContent=method.unit;cost.cap.textContent=method.cap;if(sel)cost.input.value=String(sel[key()])}
   const needLegal=method&&method.cur==='rub'&&lg.ready===false;
-  pay.disabled=busy||!sel||!method||!consent.checked||!mailOk();pay.textContent=!method?'Способы оплаты недоступны':sel?'Оплатить '+price(sel):'Введите сумму';
-  msg.textContent=!method?'Оплата сейчас недоступна.':!sel?'Введите сумму от '+C.min+' до '+C.max.toLocaleString('ru-RU')+' ₽ или выберите пакет ниже.':!mailOk()?'Проверьте email или оставьте поле пустым.':!consent.checked?'Отметьте согласие с условиями, чтобы оплатить.':needLegal?'Рублёвая оплата откроется после публикации документов.':msg.dataset.keep||'';msg.classList.toggle('hint',!!method&&!sel)};
+  pay.disabled=busy||!sel||!method||!mailOk();consentL.classList.toggle('attn',tried&&!consent.checked);pay.textContent=!method?'Способы оплаты недоступны':sel?'Оплатить '+price(sel):'Введите сумму';
+  msg.textContent=!method?'Оплата сейчас недоступна.':!sel?'Введите сумму от '+C.min+' до '+C.max.toLocaleString('ru-RU')+' ₽ или выберите пакет ниже.':!mailOk()?'Проверьте email или оставьте поле пустым.':tried&&!consent.checked?'Отметьте согласие с условиями, чтобы оплатить.':needLegal?'Рублёвая оплата откроется после публикации документов.':msg.dataset.keep||'';msg.classList.toggle('hint',!!method&&!sel)};
  const choose=p=>{sel=p;receive.input.value=String(p.credits);if(method)cost.input.value=String(p[key()]);msg.dataset.keep='';sync()};
  const edit=(source,other,k,ok)=>{source.value=source.value.replace(/[^0-9]/g,'');{const cap=k==='rub'?C.max:C.max*10;if(+source.value>cap)source.value=String(cap)}const n=+source.value,inr=r=>r>=C.min&&r<=C.max;sel=t.packages.find(p=>String(p[k])===source.value)||(n&&k==='rub'&&inr(n)?cust(n):n&&k==='credits'&&n%10===0&&inr(n/10)?cust(n/10):null);other.value=sel?String(sel[ok]):'';sync()};
  receive.input.oninput=()=>edit(receive.input,cost.input,'credits',key());cost.input.oninput=()=>edit(cost.input,receive.input,key(),'credits');
@@ -4472,14 +4472,14 @@ async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.ne
  if(!methods.length)pm.append(el('div',{className:'muted',textContent:'Оплата сейчас недоступна.'}));
  body.append(el('div',{className:'pkamounts'},receive.box,cost.box),el('div',{className:'muted pklabel',textContent:'Подбор пакета под задачу'}),tasks,el('div',{className:'muted pklabel',textContent:'Быстрый выбор'}),grid,el('div',{className:'muted pklabel',textContent:'Способ оплаты'}),pm);
  const L=lg.links||{offer:'/legal/offer',tariffs:'/legal/tariffs',privacy:'/legal/privacy'},link=(h,txt)=>el('a',{href:h,target:'_blank',rel:'noopener',textContent:txt});
- body.append(el('label',{className:'pkamount pkmail'},el('span',{className:'muted',textContent:'Email для чека (необязательно)'}),mail,el('small',{className:'muted',textContent:'Чек придёт на эту почту; без неё он будет в «Истории операций» (Чек ↗).'})));
- body.append(el('label',{className:'pkcons'},consent,el('span',{},'Я принимаю условия ',link(L.offer||'/legal/offer','Публичной оферты'),', ',link(L.tariffs||'/legal/tariffs','Тарифов и возврата'),' и даю согласие на обработку ПДн согласно ',link(L.privacy||'/legal/privacy','Политике конфиденциальности'))));
+ body.append(el('label',{className:'pkamount pkmail'},mail));
+ const consentL=el('label',{className:'pkcons'},consent,el('span',{},'Я принимаю условия ',link(L.offer||'/legal/offer','Публичной оферты'),', ',link(L.tariffs||'/legal/tariffs','Тарифов и возврата'),' и даю согласие на обработку ПДн согласно ',link(L.privacy||'/legal/privacy','Политике конфиденциальности')));
  consent.onchange=sync;mail.oninput=sync;
- pay.onclick=async()=>{if(pay.disabled||!sel||!method)return;
+ pay.onclick=async()=>{if(pay.disabled||!sel||!method)return;if(!consent.checked){tried=true;sync();consentL.scrollIntoView({block:'center',behavior:'smooth'});return}
   try{localStorage.setItem('gs.payemail',mail.value.trim())}catch(e){}busy=true;sync();let r=null;try{r=await api('/api/web/topup/'+method.id,{method:'POST',body:JSON.stringify({...(sel.custom?{amount_rub:sel.rub}:{package:sel.key}),consent:consent.checked,email:mail.value.trim()||null,request_id:rid,embedded:true})})}catch(e){r=null}if(r&&r.ok!==false&&window.GSMetrika)GSMetrika.goal('pay_start',{order_price:Number(sel.rub)||0,currency:'RUB'});
   busy=false;if(r&&r.ok&&r.confirmation_token){const w={id:r.intent,credits:sel.credits,rub:sel.rub,t:Date.now()};if(await ykWidget(body,r,w,()=>paySuccess(dlg,body,w)))return;r=await ykRedirect(sel,mail.value.trim(),consent.checked,rid+'r')}
   if(r&&r.ok&&r.url){window.open(r.url,'_blank','noopener');msg.dataset.keep='Страница оплаты открыта в новой вкладке. Баланс обновится здесь автоматически.';dlg.close();payWatch({id:r.intent,credits:sel.credits,rub:sel.rub,t:Date.now()})}else msg.dataset.keep=(r&&r.error)||'Не удалось создать платёж. Попробуйте позже.';sync();if(!pay.disabled&&msg.dataset.keep)msg.textContent=msg.dataset.keep};
- body.append(pay,msg);
+ body.append(el('div',{className:'paybar'},consentL,pay,msg,el('small',{className:'muted pktrust',textContent:'Безопасная оплата через ЮKassa · чек придёт на почту'})));
  if(lg.seller)body.append(el('div',{className:'pkseller',textContent:lg.seller}));
  const row=el('div',{className:'bonrow'},el('button',{type:'button',className:'linkbtn',textContent:'Бонусы ⓘ',onclick:()=>openBonusInfo()}));body.append(row);
  if(need){const pk=t.packages.find(p=>p.credits>=Math.max(need*2,exact*10+1)),low=need<C.min*10;
@@ -5487,6 +5487,7 @@ window.gsPkIcon=i=>{const u='pk'+(++n),g=(id,a,b,c)=>'<linearGradient id="'+u+id
 const st=document.createElement('style');st.textContent='.pkart{display:block;overflow:visible;filter:drop-shadow(0 0 10px rgba(var(--ac),.5))}';document.head.append(st)})()</script><script>/* drop any selection anchor on mouse-down outside text surfaces, so a later Shift never highlights containers */
 document.addEventListener('mousedown',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable],.msg .mbody,pre,code,.pfull,.mdesc,.ltxt,.lp,.gterm,.enhres'))return;try{var a=document.activeElement;if(a&&a!==document.body&&!a.matches('input,textarea,select,button,a,[contenteditable="true"]'))a.blur()}catch(x){}try{var s=window.getSelection&&window.getSelection();if(s&&s.rangeCount)s.removeAllRanges()}catch(x){}},true);</script>
 <style>/* mobile polish: menus never outgrow the screen, compact composer pills */
+.topupdlg .paybar{position:sticky;bottom:-24px;z-index:2;margin:10px -24px 0;padding:12px 24px 14px;background:rgba(14,16,22,.96);border-top:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:8px}.topupdlg .paybar .pkcons{margin:0}.topupdlg .paybar .pktrust{text-align:center;font-size:12px}.topupdlg .pkcons.attn{box-shadow:0 0 0 2px rgba(var(--ac),.6);border-radius:12px}.topupdlg .paybar .paycap:not(:disabled){background:linear-gradient(135deg,var(--ga),var(--gb),var(--gc));color:var(--on-ac);opacity:1}
 .umenu,.mppanel,.ppop,.bpop,.ddm{max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 @media(max-width:640px){.ucomp .upills .ibtn,.ucomp .upills .pp2>button,.ucomp-bar .ibtn,.ucomp-bar .ustog{min-height:32px;padding:4px 10px;font-size:13px}.ucomp-bar .cbtn{width:32px;height:32px}.ucomp .upills{row-gap:4px}.uprice,.ucomp .uprice+*{font-size:13px}}
 aside{overflow-y:auto;overscroll-behavior:contain}</style>
