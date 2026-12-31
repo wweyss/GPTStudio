@@ -3252,7 +3252,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
   }}
  if(!lib&&!mq.matches)ta.focus({preventScroll:true})}
 async function send(k,resumed){const libraryOrigin=document.querySelector('.libdockhost .ucomposer');const fromLibrary=libEmbed&&!!libraryOrigin;if(k==='chat')return chatSendFn&&chatSendFn();const d=state.drafts[k],m=currentModel(k);notice('');
- if(!state.user){state.pending={k,model:m.key,price:m.price};openAuth();return}
+ if(!state.user){state.pending={k,model:m.key,price:m.price};try{const md={chat:'text',images:'image',video:'video',music:'music',voice:'voice',editor:'edit'}[k],pr=(($('st-prompt')||{}).value??d.prompt)||'';if(md&&pr.trim())sessionStorage.setItem('gs.hero',JSON.stringify({mode:md,model:m.key,prompt:pr}))}catch(e){}openAuth();return}
  d.prompt=($('st-prompt')||{}).value??d.prompt;let text=d.prompt.trim();
  const pl=presetList(d).map(x=>(state.presets||[]).find(p=>p.key===x)).filter(Boolean),pr=pl.length?{needs_text:pl.some(p=>p.needs_text)}:null;
  if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if(presetList(d).length>1&&d.files.length>1){notice('Для нескольких действий оставьте одно фото.');return}const need=VM_FILES[d.preset]||(vmItem(d)?1:0);if(need&&d.files.length!==need){notice(need>1?'Добавьте 2 фото: '+VM_ROLES[d.preset].join(' и ').toLowerCase()+'.':'Для этого сценария оставьте одно фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
@@ -3429,7 +3429,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   if(run===chatRun){t.remove();say('Ответ ещё готовится — он появится в чате, откройте его позже в «Мои чаты».')}};
  // `over` = the fixed continuation prompt: sent to the SAME model as the cut answer, the draft in the capsule is left untouched
  const submit=async(over,mkey,cont)=>{if(busy)return false;say('');go.classList.remove('retry');const m=(over&&mkey&&studioModels('chat').find(x=>x.key===mkey))||currentModel('chat');let text=over||ta.value.trim(),ok=false;const files=over?[]:d.files.slice(),isI=f=>/^image\/(jpeg|png|webp)$/.test(f.type);
-  if(!state.user){state.pending={k:'chat',model:m.key,price:m.price};openAuth();return false}
+  if(!state.user){state.pending={k:'chat',model:m.key,price:m.price};try{if(text.trim())sessionStorage.setItem('gs.hero',JSON.stringify({mode:'text',model:m.key,prompt:text}))}catch(e){}openAuth();return false}
   if(!text&&files.length)text='Проанализируй вложения.';
   if(!text){say('Введите сообщение.');return false}
   if(files.some(isI)&&!m.vision){say('Эта модель не принимает фото. Выберите GPT, Claude или Gemini, либо уберите фото.');return false}
@@ -5348,7 +5348,7 @@ function paramHandoff(){try{const key=new URLSearchParams(location.search).get('
 async function launch(h,auto=true){const k=h&&HERO_SECTION[h.mode];if(!k||typeof h.prompt!=='string')return false;
  const ms=studioModels(k);state.drafts[k]={prompt:h.prompt.slice(0,k==='chat'?4000:1500),model:(ms.find(m=>m.key===h.model)||ms[0]||{}).key||'',preset:'',files:[]};
  location.hash='#'+k;await route();if(auto&&k!=='editor'&&h.prompt.trim())await send(k,false);return true}
-Promise.all([refresh(),loadCatalog(),Promise.race([api('/api/auth/methods').then(d=>{state.methods=d.methods||{}}),new Promise(r=>setTimeout(r,1500))])]).then(async()=>{themeActive();await applyPriceTest();if(!state.user){const g=paramHandoff();if(g)try{sessionStorage.setItem('gs.hero',JSON.stringify(g))}catch(e){}route();if(g)gate();return}if(!(await heroHandoff()))route();maybeAutoTour()}).finally(()=>{$('login-btn').hidden=!!state.user});
+Promise.all([refresh(),loadCatalog(),Promise.race([api('/api/auth/methods').then(d=>{state.methods=d.methods||{}}),new Promise(r=>setTimeout(r,1500))])]).then(async()=>{themeActive();await applyPriceTest();if(!state.user){let g=paramHandoff();if(!g&&new URLSearchParams(location.search).get('from')==='hero')try{g=JSON.parse(sessionStorage.getItem('gs.hero')||'null');sessionStorage.removeItem('gs.hero')}catch(e){g=null}if(!g||!(await launch(g,false)))route();return}if(!(await heroHandoff()))route();maybeAutoTour()}).finally(()=>{$('login-btn').hidden=!!state.user});
 // ---- product tour: 4 steps with a spotlight ring that glides between targets; auto-starts once (flag below), restart from the profile menu
 const TOUR_KEY='gptstudio_onboarding_done';
 const TOUR_STEPS=[
