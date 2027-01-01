@@ -54,7 +54,7 @@ RUNNING_STALE_AGE = 6 * 3600   # a 'running' job untouched this long lost its wo
 TRIAL_MAX_USD = Decimal("0.10")   # fallback ceiling of the free trial (it reserves nothing)
 RECONCILE_MAX_AGE = 2 * 3600   # an unknown outcome unresolved for this long is settled (finished video parts) or refunded
 MIN_SEGMENT_SECONDS = 1.0
-TRIAL_MODEL = "flux"         # the light image model of the free watermarked trial (Nano Banana Lite)
+TRIAL_MODEL = mc.NANO_BANANA_LITE   # the light image model of the free watermarked trial (Nano Banana Lite; its slot key is the historic "flux")
 SAFE_ERROR = "Временный сбой на стороне нейросети — монетки автоматически возвращены на баланс"
 ERROR_SAFETY = "Нейросеть отклонила запрос по правилам безопасности, так бывает и с безобидными. Попробуйте другое фото или текст, либо «Nano Banana 3» / «Качество» — монетки возвращены"
 ERROR_CONTENT_CHECKER = "Запрос отклонён фильтром безопасности модели — попробуйте переформулировать промпт без упоминания брендов или защищённых имён"
@@ -511,6 +511,9 @@ class WebJobs:
         if trial:
             job["params"]["trial"] = True
             total = 0
+        if not trial and form["action"] != "text_request" and mc.bonus_media(spec, total):   # a photo / music / voice job that fits the 250-coin welcome pack may spend bonus coins
+            paid_only = False
+            job["params"]["bonus_media"] = True   # frozen with the job: settlement must split the capture the same way
         try:
             state, row = await self.db.create_job(uid, job, total, self.label(spec, form), paid_only=paid_only, budget=budget, **({"trial": True} if trial else {}))
         except Exception:
@@ -1547,7 +1550,7 @@ class WebJobs:
         label = self.label(mc.ALL.get(job["model_slot"]) or mc.TEXT_BY_KEY.get(job["model_slot"]) or mc.EDIT_TIERS.get(job["model_slot"]),
                            {"action": job["action"], "edit_preset": (job["params"] or {}).get("edit_preset"),
                             "count": (job["params"] or {}).get("count"), "duration": (job["params"] or {}).get("duration")})
-        paid_only = True if job["action"] != "text_request" else mc.TEXT_BY_KEY[job["model_slot"]].paid_only
+        paid_only = (not (job.get("params") or {}).get("bonus_media")) if job["action"] != "text_request" else mc.TEXT_BY_KEY[job["model_slot"]].paid_only
         held = int(job.get("reserved_paid") or 0) + int(job.get("reserved_bonus") or 0)
         if held and isinstance(stored.get("final"), int):
             stored["final"] = max(1, min(stored["final"], held))   # every kind of job: never settle above what the user was shown and reserved

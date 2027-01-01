@@ -102,6 +102,16 @@ class ModelSpec:
         return self.category in PAID_ONLY_CATEGORIES and not self.bonus_ok
 
 
+NANO_BANANA_LITE = "flux"   # slot key of Nano Banana 2 Lite (google/gemini-3.1-flash-lite-image). Historic name: it is NOT the FLUX family (flux_dev / flux31 / flux31_fast)
+BONUS_MEDIA_MODELS = frozenset({NANO_BANANA_LITE})   # the light model of the free trial: the only media model payable with bonus coins
+BONUS_MEDIA_MAX = 250                      # the welcome pack: a job that costs no more may use bonus coins
+
+
+def bonus_media(spec, credits) -> bool:
+    """A job on a BONUS_MEDIA_MODELS model priced at most BONUS_MEDIA_MAX coins may use bonus coins (the price is the server quote, never the browser's)."""
+    return getattr(spec, "key", None) in BONUS_MEDIA_MODELS and isinstance(credits, int) and 0 < credits <= BONUS_MEDIA_MAX
+
+
 def cache_mode(spec) -> str:
     """Prompt-cache mode of a text model: the catalog value, else by vendor (Anthropic / Gemini need explicit breakpoints; DeepSeek / OpenAI cache a stable prefix by themselves)."""
     if spec.prompt_cache:
@@ -1269,7 +1279,7 @@ async def storefront() -> list[dict]:
         q = await quote(spec, catalog, cbr, media)
         item = {"key": spec.key, "kind": spec.kind, "ref": spec.ref_image, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
                 "price": q.credits, **({"old": q.old_credits, "disc": q.discount_pct} if q.old_credits and q.old_credits > q.credits else {}),
-                "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
+                "paid_only": spec.paid_only and not bonus_media(spec, q.credits), "bonus_ok": (spec.bonus_ok and not spec.paid_only) or bonus_media(spec, q.credits),
                 "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint,
                 "recommended": spec.recommended, "is_new": spec.is_new}
         if spec.ref_input_usd > 0:  # exact prices for 0..N attached photos: the live calculator under the capsule shows the surcharge, never an estimate
