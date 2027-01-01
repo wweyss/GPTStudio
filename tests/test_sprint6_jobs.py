@@ -3,6 +3,7 @@ import asyncio
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from unittest import mock
 import uuid
 from decimal import Decimal
@@ -453,6 +454,32 @@ class GenerateTests(JobCase):
         await self.client.post("/api/auth/logout", headers={**ORIGIN, "X-CSRF-Token": self.csrf_value}, json={})
         await self.login("b@example.com")
         self.assertEqual((await self.client.get(f"/api/miniapp/history/{gid}/download")).status, 404)
+
+
+class BonusMediaTests(JobCase):
+    """Photo / music / voice jobs that fit the 250-coin welcome pack may spend bonus coins; video and dearer jobs stay paid-only."""
+
+    async def spent_with(self, **form):
+        seen, original = [], self.db.create_job
+
+        async def spy(uid, job, amount, label, *, paid_only, budget=None, **kw):
+            seen.append((paid_only, job["params"].get("bonus_media")))
+            return await original(uid, job, amount, label, paid_only=paid_only, budget=budget)
+        self.db.create_job = spy
+        r = await self.post(self.form(**form))
+        self.assertEqual(r.status, 202)
+        await self.settle()
+        return seen[-1]
+
+    async def test_cheap_photo_may_use_bonus_coins_and_the_choice_is_frozen_with_the_job(self):
+        self.assertEqual(await self.spent_with(), (False, True))
+
+    async def test_video_is_always_paid_only(self):
+        self.assertEqual(await self.spent_with(model="wan"), (True, None))
+
+    async def test_a_job_above_the_pack_is_paid_only(self):
+        with patch.object(web_jobs.mc, "BONUS_MEDIA_MAX", 6):   # flux costs 7 coins
+            self.assertEqual(await self.spent_with(), (True, None))
 
 
 class StorageTests(unittest.TestCase):
