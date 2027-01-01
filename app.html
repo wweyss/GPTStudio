@@ -1207,6 +1207,7 @@ body.fullmode .tmas{padding:14px clamp(14px,2.2vw,28px) 160px;margin-top:0}
 .ubgseg button,.uplate button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:6px 13px;border-radius:999px;cursor:pointer;transition:background .2s,color .2s}
 .ubgseg button:hover,.uplate button:hover{color:var(--text);background:rgba(var(--ac),.14)}.ubgseg button[aria-pressed=true]{background:rgba(var(--ac),.22);color:var(--text)}
 .uwel-mark{display:inline-grid;place-items:center;width:64px;height:64px;filter:drop-shadow(0 0 18px rgba(var(--ac),.5))}.uwel-mark svg{width:100%;height:100%}
+.uwel-tips{list-style:none;margin:0;padding:0;display:grid;gap:8px;width:100%;text-align:left}.uwel-tips li{font-size:14px;line-height:1.4;color:var(--muted);padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05)}.uwel-tips b{color:var(--text);font-weight:600}@media (max-width:640px){.uwel-tips{gap:6px}.uwel-tips li{font-size:13px;padding:7px 10px}}@media (min-width:900px){.ustage.start>.uwel.hastips:not([hidden]){width:min(760px,100%)}.ustage.start>.uwel.hastips p,.uwel.hastips .uwel-mark{display:none}.ustage.start>.uwel.hastips:not([hidden]){padding-top:clamp(14px,3vh,28px)}.uwel-tips{grid-template-columns:repeat(3,minmax(0,1fr))}.uwel.hastips .uquick{display:none}.uwel-tips b{display:block;margin-bottom:2px}}
 .uexplore{margin-top:2px;border:0;cursor:pointer;padding:12px 30px;border-radius:999px;font-weight:700;font-size:15px;background:linear-gradient(135deg,var(--ga),var(--gb),var(--gc));color:var(--on-ac);box-shadow:0 10px 26px rgba(var(--cu),.35);transition:transform .15s,filter .2s}.uexplore:hover{transform:translateY(-1px);filter:brightness(1.07)}
 @media (max-width:640px){.ubgseg button,.uplate button{padding:6px 10px;font-size:12.5px}.wbg-g{grid-template-columns:repeat(2,1fr);grid-auto-rows:180px}}
 
@@ -2810,6 +2811,8 @@ function thinkOn(m,d){if(!m)return '';if(m.reasoning==='always_on')return 'alway
 function tokOf(n){return Math.ceil(n/2)+4}
 function histTokens(){let n=0;document.querySelectorAll('.cwrap .msg .mbody').forEach((b,i,a)=>{if(i>=a.length-6)n+=tokOf(new Blob([b.textContent||'']).size)});return n}
 // «Роли»: system presets of the text chat. Built-in + own roles come from /api/web/roles; the server looks the prompt up by id (the browser never sends it)
+// A visit from an ad (utm_source / yclid on the address, remembered for the tab): the welcome card adds a short memo for the newcomer
+function adVisit(){try{const q=new URLSearchParams(location.search);if(q.has('utm_source')||q.has('yclid'))sessionStorage.setItem('gs.ad','1');return sessionStorage.getItem('gs.ad')==='1'}catch(e){return false}}
 const ROLES={builtin:[],custom:[],loaded:false,limit:20};
 async function loadRoles(force){if(ROLES.loaded&&!force)return ROLES;const r=await api('/api/web/roles');if(r.ok){ROLES.builtin=r.builtin||[];ROLES.custom=r.custom||[];ROLES.limit=r.limit||20;ROLES.loaded=true}return ROLES}
 const roleById=id=>id?[...ROLES.builtin,...ROLES.custom].find(r=>r.id===id)||null:null;
@@ -3226,9 +3229,10 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
    bar.append(el('span',{className:'csp'}),reopen);const modeHeader=$('studio-mode-header');modeHeader.append(seg);modeHeader.hidden=false;{const pv=state.pillPrev;state.pillPrev=null;requestAnimationFrame(()=>slidePill(seg,seg.querySelector('[aria-pressed=true]'),pv))}
    stage.classList.add('start');stage.classList.toggle('bgon',!!ls);stage.classList.toggle('nochat',!sC);stage.classList.toggle('hasgen',gen);
    const explore=el('button',{type:'button',className:'uexplore',textContent:'Изучить идеи'});
-   const box=el('section',{className:'uwel','aria-label':'Ваша студия'},
+   const memo=!state.user&&adVisit()?el('ul',{className:'uwel-tips','aria-label':'Памятка новичку'},...[['Пробное фото бесплатно','после входа через Яндекс, Google или Telegram, с водяным знаком.'],['+250 монет за вход через Telegram','хватит на пару картинок Nano Banana Lite и базовые тексты.'],['Без подписки','пакеты монет от 100 ₽, оплата разовая.']].map(([b,t])=>el('li',{},el('b',{textContent:b}),' '+t))):null;
+   const box=el('section',{className:'uwel'+(memo?' hastips':''),'aria-label':'Ваша студия'},
     el('span',{className:'uwel-mark','aria-hidden':'true',innerHTML:BRAND_SVG}),el('h1',{textContent:'Ваша студия'}),
-    el('p',{textContent:'Создавайте тексты, фото, видео и музыку с нейросетями'}),
+    el('p',{textContent:'Создавайте тексты, фото, видео и музыку с нейросетями'}),...(memo?[memo]:[]),
     el('div',{className:'uquick'},...[['Создать картинку','images'],['Создать видео','video'],['Редактор фото','editor']].map(([t,key])=>el('button',{type:'button',className:'uq',textContent:t,onclick:()=>{try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}go(key)}}))),explore);
    let cardOff=true;if(!state.user){try{cardOff=sessionStorage.getItem('gs.welcomed')==='1'}catch(e){}}   // a guest sees the welcome card first (until dismissed this session); signed-in users start in the mode
    // a creation mode is active: the welcome card stays hidden so the composer and price row fit on screen ("Показать карточку" reopens it)
