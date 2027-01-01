@@ -4638,8 +4638,10 @@ const GQ={items:new Map(),open:false,timer:0,tick:0,box:null,epoch:0,pending:nul
    if(med&&f&&f.mime.startsWith('image/'))th.append(el('img',{src:dlUrl(j,1,0),alt:'',loading:'lazy'}));else if(med&&f&&f.mime.startsWith('video/'))th.append(el('video',{src:dlUrl(j,1,0),muted:true,preload:'metadata'}));else th.textContent=act?'⏳':f&&f.mime.startsWith('audio/')?'🎵':x.status==='failed'?'⚠️':'✨';
    const st=el('small',{className:'gqst'});const paint=()=>{st.textContent=act?(x.status==='needs_review'?'Требует проверки':x.status==='reconciliation'?'Проверяем результат':x.status==='queued'?'В очереди':'Генерируем…')+' · '+Math.floor((Date.now()-x.started)/60000)+':'+String(Math.floor((Date.now()-x.started)/1000)%60).padStart(2,'0'):x.status==='succeeded'?'Готово':x.status==='failed'?(x.refunded?'Ошибка · монеты возвращены':'Ошибка'):(LBL[x.status]||x.status)};paint();if(act)st.dataset.live='1';
    const acts=el('span',{className:'gqa'});
-   if(med)acts.append(el('button',{type:'button',className:'btn sm main',textContent:'Открыть',onclick:()=>{x.unseen=false;GQ.draw();openLightbox(j,()=>{})}}));
-   if(!act&&x.status==='succeeded')acts.append(el('button',{type:'button',className:'btn sm',textContent:'В библиотеку',onclick:()=>{x.unseen=false;GQ.show(false);location.hash='#library'}}));
+   const aud=!!(med&&f&&f.mime.startsWith('audio/'));   // voice / music live in #audio and open as a track, not in the photo lightbox
+   if(aud)acts.append(el('button',{type:'button',className:'btn sm main',textContent:'Слушать',onclick:()=>{const l=trackList(j);x.unseen=false;GQ.draw();if(l[0])openTrack(l[0],()=>l)}}));
+   else if(med)acts.append(el('button',{type:'button',className:'btn sm main',textContent:'Открыть',onclick:()=>{x.unseen=false;GQ.draw();openLightbox(j,()=>{})}}));
+   if(!act&&x.status==='succeeded')acts.append(el('button',{type:'button',className:'btn sm',textContent:'В библиотеку',onclick:()=>{x.unseen=false;GQ.show(false);location.hash=aud?'#audio':'#library'}}));
    if(x.status==='failed'&&(x.snap||j))acts.append(el('button',{type:'button',className:'btn sm',textContent:'Повторить',onclick:()=>{GQ.show(false);retryJob(x)}}));
    if(reportable(x)||reportable(j))acts.append(reportBtn(j||x,'btn sm'));
    list.append(el('div',{className:'gqrow'+(x.unseen?' new':''),role:'listitem'},th,el('span',{className:'gqt'},el('b',{textContent:x.model||'нейросеть'}),el('small',{className:'gqp',textContent:x.prompt||''}),st),acts))});
