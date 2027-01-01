@@ -19,6 +19,15 @@ class ErrorReasonTests(unittest.TestCase):
             self.assertIn("монетки", user)
             self.assertTrue(raw)
 
+    def test_empty_image_reply_is_not_blamed_on_the_photo(self):
+        empty = AIError("Сервис не вернул изображение. Попробуй позже."); empty.empty = True
+        empty.raw = "HTTP 200: provider returned no image"
+        user, raw = wj.classify_error(empty)
+        self.assertEqual(user, wj.ERROR_EMPTY_IMAGE)
+        self.assertNotEqual(user, wj.ERROR_REFERENCE)
+        self.assertIn("монетки", user)
+        self.assertIn("no image", raw)
+
     def test_video_content_filter(self):
         for reason in ("content may have been filtered", "Video generation completed with no output"):
             exc = AIError("x"); exc.raw = reason
