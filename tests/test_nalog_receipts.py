@@ -387,5 +387,16 @@ for _name in [n for n in dir(CheckoutTests) if n.startswith("test_") and n not i
 del CheckoutTests, Gateway
 
 
+class ReceiptSqlShapeTests(unittest.TestCase):
+    def test_mail_todo_parentheses_are_balanced(self):
+        """A stray ")" made receipt_due a syntax error on PostgreSQL, so no receipt was ever issued (the loop failed every tick)."""
+        from database import Database
+        depth = 0
+        for ch in Database._MAIL_TODO:
+            depth += (ch == "(") - (ch == ")")
+            self.assertGreaterEqual(depth, 0, Database._MAIL_TODO)
+        self.assertEqual(depth, 0, Database._MAIL_TODO)
+
+
 if __name__ == "__main__":
     unittest.main()

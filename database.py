@@ -2326,7 +2326,7 @@ class Database:
     _RECEIPT_COLS = "id, user_id, credits, amount_minor, paid_at, receipt_status, receipt_uuid, receipt_url, receipt_attempts, receipt_email, note, external_id"
     _FULLY_REFUNDED = ("(amount_minor > 0 AND COALESCE((SELECT SUM((e->>'minor')::bigint) FROM jsonb_array_elements(refund_events) e), 0) >= amount_minor)")
     _MAIL_TODO = (f"((receipt_status='pending' AND NOT {_FULLY_REFUNDED}) OR (receipt_status='issued' AND receipt_emailed_at IS NULL AND (receipt_next_at IS NOT NULL "
-                  "OR (receipt_email IS NOT NULL AND receipt_attempts < 8)))))")   # 8 = nalog_receipts.MAX_ATTEMPTS
+                  "OR (receipt_email IS NOT NULL AND receipt_attempts < 8))))")   # 8 = nalog_receipts.MAX_ATTEMPTS
 
     async def receipt_enqueue(self, intent_id):
         """Mark a credited RUB YooKassa intent `pending` exactly once (a repeated webhook finds receipt_status set). True = this call did it."""
