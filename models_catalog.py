@@ -579,7 +579,8 @@ IMAGE_WEB = (*IMAGE_WEB,
 # Seedance 2.5 = $0.0000107 per video token (1080p $0.0000117), Flash = $0.000007; the sum is what openrouter_pricing.video_quote gives for 5 s.
 # Kling 2.1 (fal) and Runway Gen-4.5 (OpenRouter lists 720p only) have no verified higher tier, so they stay single-quality.
 SD26_SECONDS = (5, 10, 15, 20, 25, 30)
-_SD_PIXELS = {"720p": 1280 * 720, "1080p": 1920 * 1080, "4K": 3840 * 2160}
+_SD_PIXELS = {"480p": 854 * 480, "720p": 1280 * 720, "1080p": 1920 * 1080, "4K": 3840 * 2160}
+SD20_SECONDS = (5, 10, 15)   # Seedance 2.0 family: OpenRouter supported_durations 4-15 s (checked 2027-01-01)
 
 
 def _sd_usd(rate, res, sec):
@@ -611,6 +612,16 @@ VIDEO_WEB = (*VIDEO_WEB,
           ("seedance26flash", "bytedance/seedance-2.6-flash", "Seedance 2.6 Flash", "Seedance 2.6 Flash — Выгодный Seedance: 1080p дешевле", "выгодный Seedance", "seedance26flash",
            {"720p": "0.0000047", "1080p": "0.0000042"}))
       for res, rate in rates.items() for sec in SD26_SECONDS),
+    # Seedance 2.0 Mini / Fast (OpenRouter /api/v1/videos/models, 2027-01-01): one token rate for 480p and 720p (`video_tokens`; with video input 0.6 of it).
+    *(_tier(f"{key}_{res.lower()}_{sec}", model, name, label, "Sd", "bytedance", f"{hint} {res}", _sd_usd(rate, res, sec), sec, res, group, audio=True, audio_toggle=True)
+      for key, model, name, label, hint, group, rate in (
+          ("seedance20mini", "bytedance/seedance-2.0-mini", "Seedance 2.0 Mini", "Seedance 2.0 Mini — Самый доступный Seedance для быстрых проб", "бюджетный Seedance", "seedance20mini", "0.0000035"),
+          ("seedance20fast", "bytedance/seedance-2.0-fast", "Seedance 2.0 Fast", "Seedance 2.0 Fast — Быстрый Seedance по выгодной цене", "быстрый Seedance", "seedance20fast", "0.0000056"))
+      for res in ("480p", "720p") for sec in SD20_SECONDS),
+    # HappyHorse 1.1 (Alibaba): flat per-second rates, first frame only, 3-15 s (OpenRouter pricing_skus duration_seconds_720p 0.0988 / _1080p 0.1278, 2027-01-01).
+    *(_tier(f"happyhorse_{res.lower()}_{sec}", "alibaba/happyhorse-1.1", "HappyHorse 1.1", "HappyHorse 1.1 — Сильная динамика и звук, 1080p дешевле", "HH", "qwen", f"динамика и звук {res}",
+            str((Decimal(rate) * sec).quantize(Decimal("0.01"), rounding=ROUND_UP)), sec, res, "happyhorse", audio=True, audio_toggle=True)
+      for res, rate in (("720p", "0.0988"), ("1080p", "0.1278")) for sec in (5, 10)),
     _tier("hailuo_768", "minimax/hailuo-3-max", "Hailuo", "Hailuo — Кино и физика", "H", "camera", "кино и физика 768p", "0.40", 5, "768p", "hailuo"),
 )
 
@@ -685,7 +696,7 @@ def prompt_cap(spec) -> int:
 # contains `last_frame`; fal kling/v4/image-to-video has `end_image_url`. Runway, Grok Lite, Kling 2.1 (fal) and every Kie slot have none.
 END_FRAME_MODELS = frozenset({
     "bytedance/seedance-2.5", "bytedance/seedance-2.5-flash", "bytedance/seedance-2.6", "bytedance/seedance-2.6-flash", "alibaba/happywan", "minimax/hailuo-3-max",
-    "x-ai/grok-imagine-video-1.5", "google/veo-3.1", "google/veo-3.1-fast", "google/veo-3.1-lite", "kling/v4/text-to-video"})
+    "bytedance/seedance-2.0-mini", "bytedance/seedance-2.0-fast", "x-ai/grok-imagine-video-1.5", "google/veo-3.1", "google/veo-3.1-fast", "google/veo-3.1-lite", "kling/v4/text-to-video"})
 
 
 # Video models whose OpenRouter endpoint takes `input_references` of ALL three kinds (image_url / video_url / audio_url): GET /api/v1/videos/models
@@ -694,7 +705,8 @@ END_FRAME_MODELS = frozenset({
 # at the output rate (1); Seedance bills input tokens at 0.0000064 / 0.0000107 = 0.598 (flash 0.614) of the output rate - rounded UP to 0.62.
 REF_MEDIA_SLOTS = ("ref_image", "ref_video", "ref_audio")
 REF_MEDIA_RATES = {"alibaba/happywan": Decimal(1), "bytedance/seedance-2.5": Decimal("0.62"), "bytedance/seedance-2.5-flash": Decimal("0.62"),
-                   "bytedance/seedance-2.6": Decimal("0.62"), "bytedance/seedance-2.6-flash": Decimal("0.62")}   # 2.6: with-video-input / output token rate 0.595-0.615 at 720p / 1080p / 4K (2026-12-23)
+                   "bytedance/seedance-2.6": Decimal("0.62"), "bytedance/seedance-2.6-flash": Decimal("0.62"),
+                   "bytedance/seedance-2.0-mini": Decimal("0.62"), "bytedance/seedance-2.0-fast": Decimal("0.62")}   # 2.0 Mini / Fast: with-video-input / output token rate 0.600 / 0.589 (2027-01-01)   # 2.6: with-video-input / output token rate 0.595-0.615 at 720p / 1080p / 4K (2026-12-23)
 REF_VIDEO_SECONDS = (2, 30)   # reference clip / recording limit (2-30 s)
 
 
