@@ -907,6 +907,7 @@ dialog.mdlg.topupdlg::backdrop{background:rgba(4,5,8,.6);-webkit-backdrop-filter
 .topupdlg .pkb{border-radius:18px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);padding:12px 14px;transition:box-shadow .2s,border-color .2s,background .2s}.topupdlg .pkb:hover{background:rgba(255,255,255,.09)}
 .topupdlg .pkb[aria-pressed=true]{border-color:rgba(var(--ac-hi-rgb),.6);background:rgba(var(--ac-hi-rgb),.1);box-shadow:0 0 0 1px rgba(var(--ac-hi-rgb),.25),0 0 28px rgba(var(--ac-hi-rgb),.25)}
 dialog.mdlg.topupdlg .paycap{border-radius:999px!important;min-height:46px}
+dialog.mdlg.topupdlg{overflow:hidden;max-height:min(92vh,92dvh,880px)}dialog.mdlg.topupdlg[open]{display:flex;flex-direction:column}.topupdlg>header{flex:none}.topupdlg>header~*{flex:1 1 auto;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.topupdlg>header~*::-webkit-scrollbar{width:6px}.topupdlg>header~*::-webkit-scrollbar-track{background:transparent;margin:4px 0}.topupdlg>header~*::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:999px}
 /* scrollbar stays inside the rounded glass: track is inset from the corners, thumb floats with a transparent border */
 dialog.mdlg{scrollbar-gutter:auto}dialog.mdlg::-webkit-scrollbar{width:10px}dialog.mdlg::-webkit-scrollbar-track{background:transparent;margin:24px 0}dialog.mdlg::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:999px;border:3px solid transparent;background-clip:padding-box}
 .oplist .oppay{flex:none;min-height:32px;padding:4px 12px;border-radius:999px;white-space:nowrap;color:var(--copper2);border-color:rgba(var(--ac),.35)}.prof,.prof .card{max-width:100%;box-sizing:border-box}.prof{overflow-x:clip}.oplist li{flex-wrap:wrap}
@@ -1075,7 +1076,7 @@ body.studiofloat .ufeed.cv{padding-bottom:230px}
 .ustage.bgon{overflow:hidden}.lshow.bgblur{position:absolute;inset:0;z-index:0;margin:0;max-width:none;width:auto;padding:0;overflow:hidden;filter:blur(8px);pointer-events:none;transform:scale(1.04)}.lshow.bgblur .smas{padding:8px 10px 0;min-height:0}
 .ustage.bgon::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(rgba(8,9,14,.55),rgba(8,9,14,.68))}
 .ustage.bgon>.ustop,.ustage.bgon>.uwel,.ustage.bgon>.ugenwrap,.ustage.bgon>.ufeed{position:relative;z-index:2}
-.ustage.start .uwel{width:min(560px,100%);margin:clamp(24px,9vh,90px) auto 0;padding:clamp(22px,4vh,38px) clamp(16px,3vw,34px);border-radius:26px;background:rgba(11,17,29,.86);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.ustage.start .uwel{width:min(560px,100%);margin:clamp(24px,9vh,90px) auto 0;padding:clamp(22px,4vh,38px) clamp(16px,3vw,34px);border-radius:26px;background:rgba(11,17,29,.52);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:0 20px 60px rgba(0,0,0,.45)}
 .ustage.start .uquick{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}.ustage.start .uq{padding:12px 10px;font-size:14px}
 body.lite .ustage.bgon .lshow.bgblur{filter:none}body.lite .ustage.start .uwel,body.lite .ucomp{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:rgba(18,20,28,.92)!important}
 .umodes{background:rgba(12,14,20,.90)!important;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.14)!important;border-radius:999px!important;padding:4px!important}
@@ -1207,7 +1208,7 @@ body.fullmode .tmas{padding:14px clamp(14px,2.2vw,28px) 160px;margin-top:0}
 .ubgseg button,.uplate button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:6px 13px;border-radius:999px;cursor:pointer;transition:background .2s,color .2s}
 .ubgseg button:hover,.uplate button:hover{color:var(--text);background:rgba(var(--ac),.14)}.ubgseg button[aria-pressed=true]{background:rgba(var(--ac),.22);color:var(--text)}
 .uwel-mark{display:inline-grid;place-items:center;width:64px;height:64px;filter:drop-shadow(0 0 18px rgba(var(--ac),.5))}.uwel-mark svg{width:100%;height:100%}
-.uwel-tips{list-style:none;margin:0;padding:0;display:grid;gap:8px;width:100%;text-align:left}.uwel-tips li{font-size:14px;line-height:1.4;color:var(--muted);padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05)}.uwel-tips b{color:var(--text);font-weight:600}@media (max-width:640px){.uwel-tips{gap:6px}.uwel-tips li{font-size:13px;padding:7px 10px}}@media (min-width:900px){.ustage.start>.uwel.hastips:not([hidden]){width:min(760px,100%)}.ustage.start>.uwel.hastips p,.uwel.hastips .uwel-mark{display:none}.ustage.start>.uwel.hastips:not([hidden]){padding-top:clamp(14px,3vh,28px)}.uwel-tips{grid-template-columns:repeat(3,minmax(0,1fr))}.uwel.hastips .uquick{display:none}.uwel-tips b{display:block;margin-bottom:2px}}
+.uwel-tips{list-style:none;margin:0;padding:0;display:grid;gap:8px;width:100%;text-align:left}.uwel-tips li{font-size:14px;line-height:1.4;color:var(--muted);padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05)}.uwel-tips b{color:var(--text);font-weight:600}@media (max-width:640px){.uwel-tips{gap:6px}.uwel-tips li{font-size:13px;padding:7px 10px}}@media (min-width:900px){.ustage.start>.uwel.hastips:not([hidden]){width:min(760px,100%)}.ustage.start>.uwel.hastips p,.uwel.hastips .uwel-mark{display:none}.ustage.start>.uwel.hastips:not([hidden]){padding-top:clamp(14px,3vh,28px)}.uwel-tips{grid-template-columns:repeat(3,minmax(0,1fr))}.uwel-tips b{display:block;margin-bottom:2px}}
 .uexplore{margin-top:2px;border:0;cursor:pointer;padding:12px 30px;border-radius:999px;font-weight:700;font-size:15px;background:linear-gradient(135deg,var(--ga),var(--gb),var(--gc));color:var(--on-ac);box-shadow:0 10px 26px rgba(var(--cu),.35);transition:transform .15s,filter .2s}.uexplore:hover{transform:translateY(-1px);filter:brightness(1.07)}
 @media (max-width:640px){.ubgseg button,.uplate button{padding:6px 10px;font-size:12.5px}.wbg-g{grid-template-columns:repeat(2,1fr);grid-auto-rows:180px}}
 
@@ -1906,7 +1907,7 @@ body .ustage>.ustop.ustop,.gs-lite .ustage>.ustop.ustop{background:transparent;-
 .ubgseg.slid::before{opacity:1}.ubgseg.slid button[aria-pressed=true]{background:transparent}.ubgseg.pnt::before{transition:none}
 .ubgseg.enter button,.umodes.enter button{animation:pillin var(--motion-normal) var(--ease-premium) both;animation-delay:calc(var(--i,0)*45ms)}
 @keyframes pillin{from{opacity:0;transform:translateY(6px) scale(.94)}to{opacity:1;transform:none}}
-@media (min-width:1100px){.top:has(.studio-mode-header:not([hidden])) .studio-mode-header{position:absolute;left:50%;top:0;height:100%;flex:none;max-width:calc(100% - 560px);transform:translateX(-50%);justify-content:center;pointer-events:none}.studio-mode-header>*{pointer-events:auto}}
+@media (min-width:1100px){.top:has(.studio-mode-header:not([hidden])) .studio-mode-header{position:absolute;left:calc(var(--side) + (100vw - var(--side))/2);top:0;height:100%;flex:none;max-width:calc(100% - 560px);transform:translateX(-50%);justify-content:center;pointer-events:none}.studio-mode-header>*{pointer-events:auto}body.collapsed .top:has(.studio-mode-header:not([hidden])) .studio-mode-header{left:calc(var(--side-c) + (100vw - var(--side-c))/2)}}
 .gqfly{position:fixed;left:0;top:0;width:24px;height:12px;border-radius:999px;z-index:100000;pointer-events:none;background:linear-gradient(135deg,var(--ac-hi),var(--ac-lo));box-shadow:0 0 14px rgba(var(--ac),.8);will-change:transform,opacity}
 .gqbtn.queue-pulse{animation:gqpulse 250ms var(--ease-premium)}
 @keyframes gqpulse{0%{box-shadow:0 0 0 0 rgba(var(--ac),.65);transform:scale(1)}40%{transform:scale(1.08)}100%{box-shadow:0 0 0 12px rgba(var(--ac),0);transform:scale(1)}}
@@ -2986,7 +2987,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
  if(k==='images'&&trialOn()&&!d.trialSet){d.trialSet=1;const tm=models.find(x=>x.key===state.user.trial.model);if(tm)d.model=tm.key}
  d.model=(currentModel(k)||models[0]).key;
  const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?LEN_MAX.long:(k==='music'?500:k==='voice'?((currentModel(k)||{}).max_chars||2000):MEDIA_MAX),placeholder:(k==='voice'&&(currentModel(k)||{}).key==='voice_clone')?'Текст для озвучки вашим голосом (до '+((currentModel(k)||{}).max_chars||300)+' символов)…':MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
- const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,PROMPT_MAX_H)+'px'};
+ const grow=()=>{ta.style.height='auto';const h=ta.scrollHeight;ta.style.height=Math.min(h,PROMPT_MAX_H)+'px';ta.style.overflowY=h>PROMPT_MAX_H?'auto':'hidden'};
  const note=el('div',{className:'err unote',id:'st-note',role:'status'});const say=t=>{note.textContent=t};
  const pv=el('span',{className:'uprice',id:'st-price'}),pl=el('span',{id:'st-price-l',textContent:'Стоимость: '});
  const cnt=el('span',{className:'ulen',id:'st-len'});
@@ -3229,11 +3230,12 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
    bar.append(el('span',{className:'csp'}),reopen);const modeHeader=$('studio-mode-header');modeHeader.append(seg);modeHeader.hidden=false;{const pv=state.pillPrev;state.pillPrev=null;requestAnimationFrame(()=>slidePill(seg,seg.querySelector('[aria-pressed=true]'),pv))}
    stage.classList.add('start');stage.classList.toggle('bgon',!!ls);stage.classList.toggle('nochat',!sC);stage.classList.toggle('hasgen',gen);
    const explore=el('button',{type:'button',className:'uexplore',textContent:'Изучить идеи'});
-   const memo=!state.user&&adVisit()?el('ul',{className:'uwel-tips','aria-label':'Памятка новичку'},...[['Пробное фото бесплатно','после входа через Яндекс, Google или Telegram, с водяным знаком.'],['+250 монет за вход через Telegram','хватит на пару картинок Nano Banana Lite и базовые тексты.'],['Без подписки','пакеты монет от 100 ₽, оплата разовая.']].map(([b,t])=>el('li',{},el('b',{textContent:b}),' '+t))):null;
+   const memo=!state.user&&adVisit()?el('ul',{className:'uwel-tips','aria-label':'Памятка новичку'},...[['Попробуйте первую генерацию','бесплатное пробное фото после входа через Яндекс, Google или Telegram (с водяным знаком).'],['Зайдите через Telegram — начислим 250 монет','хватит на пару картинок Nano Banana Lite и базовые тексты.'],['Пополнили — сразу пользуетесь','пакеты монет от 100 ₽, без подписки и автосписаний.']].map(([b,t])=>el('li',{},el('b',{textContent:b}),' '+t))):null;
+   const hideBtn=el('button',{type:'button',className:'uq',textContent:'Скрыть карточку'});
    const box=el('section',{className:'uwel'+(memo?' hastips':''),'aria-label':'Ваша студия'},
     el('span',{className:'uwel-mark','aria-hidden':'true',innerHTML:BRAND_SVG}),el('h1',{textContent:'Ваша студия'}),
     el('p',{textContent:'Создавайте тексты, фото, видео и музыку с нейросетями'}),...(memo?[memo]:[]),
-    el('div',{className:'uquick'},...[['Создать картинку','images'],['Создать видео','video'],['Редактор фото','editor']].map(([t,key])=>el('button',{type:'button',className:'uq',textContent:t,onclick:()=>{try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}go(key)}}))),explore);
+    el('div',{className:'uquick'},hideBtn,explore));
    let cardOff=true;if(!state.user){try{cardOff=sessionStorage.getItem('gs.welcomed')==='1'}catch(e){}}   // a guest sees the welcome card first (until dismissed this session); signed-in users start in the mode
    // a creation mode is active: the welcome card stays hidden so the composer and price row fit on screen ("Показать карточку" reopens it)
    const sync=()=>{
@@ -3249,7 +3251,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
    comp.before(fold);fold.append(inner);inner.append(comp);fold.after(tab);
    const setFold=off=>{tab.classList.remove('peek');if(off&&comp.contains(document.activeElement))document.activeElement.blur();fold.classList.toggle('is-folded',off);inner.inert=off;tab.hidden=!(off||(!box.hidden&&matchMedia('(max-width:899px)').matches))};
    tab.onclick=()=>{if(!box.hidden&&!fold.classList.contains('is-folded')){cardOff=true;try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}sync()}setFold(false)};
-   explore.onclick=()=>{cardOff=true;try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}sync();setFold(false)};reopen.onclick=()=>{cardOff=false;sync();setFold(false)};
+   explore.onclick=()=>{cardOff=true;try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}sync();setFold(false)};hideBtn.onclick=explore.onclick;reopen.onclick=()=>{cardOff=false;sync();setFold(false)};
    let scrollStart=0,acc=0;const accum=dy=>{if(acc*dy<0)acc=0;acc+=dy;return acc};stage.addEventListener('wheel',e=>{if(e.ctrlKey)return;const a=accum(e.deltaY);if(a>32){acc=0;if(cardOff&&bgm==='trends'&&feed.hidden)setFold(true)}else if(a<-4&&!tab.hidden){tab.classList.add('peek');if(a<-32){acc=0;setFold(false)}}},{passive:true});
    stage.addEventListener('touchstart',e=>{scrollStart=e.touches[0]?.clientY||0},{passive:true});
    stage.addEventListener('touchmove',e=>{const d=scrollStart-(e.touches[0]?.clientY||scrollStart);if(d>32&&cardOff&&bgm==='trends'&&feed.hidden){scrollStart-=d;setFold(true)}else if(d<-4&&!tab.hidden){tab.classList.add('peek');if(d<-32){scrollStart-=d;setFold(false)}}},{passive:true});
