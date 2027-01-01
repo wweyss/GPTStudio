@@ -210,7 +210,10 @@ CATALOG_SNAPSHOT_TTL = 60  # seconds; the underlying OpenRouter/CBR data is cach
 _catalog_snapshot = {"at": None, "items": []}
 
 
-async def mini_app_catalog():
+_catalog_lock = asyncio.Lock()   # one recomputation at a time: concurrent first visitors share it instead of each waiting on storefront()
+
+
+async def mini_app_catalog(force=False):
     """Display-only storefront for the Mini App URL, shared by all users and recomputed at most once a minute.
 
     storefront() reads the Redis-cached OpenRouter tariffs and CBR rate, so this never adds an OpenRouter request per
@@ -221,15 +224,32 @@ async def mini_app_catalog():
         return []
     now = time.monotonic()
     at = _catalog_snapshot["at"]
-    if at is not None and now - at < CATALOG_SNAPSHOT_TTL:
+    if not force and at is not None and now - at < CATALOG_SNAPSHOT_TTL:
         return _catalog_snapshot["items"]
-    try:
-        items = await mc.storefront()
-    except Exception:
-        logging.getLogger(__name__).warning("Mini App catalog refresh failed", exc_info=True)
-        return _catalog_snapshot["items"] if at is not None and now - at < CATALOG_SNAPSHOT_TTL * 30 else []
-    _catalog_snapshot.update(at=now, items=items)
-    return items
+    async with _catalog_lock:
+        now = time.monotonic()
+        at = _catalog_snapshot["at"]
+        if not force and at is not None and now - at < CATALOG_SNAPSHOT_TTL:   # another request refreshed it while this one waited
+            return _catalog_snapshot["items"]
+        try:
+            items = await mc.storefront()
+        except Exception:
+            logging.getLogger(__name__).warning("Mini App catalog refresh failed", exc_info=True)
+            return _catalog_snapshot["items"] if at is not None and now - at < CATALOG_SNAPSHOT_TTL * 30 else []
+        _catalog_snapshot.update(at=now, items=items)
+        return items
+
+
+async def keep_catalog_warm():
+    """Recompute the storefront before its snapshot expires (and once at start-up): a visitor never waits for the ~9 s cold recompute."""
+    while True:
+        try:
+            await mini_app_catalog(force=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logging.getLogger(__name__).warning("catalog keep-warm failed", exc_info=True)
+        await asyncio.sleep(CATALOG_SNAPSHOT_TTL * 0.75)
 
 
 telegram_jobs = None
@@ -3386,7 +3406,7 @@ async def main():
             guard = AbuseGuard.from_config(db, web_config, notify=None)  # the breaker is logged, not sent to Telegram
             abuse_guard = guard
             jobs = None
-            reports_task = receipts_task = None
+            reports_task = receipts_task = catalog_warm = None
             if web_config.enabled and web_config.storage_path:
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard, telegram_delivery=telegram_copy)
                 telegram_jobs = jobs
@@ -3404,6 +3424,7 @@ async def main():
                 reports_task = asyncio.create_task(daily_reports.run(platform, alert_admins))
                 platform.receipts.alert = alert_admins
                 receipts_task = asyncio.create_task(platform.receipts.run()) if platform.receipts.enabled else None
+                catalog_warm = asyncio.create_task(keep_catalog_warm())
                 web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=platform), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
@@ -3426,6 +3447,8 @@ async def main():
                     reports_task.cancel()
                 if receipts_task:
                     receipts_task.cancel()
+                if catalog_warm:
+                    catalog_warm.cancel()
                 if monitor:
                     monitor.cancel()
                 if radar:

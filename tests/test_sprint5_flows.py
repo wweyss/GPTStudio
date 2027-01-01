@@ -715,6 +715,23 @@ class MiniAppUrlRegressionTests(unittest.IsolatedAsyncioTestCase):
                 await self._update(row, 1000.0 + main.CATALOG_SNAPSHOT_TTL * 31)
             self.assertEqual(main.profiles[7]["catalog"], [])  # long outage: page shows unconfirmed prices
 
+    async def test_concurrent_first_requests_share_one_recompute(self):
+        """A cold snapshot used to make every simultaneous visitor wait on its own ~9 s storefront() call."""
+        import asyncio
+        calls = []
+
+        async def slow():
+            calls.append(1)
+            await asyncio.sleep(0.05)
+            return [{"key": "primary", "price": 3}]
+        main._catalog_snapshot.update(at=None, items=[])
+        with patch.object(main, "ai_config", object()), patch.object(main.mc, "storefront", slow):
+            out = await asyncio.gather(*[main.mini_app_catalog() for _ in range(5)])
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(all(o == [{"key": "primary", "price": 3}] for o in out))
+            await main.mini_app_catalog(force=True)   # the keep-warm loop recomputes before the TTL ends
+            self.assertEqual(len(calls), 2)
+
     async def test_catalog_not_built_without_ai_config(self):
         with patch.object(main, "ai_config", None), patch.object(main.mc, "storefront", AsyncMock()) as store:
             self.assertEqual(await main.mini_app_catalog(), [])
