@@ -102,12 +102,12 @@ class ModelSpec:
         return self.category in PAID_ONLY_CATEGORIES and not self.bonus_ok
 
 
-BONUS_MEDIA_KINDS = ("image", "edit", "music", "voice")   # photo, photo editor, music, voice: never video
+BONUS_MEDIA_KINDS = ("image", "music", "voice")   # photo generation, music, voice: never video, and the photo-editor tiers stay paid-only
 BONUS_MEDIA_MAX = 250                                       # the welcome pack: a media job that costs no more may be paid with bonus coins
 
 
 def bonus_media(spec, credits) -> bool:
-    """A photo / photo-edit / music / voice job priced at most BONUS_MEDIA_MAX coins may use bonus coins (the price is the server quote, never the browser's)."""
+    """A photo / music / voice job priced at most BONUS_MEDIA_MAX coins may use bonus coins (the price is the server quote, never the browser's)."""
     return (getattr(spec, "kind", None) in BONUS_MEDIA_KINDS and getattr(spec, "category", "") != "vmodel_heavy"
             and isinstance(credits, int) and 0 < credits <= BONUS_MEDIA_MAX)
 
