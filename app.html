@@ -2062,7 +2062,7 @@ html body .mppanel.famp,html body .famsub,html body .mpick:not(.fam) .mppanel{ba
 .mkt{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:12px;min-width:0;box-sizing:border-box}.mkt h1{margin:0;font-size:26px}.mkt>p.muted{margin:0;font-size:13px}
 .mkt .mkt-col[hidden]{display:none}.mkt-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px;align-items:start}.mkt-col{display:flex;flex-direction:column;gap:12px;min-width:0}
 @media (min-width:900px){.mkt-stage{position:sticky;top:84px;align-self:start;max-height:calc(100vh - 100px);overflow-y:auto}.mkt-stage>*{flex-shrink:0}}
-.mkt-cv{width:100%;max-width:min(420px,calc((100vh - 570px)*.75));aspect-ratio:3/4;height:auto;align-self:center;border-radius:16px;border:1px solid var(--line);background:var(--panel);touch-action:none;cursor:grab}.mkt-cv.drag{cursor:grabbing}
+.mkt-cv{width:100%;max-width:min(420px,calc((100vh - 570px)*.75));aspect-ratio:3/4;height:auto;align-self:center;border-radius:16px;border:1px solid var(--line);background:var(--panel);touch-action:none;cursor:grab}.mkt-cv.drag{cursor:grabbing}.mkt-cv.empty{cursor:pointer}
 .mkt-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.mkt h2{font-size:15px;margin:4px 0 0}
 .mkt textarea,.mkt input[type=text],.mkt select{width:100%;max-width:100%;box-sizing:border-box;margin:0;min-height:36px;padding:6px 12px;line-height:1.3;font-size:14px}
 .mkt .btn{min-height:36px;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center;color:inherit}.mkt .btn.main{color:var(--on-ac)}
@@ -3673,7 +3673,7 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
  const wrap=(t,f,mw)=>{ctx.font=f;const out=[];let cur='';String(t).split(' ').filter(Boolean).forEach(w=>{const n=cur?cur+' '+w:w;if(cur&&ctx.measureText(n).width>mw){out.push(cur);cur=w}else cur=n});if(cur)out.push(cur);return out};
  const rr=(x,y,w,h,r)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)};
  const FS={head:[58,.84],badge:[36,.4],brand:[30,.4],u0:[34,.5],u1:[34,.5],u2:[34,.5]},FONT="Montserrat, Manrope, Roboto, system-ui, sans-serif";
- function draw(){const cs=getComputedStyle(root),th=MKT_THEME.find(t=>t[0]===st.theme)[2];ctx.clearRect(0,0,W,H);ctx.fillStyle=cs.getPropertyValue('--panel').trim()||'#151518';ctx.fillRect(0,0,W,H);
+ function draw(){cv.classList.toggle('empty',!st.img);const cs=getComputedStyle(root),th=MKT_THEME.find(t=>t[0]===st.theme)[2];ctx.clearRect(0,0,W,H);ctx.fillStyle=cs.getPropertyValue('--panel').trim()||'#151518';ctx.fillRect(0,0,W,H);
   if(st.img){const iw=st.img.naturalWidth,ih=st.img.naturalHeight,sc=st.gen?Math.max(W/iw,H/ih):Math.min(W/iw,H/ih)*.8,w=iw*sc,h=ih*sc;ctx.drawImage(st.img,(W-w)/2,(H-h)/2,w,h)}
   else{ctx.fillStyle=cs.getPropertyValue('--muted').trim()||'#a39a90';ctx.font='600 36px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Загрузите фото товара',W/2,H/2)}
   Object.keys(rects).forEach(k=>delete rects[k]);drawLogo();if(st.safe){ctx.save();ctx.fillStyle='rgba(255,255,255,.16)';ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=3;ctx.setLineDash([14,10]);ctx.font='600 24px '+FONT;ctx.fillStyle='rgba(255,255,255,.16)';[[0,H*.8,W*.34,H*.2],[W*.66,0,W*.34,H*.16]].forEach(([x,y,w,h])=>{ctx.fillRect(x,y,w,h);ctx.strokeRect(x+2,y+2,w-4,h-4);ctx.fillStyle='rgba(255,255,255,.9)';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Зона стикеров',x+w/2,y+h/2);ctx.fillStyle='rgba(255,255,255,.16)'});ctx.restore()}
@@ -3686,10 +3686,13 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
    ctx.fillStyle=k==='badge'?th.bdt:th.text;ctx.textBaseline='middle';ctx.textAlign=usp?'left':'center';const tx=usp?x+pad+ic:x+bw/2;lines.forEach((l,i)=>ctx.fillText(l,tx,y+pad+lh*(i+.5)));rects[k]=[x,y,bw,bh]})}
  const logo={img:null};
  function drawLogo(){const L=logo.img;if(!L||!st.pos.logo)return;const sc=Math.min(240/L.naturalWidth,140/L.naturalHeight),w=L.naturalWidth*sc,h=L.naturalHeight*sc,x=Math.min(W-w-10,Math.max(10,st.pos.logo[0]*W-w/2)),y=Math.min(H-h-10,Math.max(10,st.pos.logo[1]*H-h/2));ctx.save();ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=12;ctx.drawImage(L,x,y,w,h);ctx.restore();rects.logo=[x,y,w,h]}
- let drag=null;const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
- cv.onpointerdown=e=>{const [x,y]=pt(e),k=[...ORDER,'logo'].reverse().find(q=>rects[q]&&x>=rects[q][0]&&x<=rects[q][0]+rects[q][2]&&y>=rects[q][1]&&y<=rects[q][1]+rects[q][3]);if(!k)return;drag={k,dx:x-st.pos[k][0]*W,dy:y-st.pos[k][1]*H};cv.setPointerCapture(e.pointerId);cv.classList.add('drag');e.preventDefault()};
- cv.onpointermove=e=>{if(!drag)return;const [x,y]=pt(e);st.pos[drag.k]=[Math.min(1,Math.max(0,(x-drag.dx)/W)),Math.min(1,Math.max(0,(y-drag.dy)/H))];draw()};
+ let drag=null,moved=false;const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
+ cv.onpointerdown=e=>{moved=false;const [x,y]=pt(e),k=[...ORDER,'logo'].reverse().find(q=>rects[q]&&x>=rects[q][0]&&x<=rects[q][0]+rects[q][2]&&y>=rects[q][1]&&y<=rects[q][1]+rects[q][3]);if(!k)return;drag={k,dx:x-st.pos[k][0]*W,dy:y-st.pos[k][1]*H};cv.setPointerCapture(e.pointerId);cv.classList.add('drag');e.preventDefault()};
+ cv.onpointermove=e=>{if(!drag)return;moved=true;const [x,y]=pt(e);st.pos[drag.k]=[Math.min(1,Math.max(0,(x-drag.dx)/W)),Math.min(1,Math.max(0,(y-drag.dy)/H))];draw()};
  cv.onpointerup=cv.onpointercancel=()=>{drag=null;cv.classList.remove('drag')};
+ cv.onclick=()=>{if(st.img||st.busy||moved)return;upl.click()};
+ cv.ondragover=e=>{if(hasF(e))e.preventDefault()};
+ cv.ondrop=e=>{if(!hasF(e))return;e.preventDefault();e.stopPropagation();root.classList.remove('drop');if(st.busy)return;const fs=[...e.dataTransfer.files];if(fs.length)addFiles(fs)};
  function setImage(blob,gen,sl){sl=sl||S();const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{sl.url=u;sl.img=im;sl.blob=blob;sl.gen=gen;strip();if(sl===S())draw()};im.onerror=()=>{URL.revokeObjectURL(u);say('Не удалось открыть изображение.')};im.src=u}
  const setBusy=b=>{st.busy=b;lock.forEach(x=>{x.disabled=b})};
  const curFile=()=>st.blob instanceof File?st.blob:new File([st.blob],'product.png',{type:st.blob.type||'image/png'});
@@ -3765,6 +3768,8 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
  const chips=(items,get,set,label,mk,off)=>{const box=el('div',{className:'chips',role:'group','aria-label':label}),bs=items.map(it=>el('button',{type:'button',onclick:()=>{set(off&&get()===it[0]?null:it[0]);sync()}},...mk(it)));const sync=()=>bs.forEach((b,i)=>b.setAttribute('aria-pressed',String(get()===items[i][0])));box.append(...bs);sync();return{box,sync}};
  const upl=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',multiple:true,hidden:true,'aria-label':'Фото товара (до 8)'}),fname=el('span',{className:'muted',textContent:'До 8 фото: PNG, JPG или WEBP до 10 МБ'});
  const pick=el('button',{type:'button',className:'btn',textContent:'Загрузить фото товара (до 8)',onclick:()=>upl.click()});lock.push(pick);
+ const clr=el('button',{type:'button',className:'btn',textContent:'Очистить',title:'Сбросить все поля, кроме бренда и логотипа',onclick:()=>clearAll()});lock.push(clr);
+ function clearAll(){if(st.busy)return;slides.forEach(x=>{if(x.url)try{URL.revokeObjectURL(x.url)}catch(e){}});const brand=brandIn.value;slides.length=0;slides.push(newSlide());cur=0;S().text.brand=brand;Object.assign(st,{niche:'',bg:'minimal',bgText:'',product:'',variants:1,mode:1,wish:'',dims:'',kit:''});[prodIn,wishIn,dimsIn,kitIn,bgIn,sceneIn].forEach(x=>{x.value=''});bgIn.hidden=true;setBox.hidden=true;varBox.hidden=false;[nicheC,bgC,modeC,varC].forEach(c=>c.sync());fname.textContent='До 8 фото: PNG, JPG или WEBP до 10 МБ';say('');show(0);price()}
  function addFiles(fs){say('');let first=-1;
   for(const f of fs){if(!okImg(f))continue;let sl=slides.find(x=>!x.photo);if(!sl){if(slides.length>=MAXS){say('Не больше '+MAXS+' слайдов.');break}sl=newSlide(S());slides.push(sl)}
    sl.photo=f;sl.state='';sl.gen=false;if(first<0)first=slides.indexOf(sl);setImage(f,false,sl)}
@@ -3827,7 +3832,7 @@ function marketView(v){const W=900,H=1200,ORDER=['head','u0','u1','u2','badge','
   pl.replaceChildren(...(tot?['Стоимость: ',el('b',{className:'mkt-price',textContent:ap+tot}),' ',coin(),...(set?[' · '+SET_ROLES.slice(0,n).map((r,i)=>(i+1)+'. '+r+' '+(i?nxt:one)).join(' · ')+' ',coin()]:[])]:[]));rm.hidden=slides.length<2;dlAll.hidden=slides.length<2;dlZip.hidden=slides.length<2;strip()};
  const go=el('button',{type:'button',className:'btn main',onclick:()=>{if(!state.user){openAuth();return}gen()}}),pl=el('p',{className:'muted mkt-sum','aria-live':'polite'});lock.push(go);
  const left=el('div',{className:'mkt-col mkt-stage'},el('label',{className:'mkt-tog'},safeT,'Зоны бейджей WB / Ozon (на экспорт не попадают)'),cv,stripBox,cap,rt,el('label',{className:'mkt-tog'},nat,'Текст и инфографику рисует нейросеть (рекомендуется)'),el('label',{className:'mkt-tog'},tog,'Ручные плашки поверх фото'),themeC.box,el('div',{className:'mkt-acts'},dl,dlAll,dlZip,rm,tb('Убрать фон PNG','bg_remove',()=>tool('bg_remove')),tb('4K Апскейл','upscale_4k',()=>tool('upscale_4k')),tb('Примерка на модель (Try-On)','try_on',tryOn)));
- const right=el('div',{className:'mkt-col mkt-ctl'},el('div',{className:'card mkt-col'},el('h2',{textContent:'1. Фото товара и ниша'}),el('div',{className:'mkt-acts'},pick,fname),upl,nicheC.box,el('div',{className:'mkt-row2'},prodIn,brandIn),
+ const right=el('div',{className:'mkt-col mkt-ctl'},el('div',{className:'card mkt-col'},el('h2',{textContent:'1. Фото товара и ниша'}),el('div',{className:'mkt-acts'},pick,clr,fname),upl,nicheC.box,el('div',{className:'mkt-row2'},prodIn,brandIn),
   el('details',{className:'mkt-more'},el('summary',{textContent:'Логотип'}),el('div',{className:'mkt-acts'},logoBtn,logoX),logoUp),
   el('h2',{textContent:'2. Что создать'}),modeC.box,setBox,
   el('h2',{textContent:'Стиль фона'}),bgC.box,bgIn,

@@ -77,5 +77,20 @@ class MarketplaceNoHardcode(unittest.TestCase):
         self.assertNotIn("bgOf(b0+v)", HTML)  # the old cycle through the four fixed backdrops
 
 
+class MarketplaceClearAndPreview(unittest.TestCase):
+    def test_clear_resets_everything_but_brand_and_logo(self):
+        i = HTML.index("function clearAll()")
+        body = HTML[i:HTML.index("function addFiles", i)]
+        for needle in ("slides.push(newSlide())", "text.brand=brand", "bgIn.hidden=true", "modeC", "varC", "nicheC"):
+            self.assertIn(needle, body)
+        self.assertNotIn("logo.img", body)  # the logo survives
+        self.assertIn("if(st.busy)return", body)  # no clearing in the middle of a generation
+
+    def test_empty_preview_opens_upload_and_accepts_drops(self):
+        self.assertIn("cv.onclick=()=>{if(st.img||st.busy||moved)return;upl.click()}", HTML)
+        self.assertIn("cv.ondrop=", HTML)
+        self.assertIn(".mkt-cv.empty{cursor:pointer}", HTML)
+
+
 if __name__ == "__main__":
     unittest.main()
