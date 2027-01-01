@@ -55,5 +55,27 @@ class MarketplaceFreedom(unittest.TestCase):
         self.assertIn("main:has(>.reel-wide){max-width:none}", HTML)
 
 
+class MarketplaceNoHardcode(unittest.TestCase):
+    """Nothing is baked into generations: no sales claims in prompts or presets, variant backgrounds are invented by the model."""
+
+    def test_copywriter_prompt_has_no_sales_claim_and_badge_is_optional(self):
+        p = const("MKT_VISION")
+        for claim in ("ХИТ ПРОДАЖ", "ТОП ПРОДАЖ", "ХИТ"):
+            self.assertNotIn(claim, p)
+        self.assertIn("пустая строка", p)
+        self.assertIn("никаких заявлений о продажах", p)
+
+    def test_niche_presets_set_only_the_background(self):
+        niche = const("MKT_NICHE")
+        for claim in ("ХИТ", "ТОП", "НОВИНКА", "ВЫГОДНО", "Стильная", "парабен"):
+            self.assertNotIn(claim, niche)
+
+    def test_extra_variants_are_designed_by_the_model_not_taken_from_the_preset_list(self):
+        self.assertIn("const BG_MOOD=", HTML)
+        self.assertIn("design yourself", HTML)
+        self.assertIn("jobs.push([sl,v?bgAuto(v):bgOf(b0)])", HTML)
+        self.assertNotIn("bgOf(b0+v)", HTML)  # the old cycle through the four fixed backdrops
+
+
 if __name__ == "__main__":
     unittest.main()
