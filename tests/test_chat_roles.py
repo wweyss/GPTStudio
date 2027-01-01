@@ -54,5 +54,24 @@ class RolePromptTests(unittest.TestCase):
         self.assertNotIn("Ты маркетолог.", plain)
 
 
+class GuestRolesTests(unittest.IsolatedAsyncioTestCase):
+    async def test_guest_gets_builtin_roles_and_no_custom_ones(self):
+        """A visitor without an account used to get 401 and an empty «Готовые роли» list; the presets are public, own roles are not."""
+        import json
+        import web_platform as wp
+
+        class Db:
+            async def list_chat_roles(self, uid):
+                raise AssertionError("a guest has no own roles to load")
+
+        async def session(request):
+            return None, None
+        out = await wp.WebPlatform.roles_list(SimpleNamespace(session=session, db=Db()), SimpleNamespace())
+        body = json.loads(out.body)
+        self.assertEqual(out.status, 200)
+        self.assertEqual([r["id"] for r in body["builtin"]], [r["id"] for r in chat_roles.BUILTIN])
+        self.assertEqual(body["custom"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
