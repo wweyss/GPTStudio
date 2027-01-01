@@ -54,6 +54,7 @@ RUNNING_STALE_AGE = 6 * 3600   # a 'running' job untouched this long lost its wo
 TRIAL_MAX_USD = Decimal("0.10")   # fallback ceiling of the free trial (it reserves nothing)
 RECONCILE_MAX_AGE = 2 * 3600   # an unknown outcome unresolved for this long is settled (finished video parts) or refunded
 MIN_SEGMENT_SECONDS = 1.0
+MUSIC_TRIAL_MODEL = "suno"   # one free Suno generation (2 tracks, ~$0.06) per real identity, apart from the photo trial
 TRIAL_MODEL = mc.NANO_BANANA_LITE   # the light image model of the free watermarked trial (Nano Banana Lite; its slot key is the historic "flux")
 SAFE_ERROR = "Временный сбой на стороне нейросети — монетки автоматически возвращены на баланс"
 ERROR_SAFETY = "Нейросеть отклонила запрос по правилам безопасности, так бывает и с безобидными. Попробуйте другое фото или текст, либо «Nano Banana 3» / «Качество» — монетки возвращены"
@@ -443,8 +444,14 @@ class WebJobs:
                          "error": "Стоимость или модель изменились."}
         if max_credits is not None and total > max_credits:
             return 409, {"ok": False, "error": "Цена изменилась. Выберите модель и подтвердите запрос заново."}
-        trial_candidate = False  # the free trial: one light image, no photos, only for an account that cannot pay for it
-        if telegram_id is None and not form.get("_telegram") and form["action"] == "generate" and getattr(spec, "kind", None) == "image" and spec.key == TRIAL_MODEL and units == 1 and not form.get("images"):
+        trial_candidate = False  # the free trial: one light image (no photos) or one Suno generation (no voice recording), only for an account that cannot pay for it
+        trial_kind = None
+        if telegram_id is None and not form.get("_telegram") and form["action"] == "generate" and units == 1:
+            if getattr(spec, "kind", None) == "image" and spec.key == TRIAL_MODEL and not form.get("images"):
+                trial_kind = "image"
+            elif getattr(spec, "kind", None) == "music" and spec.key == MUSIC_TRIAL_MODEL and not form.get("sample"):
+                trial_kind = "music"
+        if trial_kind:
             balances = getattr(self.db, "balances", None)
             row = await balances(uid) if balances is not None else None
             trial_candidate = row is not None and int(row["paid_credits"]) < total and hasattr(self.db, "trial_identity")
@@ -507,27 +514,29 @@ class WebJobs:
         budget = self.guard.budget(total, api_total, heavy) if self.guard is not None else None
         trial = None
         if trial_candidate:
-            trial = await self._claim_trial(uid, form)
+            trial = await self._claim_trial(uid, form, trial_kind)
             if isinstance(trial, tuple):
                 self._drop_inputs(keys + refs)
                 return trial
         if trial:
             job["params"]["trial"] = True
+            if trial_kind == "music":
+                job["params"]["trial_kind"] = "music"
             total = 0
         if not trial and form["action"] != "text_request" and mc.bonus_media(spec, total):   # a photo / music / voice job that fits the 250-coin welcome pack may spend bonus coins
             paid_only = False
             job["params"]["bonus_media"] = True   # frozen with the job: settlement must split the capture the same way
         try:
-            state, row = await self.db.create_job(uid, job, total, self.label(spec, form), paid_only=paid_only, budget=budget, **({"trial": True} if trial else {}))
+            state, row = await self.db.create_job(uid, job, total, self.label(spec, form), paid_only=paid_only, budget=budget, **({"trial": "music" if trial_kind == "music" else True} if trial else {}))
         except Exception:
             self._drop_inputs(keys + refs)
             if trial:
-                await self.db.release_trial(uid)
+                await self.db.release_trial(uid, *(("music",) if trial_kind == "music" else ()))
             raise
         if state != "created":
             self._drop_inputs(keys + refs)
             if trial and state != "existing":
-                await self.db.release_trial(uid)
+                await self.db.release_trial(uid, *(("music",) if trial_kind == "music" else ()))
         refusal = self._refusal(state, total)
         if refusal:
             return refusal
@@ -582,7 +591,7 @@ class WebJobs:
             usd += sq.api_usd
         return credits, usd
 
-    async def _claim_trial(self, uid, form):
+    async def _claim_trial(self, uid, form, kind="image"):
         """The free watermarked trial: a real (Telegram / Google / Yandex) identity that never used it, never paid, within the per-IP cap.
         True = claimed; a (status, body) tuple = refusal; None = not eligible (the normal 'not enough coins' answer follows)."""
         key = await self.db.trial_identity(uid)
@@ -592,7 +601,7 @@ class WebJobs:
         if not ip:   # the per-IP cap cannot be applied: no free trial rather than an uncapped one
             return None
         ip_hash = hashlib.sha256(("trial:" + ip).encode()).hexdigest()[:40]
-        state = await self.db.claim_trial(uid, key, ip_hash)
+        state = await self.db.claim_trial(uid, key, ip_hash, *(("music",) if kind == "music" else ()))   # the photo trial keeps its old call shape
         if state == "ok":
             return True
         if state == "ip":

@@ -173,6 +173,9 @@ See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
 ### Клонирование голоса: цена
 Chatterbox (`voice_clone`) — плоско `CLONE_BLOCK_CREDITS` (50) монет за каждый начатый блок в 1000 символов; `api_usd` остаётся пропорциональной себестоимостью ($0.025/1000) для `margin_watchdog`. Лимит текста `max_chars` не менялся (300).
 
+### Бесплатная проба: фото и музыка (миграция `0058_music_trial`)
+Две независимые пробы на реальную личность (Telegram / Google / Яндекс, не e-mail, не платившим, не более `TRIAL_IP_LIMIT` с IP за 30 дней): одно фото Nano Banana Lite с водяным знаком (`web_trials`) и одна генерация Suno — 2 трека, без своей записи голоса (`music_trials`, таблицы из белого списка `Database.TRIAL_TABLES`). Проба ничего не резервирует и не списывает (`params.trial`, `params.trial_kind="music"`), сбой освобождает слот. `GET /api/web/me` → `trial.music {available, model, model_name}`. Клиент всегда называет единственную бесплатную модель («только в модели …, остальные платные») и при нехватке монет на другой модели объясняет это вместо окна пополнения. Тесты: `tests/test_themes_trial_link.py::MusicTrialTests`.
+
 ### Стена студии и пилюли режимов
 `liveShowcase(k)` показывает идеи только своего типа (`POOL_MODE`: картинка / обработка → image, видео → video; текст — смесь). Переключение пилюли переносит набранный текст в режим без собственного черновика (`carryPrompt`). Claude 5.6: слоты `sonnet56` / `opus56` (бывшие `sonnet55` / `opus55` — миграция `0051` переносит `preferences`, старые ключи и имена 5.6 разрешаются через `LEGACY_SLOTS`/`CLAUDE_ALIASES`); Claude 5.5 — отдельные слоты `sonnet5_5` / `opus5_5`.
 

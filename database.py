@@ -1885,8 +1885,8 @@ class Database:
             """, id=job["id"], uid=user_id, rid=job["request_id"], fp=job["fingerprint"], action=job["action"], slot=job["model_slot"],
                                      actual=job.get("actual_model"), prompt=job["prompt"], params=json.dumps(job.get("params") or {}),
                                      lid=ledger_id, p=split[0], b=split[1], e=split[2], ea=split[3])).mappings().one()
-            if trial:
-                await query(conn, "UPDATE web_trials SET job_id=CAST(:j AS UUID), updated_at=now() WHERE user_id=:uid", j=job["id"], uid=user_id)
+            if trial:   # True = the free photo; "music" = the free Suno generation (its own table, its own one-per-identity slot)
+                await query(conn, f"UPDATE {self._trial_table(trial)} SET job_id=CAST(:j AS UUID), updated_at=now() WHERE user_id=:uid", j=job["id"], uid=user_id)
             return "created", dict(row)
 
     # ------------------------------------------------------------------ anti-abuse counters (read-only, from the ledger)
@@ -1976,7 +1976,8 @@ class Database:
                 return None
             if job.get("reservation_ledger_id") is None and (job.get("params") or {}).get("trial"):
                 charged = 0  # free trial: nothing was reserved, nothing is charged; the provider cost stays on the job row
-                await query(conn, "UPDATE web_trials SET status='used', updated_at=now() WHERE job_id=CAST(:id AS UUID)", id=str(job["id"]))
+                for table in self.TRIAL_TABLES.values():
+                    await query(conn, f"UPDATE {table} SET status='used', updated_at=now() WHERE job_id=CAST(:id AS UUID)", id=str(job["id"]))
             else:
                 reservation = self.job_reservation(job)
                 charged = await self._capture(conn, job["user_id"], reservation, final, label, row["api_usd"], row["actual_model"],
@@ -1993,7 +1994,8 @@ class Database:
             if row["status"] in ("succeeded", "failed") or row["charged_credits"] is not None or row["refunded"]:
                 return False
             if job.get("reservation_ledger_id") is None and (job.get("params") or {}).get("trial"):
-                await query(conn, "UPDATE web_trials SET status='released', updated_at=now() WHERE job_id=CAST(:id AS UUID)", id=str(job["id"]))
+                for table in self.TRIAL_TABLES.values():
+                    await query(conn, f"UPDATE {table} SET status='released', updated_at=now() WHERE job_id=CAST(:id AS UUID)", id=str(job["id"]))
             else:
                 await self._refund(conn, job["user_id"], self.job_reservation(job),
                                    f"Возврат: ошибка · {label}")
@@ -3177,41 +3179,47 @@ class Database:
             await self._capture(conn, user_id, Reservation(ledger_id, *split), price, label, 0, "local/trend", True, False)
             return "charged"
 
-    async def trial_available(self, user_id):
-        """The account may still take the free trial: real identity, nothing claimed for it, never paid (the IP cap is checked on claim)."""
+    TRIAL_TABLES = {"image": "web_trials", "music": "music_trials"}   # fixed whitelist: the table name is never built from input
+
+    def _trial_table(self, kind):
+        return self.TRIAL_TABLES["music" if kind == "music" else "image"]
+
+    async def trial_available(self, user_id, kind="image"):
+        """The account may still take the free trial of this kind: real identity, nothing claimed for it, never paid (the IP cap is checked on claim)."""
         key = await self.trial_identity(user_id)
         if key is None or await self.has_paid(user_id):
             return False
         async with self.engine.connect() as conn:
-            return (await query(conn, """
-                SELECT NOT EXISTS(SELECT 1 FROM web_trials WHERE (user_id=:u OR identity_key=:k) AND status IN ('claimed','used')
+            return (await query(conn, f"""
+                SELECT NOT EXISTS(SELECT 1 FROM {self._trial_table(kind)} WHERE (user_id=:u OR identity_key=:k) AND status IN ('claimed','used')
                                   AND (job_id IS NOT NULL OR updated_at > now() - interval '10 minutes'))
             """, u=user_id, k=key)).scalar_one()
 
-    async def claim_trial(self, user_id, identity_key, ip_hash):
-        """Atomically take the one free trial. 'ok' | 'used' (this account / identity already used it) | 'ip' (too many on this IP)."""
+    async def claim_trial(self, user_id, identity_key, ip_hash, kind="image"):
+        """Atomically take the one free trial of this kind. 'ok' | 'used' (this account / identity already used it) | 'ip' (too many on this IP)."""
+        table = self._trial_table(kind)
         async with self.engine.begin() as conn:
-            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))", ns=AI_USER_LOCK_NS + 5, key=identity_key)
-            blocked = (await query(conn, """
-                SELECT 1 FROM web_trials WHERE (user_id=:u OR identity_key=:k) AND status IN ('claimed','used')
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))", ns=AI_USER_LOCK_NS + 5, key=f"{kind}:{identity_key}")
+            blocked = (await query(conn, f"""
+                SELECT 1 FROM {table} WHERE (user_id=:u OR identity_key=:k) AND status IN ('claimed','used')
                   AND (job_id IS NOT NULL OR updated_at > now() - interval '10 minutes') LIMIT 1
             """, u=user_id, k=identity_key)).scalar_one_or_none()
             if blocked:
                 return "used"
             if ip_hash:
-                taken = (await query(conn, """
-                    SELECT COUNT(*) FROM web_trials WHERE ip_hash=:ip AND status IN ('claimed','used')
+                taken = (await query(conn, f"""
+                    SELECT COUNT(*) FROM {table} WHERE ip_hash=:ip AND status IN ('claimed','used')
                       AND created_at > now() - make_interval(days => :d)
                 """, ip=ip_hash, d=TRIAL_IP_DAYS)).scalar_one()
                 if taken >= TRIAL_IP_LIMIT:
                     return "ip"
-            await query(conn, "DELETE FROM web_trials WHERE user_id=:u OR identity_key=:k", u=user_id, k=identity_key)  # only released / stale rows are left here
-            await query(conn, "INSERT INTO web_trials(user_id, identity_key, ip_hash) VALUES (:u, :k, :ip)", u=user_id, k=identity_key, ip=ip_hash)
+            await query(conn, f"DELETE FROM {table} WHERE user_id=:u OR identity_key=:k", u=user_id, k=identity_key)  # only released / stale rows are left here
+            await query(conn, f"INSERT INTO {table}(user_id, identity_key, ip_hash) VALUES (:u, :k, :ip)", u=user_id, k=identity_key, ip=ip_hash)
             return "ok"
 
-    async def release_trial(self, user_id):
+    async def release_trial(self, user_id, kind="image"):
         async with self.engine.begin() as conn:
-            await query(conn, "UPDATE web_trials SET status='released', updated_at=now() WHERE user_id=:u AND status='claimed' AND job_id IS NULL", u=user_id)
+            await query(conn, f"UPDATE {self._trial_table(kind)} SET status='released', updated_at=now() WHERE user_id=:u AND status='claimed' AND job_id IS NULL", u=user_id)
 
     async def watermark_job(self, user_id):
         """Id (str) of the account's free-trial job whose result carries the watermark, or None (no trial, the account has paid, or it holds coins)."""
