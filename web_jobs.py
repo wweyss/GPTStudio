@@ -62,6 +62,7 @@ _CHECKER_RE = re.compile(r"content[_ -]?checker", re.I)
 ERROR_COPYRIGHT = "В референс-видео звучит музыка с авторскими правами. Переключите звук на «Без звука» и повторите — монеты возвращены."
 _COPYRIGHT_RE = re.compile(r"copyright|авторск", re.I)
 ERROR_REFERENCE = "Нейросеть не смогла обработать прикреплённое фото (попробуйте другой формат или размер) — монетки возвращены на баланс"
+ERROR_EMPTY_IMAGE = "Нейросеть не вернула изображение — такое бывает на спорные описания. Измените запрос и попробуйте снова — монетки возвращены на баланс"
 ERROR_PROVIDER_FUNDS = "Эта функция временно недоступна — монетки возвращены на баланс. Мы уже занимаемся этим, попробуйте позже"
 ERROR_OVERLOAD = "Нейросеть перегружена и не успела ответить вовремя — монетки возвращены на баланс"
 TEXT_REASONS = ("Недостаточно монеток для ответа", "Модель вернула пустой ответ", "Выбранная модель недоступна", "GPTStudio не смог выполнить запрос", "Ответ сервиса слишком большой")
@@ -81,6 +82,8 @@ def classify_error(exc):
     haystack = f"{text} {raw}"
     if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or isinstance(exc, TransientError):
         return ERROR_OVERLOAD, tech
+    if getattr(exc, "empty", False):   # the provider answered 200 with no image: often a silent content refusal; never blame the user's photo ("изображение" would match the reference pattern)
+        return ERROR_EMPTY_IMAGE, tech
     if vmodel_client.is_funds_error(exc):   # our VModel account is empty: nothing the user did; refunded, the admins are alerted by the backend
         return ERROR_PROVIDER_FUNDS, tech
     if _REAL_PERSON_RE.search(haystack):   # before the reference / safety patterns: those would only say «try another photo»
