@@ -81,6 +81,7 @@ async def _submit(session, endpoint, body):
             if response.status in (429, 503):
                 raise TransientError("Сервис генерации перегружен. Попробуйте позже.")
             if response.status in RETRY_STATUSES:
+                log.warning("fal submit HTTP %s endpoint=%s: outcome unknown", response.status, endpoint)
                 raise UnknownOutcome("Сервис генерации не подтвердил запуск.")
             if response.status not in (200, 201, 202):
                 detail = await _body_text(response, 600)   # 422 = validation ("Field required: reference_audio_url" ...) / content_policy_violation
@@ -90,7 +91,8 @@ async def _submit(session, endpoint, body):
             job = await response.json()
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось запустить генерацию. Попробуйте позже.") from None  # never connected: nothing was sent
-    except (aiohttp.ClientError, TimeoutError):
+    except (aiohttp.ClientError, TimeoutError) as exc:
+        log.warning("fal submit endpoint=%s: outcome unknown (%s)", endpoint, type(exc).__name__)
         raise UnknownOutcome("Сервис генерации не подтвердил запуск.") from None
     request_id = job.get("request_id") if isinstance(job, dict) else None
     if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
