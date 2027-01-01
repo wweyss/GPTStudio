@@ -66,7 +66,7 @@ nav a:hover::after,nav a:focus-visible::after{transform:scaleX(1)}nav a:hover{co
 .btn.main{background:linear-gradient(135deg,var(--copper),var(--copper2));color:var(--on-ac);border:0;position:relative;overflow:hidden}
 .btn .arr{transition:transform var(--motion-fast) var(--ease-premium)}
 .btn:active{transform:scale(.98)}
-.menu{display:none;background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 12px;font:inherit;cursor:pointer;transition:all .2s ease}.menu:hover{border-color:var(--copper);color:var(--copper2)}
+.menu{display:none;background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;width:36px;height:36px;padding:0;font:inherit;font-size:18px;line-height:1;cursor:pointer;transition:all .2s ease}.menu:hover{border-color:var(--copper);color:var(--copper2)}
 .acct{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.03)}
 .acc-bal{position:relative;display:inline-flex;align-items:center;gap:6px;padding:0 14px;font-weight:600;border-radius:999px 0 0 999px;transition:background .2s ease}
 .acc-sep{width:1px;background:var(--line);margin:7px 0}
@@ -158,9 +158,10 @@ footer .flinks{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:20px 0 
 }
 :focus-visible{outline:2px solid var(--copper2);outline-offset:3px}
 @media (max-width:640px){.pchip .pn,.pchip .pp{display:none}.acct .pchip{padding-right:6px}.bpop{left:auto;right:0;min-width:210px}}
-@media (max-width:560px){.bar{gap:6px}.btn{padding:9px 11px}.menu{padding:8px 9px}#cta-main.guest{display:none}.logo{font-size:0;gap:0;flex:none}.bar>.sp{flex:1;min-width:0}.bar>#login-link,.bar>#cta-main,.bar>.menu,.bar>.lo-btn{flex-shrink:0}.acct{max-width:100%;min-width:0}.bar>.lo-btn,#cta-main .arr{display:none!important}.acct .pchip:not([hidden]){display:inline-flex;min-width:36px;min-height:36px;justify-content:center}.acct .acc-sep{display:block}}
-@media (max-width:900px){nav,.hide-m{display:none}.menu{display:inline-block}.grid{grid-template-columns:1fr}
- header.open nav{display:flex;position:absolute;top:72px;left:0;right:0;flex-direction:column;background:var(--bg);padding:16px 24px;border-bottom:1px solid var(--line);gap:14px}}
+@media (max-width:640px){#top .acct,#top .acc-bal,#top .balwrap,#top .tq{position:static}#top .tq.tq-hdr .tqp{position:absolute;top:64px;bottom:auto;right:12px;left:auto;max-width:calc(100vw - 24px);z-index:80}#top .bpop,#top .ppop{position:absolute;top:64px;left:12px;right:12px;width:auto;max-width:none;min-width:0;box-sizing:border-box;z-index:79}header:has(.tqp:not([hidden])) :is(.bpop,.ppop),header:has(.ppop:not([hidden])) .bpop{opacity:0;visibility:hidden;pointer-events:none}}
+@media (max-width:560px){.bar{gap:6px}.btn{padding:9px 11px}#cta-main.guest{display:none}.logo{font-size:0;gap:0;flex:none}.bar>.sp{flex:1;min-width:0}.bar>#login-link,.bar>#cta-main,.bar>.menu,.bar>.lo-btn{flex-shrink:0}.acct{max-width:100%;min-width:0}.bar>.lo-btn,#cta-main .arr{display:none!important}.acct .pchip:not([hidden]){display:inline-flex;min-width:36px;min-height:36px;justify-content:center}.acct .acc-sep{display:block}}
+@media (max-width:900px){nav,.hide-m{display:none}.menu{display:inline-grid;place-items:center}.grid{grid-template-columns:1fr}
+ header.open nav{display:flex;position:absolute;top:72px;left:0;right:0;max-height:calc(100dvh - 72px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;flex-direction:column;background:var(--bg);padding:16px 24px;border-bottom:1px solid var(--line);gap:14px}}
 @media (min-width:901px) and (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}.js .reveal{opacity:1;transform:none}}
 dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:28px 24px 22px;width:min(420px,92vw);text-align:center;animation:dlg .22s ease}dialog::backdrop{background:rgba(0,0,0,.6);animation:bd .22s ease}
@@ -344,9 +345,12 @@ nav .mgall{font-size:13px;color:var(--copper2)}
 .mgempty{padding:12px 10px;color:var(--muted);font-size:13px}
 @media (max-width:900px){
  #dd2{display:flex;flex-direction:column}
- header.open #dd2 .ddb{display:inline-flex}
- header.open #dd2 .ddm.ddmega{display:none;position:static;width:auto;margin:6px 0 0;transform:none;opacity:1;visibility:visible;pointer-events:auto;max-height:60vh;overflow-y:auto}
- header.open #dd2.open .ddm.ddmega{display:flex}
+ header.open nav .dd .ddb{display:inline-flex;width:100%;justify-content:space-between}
+ header.open .dd .ddm{overflow:hidden;transition:max-height var(--motion-normal,240ms) var(--ease-premium,ease),opacity var(--motion-normal,240ms) var(--ease-premium,ease),padding var(--motion-normal,240ms) var(--ease-premium,ease),margin var(--motion-normal,240ms) var(--ease-premium,ease),visibility var(--motion-normal,240ms)}
+ header.open .dd:not(.open) .ddm,header.open #dd2:not(.open) .ddm.ddmega{max-height:0;opacity:0;visibility:hidden;pointer-events:none;padding-top:0;padding-bottom:0;margin:0;border-width:0;overflow:hidden}
+ header.open .dd.open .ddm:not(.ddmega){max-height:50vh;overflow-y:auto}
+ header.open #dd2 .ddm.ddmega{display:flex;position:static;width:auto;margin:6px 0 0;transform:none;opacity:1;visibility:visible;pointer-events:auto;max-height:60vh;overflow-y:auto}
+ header.open #dd2.open .ddm.ddmega{max-height:60vh;overflow-y:auto}
  .mgcols{grid-template-columns:1fr}
 }
 dialog#wish{width:min(420px,92vw);text-align:left}dialog#wish h2{padding-right:34px}
@@ -368,7 +372,7 @@ dialog#wish{width:min(420px,92vw);text-align:left}dialog#wish h2{padding-right:3
 .tarr:hover,.tarr:focus-visible{opacity:1;border-color:rgba(var(--ac),.7);background:rgba(var(--ac),.16);transform:scale(1.06)}
 @media (hover:hover) and (min-width:901px){.tarr{opacity:0}#tstage:hover .tarr,.tarr:focus-visible{opacity:.9}}
 @media (max-width:700px){#trends{--u:150px}.tarr{width:38px;height:38px;margin-top:-19px}.tflow{padding:16px 0}}
-@media (prefers-reduced-motion:reduce){.tflow .tc,.ddb .chev{transition:none}}
+@media (prefers-reduced-motion:reduce){.tflow .tc,.ddb .chev,header.open .dd .ddm{transition:none}}
 /* before / after: the glowing divider spans the whole card and follows the pointer with no easing */
 .ba .bar{height:100%;display:block;gap:0;transition:none;left:clamp(1px,var(--p),calc(100% - 1px));background:linear-gradient(180deg,#fff6e0,#fff6e0)}
 /* confident arrow in the hero send button */
@@ -427,7 +431,7 @@ header,header *,nav,nav *,footer,h1,h2,h3,h4,.card,.mtile,.tc,.pmodes *,.pill,.c
 input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
 .linkbtn{display:inline-flex;align-items:center;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--text);text-decoration:none;transition:background .2s,border-color .2s}
 .linkbtn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.26)}
-@media (max-width:420px){.bar{gap:4px}.bar>.btn{padding:9px 10px;font-size:14px}.bar>.menu{padding:8px 8px}}
+@media (max-width:420px){.bar{gap:4px}.bar>.btn{padding:9px 10px;font-size:14px}}
 /* trend lightbox: full-size glass viewer */
 .tlb{position:fixed;inset:0;z-index:4000;display:grid;place-items:center;padding:24px;background:rgba(6,6,10,.5);-webkit-backdrop-filter:blur(28px);backdrop-filter:blur(28px);opacity:0;transition:opacity .35s cubic-bezier(.22,1,.36,1)}
 .tlb.on{opacity:1}
@@ -669,7 +673,7 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
   <span class="acc-sep" aria-hidden="true"></span><a class="pchip" id="pchip" href="/studio#profile" hidden aria-haspopup="true" aria-expanded="false"></a><div class="ppop" id="ppop" hidden role="menu" aria-label="Профиль"></div></div>
  <button class="btn" type="button" id="login-link">Войти</button>
  <a class="btn main guest" href="/studio" id="cta-main"><span id="cta-t">Начать создавать</span> <span class="arr" aria-hidden="true">→</span></a>
- <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Меню</button>
+ <button class="menu" id="menu" aria-expanded="false" aria-controls="nav" aria-label="Меню">☰</button>
 </div></header>
 <main>
 <section class="hero"><div class="hbg" id="hbg" aria-hidden="true"></div><div class="wrap">
@@ -704,9 +708,9 @@ div:focus-visible,section:focus-visible,main:focus-visible,article:focus-visible
  <div class="mtiles" id="mtiles">
   <button type="button" class="mtile" data-model="astra" data-mode="text" data-icon="astra"><span class="mi"></span><span class="mt"><b><span class="nm">GPT Astra 6.3</span><span class="mbi rec" title="Выбор GPT Studio" role="img" data-crown></span></b><small>Флагман для сложных задач и рассуждений</small></span></button>
   <button type="button" class="mtile" data-model="banana3" data-mode="image" data-icon="banana"><span class="mi"></span><span class="mt"><b><span class="nm">Nano Banana 3</span><span class="mbi rec" title="Выбор GPT Studio" role="img" data-crown></span><span class="mbi new">NEW</span></b><small>Фотореализм и ретушь изображений</small></span></button>
-  <button type="button" class="mtile" data-model="primary" data-mode="text" data-icon="deepseek"><span class="mi"></span><span class="mt"><b><span class="nm">DeepSeek V4</span></b><small>Быстрый код, логика и переписка</small></span></button>
   <button type="button" class="mtile" data-model="sonnet56" data-mode="text" data-icon="anthropic"><span class="mi"></span><span class="mt"><b><span class="nm">Claude Sonnet 5.6</span></b><small>Код, рассуждения, интерфейсы и тексты</small></span></button>
-  <button type="button" class="mtile" data-model="veo" data-mode="video" data-icon="veo"><span class="mi"></span><span class="mt"><b><span class="nm">Veo 3.1 Lite</span><span class="mbi new" title="Новинка">NEW</span></b><small>Кинематографичные видео со звуком</small></span></button>
+  <button type="button" class="mtile" data-model="wan" data-mode="video" data-icon="wan"><span class="mi"></span><span class="mt"><b><span class="nm">HappyWan 4.0</span><span class="mbi new" title="Новинка">NEW</span></b><small>Видео со звуком и референсами</small></span></button>
+  <button type="button" class="mtile" data-model="seedream55" data-mode="image" data-icon="seedream"><span class="mi"></span><span class="mt"><b><span class="nm">Seedream 5.5</span></b><small>Яркие картинки и чёткий текст на них</small></span></button>
 </div>
  <p class="tmore"><a class="linkbtn" href="/studio?tab=models">Все нейросети →</a></p>
 </div></section>

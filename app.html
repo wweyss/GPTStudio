@@ -907,6 +907,7 @@ dialog.mdlg.topupdlg::backdrop{background:rgba(4,5,8,.6);-webkit-backdrop-filter
 .topupdlg .pkb{border-radius:18px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);padding:12px 14px;transition:box-shadow .2s,border-color .2s,background .2s}.topupdlg .pkb:hover{background:rgba(255,255,255,.09)}
 .topupdlg .pkb[aria-pressed=true]{border-color:rgba(var(--ac-hi-rgb),.6);background:rgba(var(--ac-hi-rgb),.1);box-shadow:0 0 0 1px rgba(var(--ac-hi-rgb),.25),0 0 28px rgba(var(--ac-hi-rgb),.25)}
 dialog.mdlg.topupdlg .paycap{border-radius:999px!important;min-height:46px}
+dialog.mdlg.topupdlg{overflow:hidden;max-height:min(92vh,92dvh,880px)}dialog.mdlg.topupdlg[open]{display:flex;flex-direction:column}.topupdlg>header{flex:none}.topupdlg>header~*{flex:1 1 auto;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.topupdlg>header~*::-webkit-scrollbar{width:6px}.topupdlg>header~*::-webkit-scrollbar-track{background:transparent;margin:4px 0}.topupdlg>header~*::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:999px}
 /* scrollbar stays inside the rounded glass: track is inset from the corners, thumb floats with a transparent border */
 dialog.mdlg{scrollbar-gutter:auto}dialog.mdlg::-webkit-scrollbar{width:10px}dialog.mdlg::-webkit-scrollbar-track{background:transparent;margin:24px 0}dialog.mdlg::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:999px;border:3px solid transparent;background-clip:padding-box}
 .oplist .oppay{flex:none;min-height:32px;padding:4px 12px;border-radius:999px;white-space:nowrap;color:var(--copper2);border-color:rgba(var(--ac),.35)}.prof,.prof .card{max-width:100%;box-sizing:border-box}.prof{overflow-x:clip}.oplist li{flex-wrap:wrap}
@@ -2986,7 +2987,7 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
  if(k==='images'&&trialOn()&&!d.trialSet){d.trialSet=1;const tm=models.find(x=>x.key===state.user.trial.model);if(tm)d.model=tm.key}
  d.model=(currentModel(k)||models[0]).key;
  const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?LEN_MAX.long:(k==='music'?500:k==='voice'?((currentModel(k)||{}).max_chars||2000):MEDIA_MAX),placeholder:(k==='voice'&&(currentModel(k)||{}).key==='voice_clone')?'Текст для озвучки вашим голосом (до '+((currentModel(k)||{}).max_chars||300)+' символов)…':MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
- const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,PROMPT_MAX_H)+'px'};
+ const grow=()=>{ta.style.height='auto';const h=ta.scrollHeight;ta.style.height=Math.min(h,PROMPT_MAX_H)+'px';ta.style.overflowY=h>PROMPT_MAX_H?'auto':'hidden'};
  const note=el('div',{className:'err unote',id:'st-note',role:'status'});const say=t=>{note.textContent=t};
  const pv=el('span',{className:'uprice',id:'st-price'}),pl=el('span',{id:'st-price-l',textContent:'Стоимость: '});
  const cnt=el('span',{className:'ulen',id:'st-len'});
