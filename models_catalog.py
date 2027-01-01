@@ -102,7 +102,8 @@ class ModelSpec:
         return self.category in PAID_ONLY_CATEGORIES and not self.bonus_ok
 
 
-BONUS_MEDIA_MODELS = frozenset({"flux"})   # Nano Banana Lite, the light model of the free trial: the only media model payable with bonus coins
+NANO_BANANA_LITE = "flux"   # slot key of Nano Banana 2 Lite (google/gemini-3.1-flash-lite-image). Historic name: it is NOT the FLUX family (flux_dev / flux31 / flux31_fast)
+BONUS_MEDIA_MODELS = frozenset({NANO_BANANA_LITE})   # the light model of the free trial: the only media model payable with bonus coins
 BONUS_MEDIA_MAX = 250                      # the welcome pack: a job that costs no more may use bonus coins
 
 
