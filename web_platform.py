@@ -1992,9 +1992,7 @@ class WebPlatform(AdminMixin):
     # ----------------------------------------------------------------- «Роли» чата
     async def roles_list(self, request):
         uid, _ = await self.session(request)
-        if uid is None:
-            return reply(401, {"ok": False, "error": "Войдите."})
-        mine = await self.db.list_chat_roles(uid)
+        mine = await self.db.list_chat_roles(uid) if uid is not None else []   # a guest sees the built-in presets; own roles need an account
         return reply(200, {"ok": True, "builtin": [chat_roles.public(r) for r in chat_roles.BUILTIN], "custom": [chat_roles.public(r) for r in mine], "limit": chat_roles.CUSTOM_LIMIT})
 
     async def roles_save(self, request):

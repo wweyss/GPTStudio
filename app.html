@@ -97,7 +97,7 @@ dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);c
 .abtn:not(.tg) svg{width:24px;height:24px}
 .abtn .lbl{transition:opacity .2s ease}.abtn .lbl.sw{opacity:0}
 dialog#auth{position:relative;text-align:center;padding:28px 24px 22px}#auth h2{margin:0 0 6px;font-size:22px}#auth .sub{color:var(--muted);margin:0 0 20px;font-size:14px}
-#auth-x{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:none;font-size:15px;line-height:1;padding:0}
+#auth-x{position:absolute;top:14px;right:14px}
 .abtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:#101013;color:var(--text);font-weight:600;text-decoration:none;position:relative}
 .abtn svg{width:22px;height:22px;flex:none}.abtn.tg{min-height:56px;font-size:17px;background:#229ED9;border:0;color:#fff}.abtn.tg svg{width:28px;height:28px}
 .abtn[aria-disabled=true]{opacity:.55;cursor:not-allowed}.abtn .soon{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(var(--cu),.18);color:var(--copper2);position:absolute;right:12px}
@@ -1139,7 +1139,7 @@ body.lite .ustage.bgon .lshow.bgblur{filter:none}body.lite .ustage.start .uwel,b
 .lau{justify-content:center}.lbox .lmedia .aplr{max-width:560px}.cvframe.cvaud .aplr{max-width:480px}
 @media (max-width:520px){.ap-cover{width:72px;height:72px}.ap-vol{display:none}.aplr{gap:10px}}
 /* ===== trial / watermark ===== */
-.trialhint{margin:0 auto 10px;max-width:760px;padding:9px 14px;border-radius:14px;font-size:14px;color:var(--copper2);background:rgba(var(--ac),.1);border:1px solid rgba(var(--ac),.4);text-align:center}
+.trialhint{margin:0 auto 10px;max-width:760px;padding:9px 14px;border-radius:14px;font-size:14px;color:var(--copper2);background:linear-gradient(rgba(var(--ac),.14),rgba(var(--ac),.14)),rgba(18,19,22,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(var(--ac),.4);text-align:center}
 .wmbtn{border-color:rgba(var(--ac),.5);color:var(--copper2)}
 .lcell .lwm{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;background:rgba(12,13,18,.78);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .cvframe .cvwm{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:4;background:rgba(12,13,18,.78);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -2125,10 +2125,10 @@ window.addEventListener('pageshow',function(e){if(e.persisted)kill()})})();</scr
 <div class="backdrop" id="backdrop"></div>
 <main id="view" tabindex="-1"><p class="muted">Загружаем студию…</p></main>
 
-<dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
- <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
+<dialog id="auth" class="mdlg glassdlg" aria-modal="true" aria-labelledby="auth-title">
+ <button id="auth-x" class="cbtn" type="button" aria-label="Закрыть">✕</button>
  <h2 id="auth-title">Вход в GPT Studio</h2>
- <p class="sub">Входите без VPN: Яндекс ID, Google или почта. Баланс и история сохранятся на аккаунте.</p>
+ <p class="sub">Яндекс ID, Google или почта. Баланс и история сохранятся на аккаунте.</p>
  <div class="astack" id="auth-methods">
   <a class="abtn" id="ya-btn" href="#" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#FC3F1D"/><path fill="#fff" d="M13.6 18.5h2.2V5.5h-3.2c-3 0-4.5 1.5-4.5 3.8 0 1.8.9 2.9 2.5 4l-2.8 5.2h2.4l2.9-5.6-1-.6c-1.2-.8-1.8-1.5-1.8-2.9 0-1.2.8-2 2.3-2h1z"/></svg><span>Яндекс ID</span></a>
   <a class="abtn" id="g-btn" href="#" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.27-2.09 3.57-5.17 3.57-8.81z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3A7.17 7.17 0 0 1 12 19.27a7.2 7.2 0 0 1-6.76-4.97H1.24v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.24 14.3a7.2 7.2 0 0 1 0-4.6V6.61H1.24a12 12 0 0 0 0 10.78l4-3.09z"/><path fill="#EA4335" d="M12 4.73c1.76 0 3.34.61 4.59 1.8l3.43-3.43A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.24 6.61l4 3.09A7.2 7.2 0 0 1 12 4.73z"/></svg><span>Google</span></a>
@@ -2811,7 +2811,7 @@ function tokOf(n){return Math.ceil(n/2)+4}
 function histTokens(){let n=0;document.querySelectorAll('.cwrap .msg .mbody').forEach((b,i,a)=>{if(i>=a.length-6)n+=tokOf(new Blob([b.textContent||'']).size)});return n}
 // «Роли»: system presets of the text chat. Built-in + own roles come from /api/web/roles; the server looks the prompt up by id (the browser never sends it)
 const ROLES={builtin:[],custom:[],loaded:false,limit:20};
-async function loadRoles(force){if(ROLES.loaded&&!force)return ROLES;if(!state.user)return ROLES;const r=await api('/api/web/roles');if(r.ok){ROLES.builtin=r.builtin||[];ROLES.custom=r.custom||[];ROLES.limit=r.limit||20;ROLES.loaded=true}return ROLES}
+async function loadRoles(force){if(ROLES.loaded&&!force)return ROLES;const r=await api('/api/web/roles');if(r.ok){ROLES.builtin=r.builtin||[];ROLES.custom=r.custom||[];ROLES.limit=r.limit||20;ROLES.loaded=true}return ROLES}
 const roleById=id=>id?[...ROLES.builtin,...ROLES.custom].find(r=>r.id===id)||null:null;
 const roleTok=d=>{const r=roleById(d&&d.role);return r?tokOf(new Blob([r.prompt||'']).size):0};
 function setRole(d,id){d.role=id||'';d.rid=null;document.dispatchEvent(new Event('gs-role'))}
@@ -2832,7 +2832,7 @@ async function openRoles(d){await loadRoles(true);const dlg=modalShell('Роли
  const none=el('button',{type:'button',className:'roleitem'+(d.role?'':' on'),onclick:()=>choose('')},el('span',{className:'ri','aria-hidden':'true',textContent:'∅'}),el('span',{className:'rt'},el('b',{textContent:'Без роли'}),el('small',{textContent:'Обычный ассистент'})));
  list.append(none,el('div',{className:'rolehead',textContent:'Готовые роли'}),...ROLES.builtin.map(r=>item(r,false)));
  if(ROLES.custom.length)list.append(el('div',{className:'rolehead',textContent:'Мои роли'}),...ROLES.custom.map(r=>item(r,true)));
- const add=el('button',{type:'button',className:'btn main',textContent:'+ Своя роль',onclick:()=>{if(ROLES.custom.length>=ROLES.limit){toast('Можно создать не больше '+ROLES.limit+' своих ролей.');return}dlg.close();roleForm(null,r=>{if(r)setRole(d,r.id)})}});
+ const add=el('button',{type:'button',className:'btn main',textContent:'+ Своя роль',onclick:()=>{if(!state.user){dlg.close();openAuth();return}if(ROLES.custom.length>=ROLES.limit){toast('Можно создать не больше '+ROLES.limit+' своих ролей.');return}dlg.close();roleForm(null,r=>{if(r)setRole(d,r.id)})}});
  dlg.append(el('p',{className:'muted',textContent:'Роль задаёт стиль и задачу ассистента. Её текст учитывается в цене запроса.'}),list,el('div',{className:'pact'},add));dlg.showModal()}
 // one dismissible pill in the composer bar: «Роль: Маркетолог ×» (tap = switch, × = clear)
 function rolePill(d,onChange,emptyLabel){const root=el('span',{className:'ibtn rolepill on',}),open=el('button',{type:'button',className:'ibtn',title:'Выбрать роль'}),x=el('button',{type:'button',className:'ibtn',textContent:'×','aria-label':'Убрать роль'});
@@ -2842,7 +2842,7 @@ function rolePill(d,onChange,emptyLabel){const root=el('span',{className:'ibtn r
  loadRoles().then(paint);paint();return root}
 function roleGrid(d){const g=el('div',{className:'rolegrid',role:'group','aria-label':'Роли'});
  const draw=()=>{g.textContent='';ROLES.builtin.forEach(r=>{const b=el('button',{type:'button',className:'ibtn'+(d.role===r.id?' on':''),textContent:(r.icon||'')+' '+r.name,title:r.desc,'aria-pressed':String(d.role===r.id)});b.onclick=()=>setRole(d,d.role===r.id?'':r.id);g.append(b)});
-  if(ROLES.loaded)g.append(el('button',{type:'button',className:'ibtn',textContent:'+ Своя роль',onclick:()=>roleForm(null,r=>{if(r)setRole(d,r.id)})}))};
+  if(ROLES.loaded)g.append(el('button',{type:'button',className:'ibtn',textContent:'+ Своя роль',onclick:()=>{if(!state.user){openAuth();return}roleForm(null,r=>{if(r)setRole(d,r.id)})}}))};
  const h=()=>{if(!g.isConnected){document.removeEventListener('gs-role',h);return}draw()};document.addEventListener('gs-role',h);
  draw();loadRoles().then(draw);return g}
 function tokensIn(d,ta,m){let n=SYS_TOK+roleTok(d)+histTokens()+tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size);(d.files||[]).forEach(f=>{n+=/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)?PHOTO_TOK:Math.min(f.size,LEN_MAX.long)/2});return Math.ceil(n)}
@@ -3230,7 +3230,8 @@ function studioView(v,k,lib){document.body.classList.remove('uwel-open');lenCtl=
     el('span',{className:'uwel-mark','aria-hidden':'true',innerHTML:BRAND_SVG}),el('h1',{textContent:'Ваша студия'}),
     el('p',{textContent:'Создавайте тексты, фото, видео и музыку с нейросетями'}),
     el('div',{className:'uquick'},...[['Создать картинку','images'],['Создать видео','video'],['Редактор фото','editor']].map(([t,key])=>el('button',{type:'button',className:'uq',textContent:t,onclick:()=>{try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}go(key)}}))),explore);
-   let cardOff=true;   // a creation mode is active: the welcome card stays hidden so the composer and price row fit on screen ("Показать карточку" reopens it)
+   let cardOff=true;if(!state.user){try{cardOff=sessionStorage.getItem('gs.welcomed')==='1'}catch(e){}}   // a guest sees the welcome card first (until dismissed this session); signed-in users start in the mode
+   // a creation mode is active: the welcome card stays hidden so the composer and price row fit on screen ("Показать карточку" reopens it)
    const sync=()=>{
     const busy=!feed.hidden&&feed.childElementCount>0;
     box.hidden=busy||cardOff;document.body.classList.toggle('uwel-open',!box.hidden);bar.hidden=busy;if(seg.parentNode===modeHeader)modeHeader.hidden=busy;reopen.hidden=busy||!cardOff;
