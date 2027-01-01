@@ -88,7 +88,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image", "banana3", "banana_pro"])
         self.assertEqual([s.key for s in mc.VIDEO], ["wan", "seedance", "hailuo", "veo"])
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "bytedance/seedance-2.5", "minimax/hailuo-3-max", "google/veo-3.1-lite"])
-        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.026", "0.026", "0.035", "0.058", "0.045", "0.134")])
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.0336", "0.026", "0.035", "0.058", "0.045", "0.134")])
         self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.25", "0.52", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.06"), Decimal("0.03")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.134"), Decimal("0.045")])

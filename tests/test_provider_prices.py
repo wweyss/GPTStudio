@@ -303,6 +303,35 @@ class FalResilienceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("fal-ai/kling-video/v2.1/standard/text-to-video", ids)
 
 
+class OpenRouterImageEndpointTests(unittest.TestCase):
+    """/api/v1/images/models/<id>/endpoints is the official image price list: per-image rates as is, Gemini per-token rates x 1,120 tokens."""
+
+    def ep(self, *prices):
+        return {"data": {"endpoints": [{"provider_name": "P", "pricing": list(prices)}]}}
+
+    def test_gemini_token_rate_becomes_the_price_of_one_1k_image(self):
+        payload = self.ep({"billable": "output_image", "unit": "token", "cost_usd": 3e-05})
+        self.assertEqual(pp.endpoint_image_usd(payload, "google/gemini-3.1-flash-lite-image"), Decimal("0.0336"))   # the $0.0336 OpenRouter billed
+        pro = self.ep({"billable": "input_image", "unit": "token", "cost_usd": 2e-06}, {"billable": "output_image", "unit": "token", "cost_usd": 0.00012})
+        self.assertEqual(pp.endpoint_image_usd(pro, "google/gemini-3-pro-image"), Decimal("0.1344"))
+
+    def test_per_image_rate_is_used_as_is(self):
+        self.assertEqual(pp.endpoint_image_usd(self.ep({"billable": "output_image", "unit": "image", "cost_usd": 0.018}), "bytedance-seed/seedream-5-0-flash"), Decimal("0.018"))
+
+    def test_unknowable_prices_stay_with_the_catalog(self):
+        variants = self.ep({"billable": "output_image", "unit": "image", "cost_usd": 0.04, "variant": "low_1k"})
+        self.assertIsNone(pp.endpoint_image_usd(variants, "x-ai/grok-imagine-image-2.0"))   # a priced quality / resolution variant
+        self.assertIsNone(pp.endpoint_image_usd(self.ep({"billable": "output_image", "unit": "token", "cost_usd": 3e-05}), "openai/gpt-image-2"))   # token count unknown
+        for bad in (None, {}, {"data": []}, {"data": {"endpoints": [{"pricing": [{"billable": "output_image", "unit": "image", "cost_usd": "x"}]}]}}):
+            self.assertIsNone(pp.endpoint_image_usd(bad, "google/gemini-x"))
+
+    def test_live_match_prefers_the_endpoint_price(self):
+        spec = mc.ALL["flux"]
+        snap = {"openrouter": {spec.model: {"image": "0.000002", "image_usd": "0.0336"}}, "fal": {}, "kie": {}}
+        self.assertEqual(pp.live_match(spec, snap)["usd"], Decimal("0.0336"))
+        self.assertEqual(spec.fallback_usd, Decimal("0.0336"))   # the catalog agrees with the live list
+
+
 class LiveGuardTests(unittest.TestCase):
     def tearDown(self):
         pp._memory["observed"].clear()

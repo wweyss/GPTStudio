@@ -213,7 +213,7 @@ TEXT = (
 # provider invoices before launch.
 IMAGE = (
     ModelSpec("flux", "image", "google/gemini-3.1-flash-lite-image", "Nano Banana Lite", "image",
-              "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.026"), legacy_media=True),
+              "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.0336"), legacy_media=True),   # 1,120 output tokens x $30/M (OpenRouter /images/models/<id>/endpoints; activity 2026-12-30: $0.0336)
     ModelSpec("seedream", "image", "bytedance-seed/seedream-5-0-flash", "Seedream 5.0", "image",
               "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.026"), recommended=True,
               ref_image=True, max_refs=4),

@@ -23,6 +23,8 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/models"                          
 OPENROUTER_IMAGE_URL = "https://openrouter.ai/api/v1/models?output_modalities=image"    # image generation & editing
 OPENROUTER_VIDEO_URL = "https://openrouter.ai/api/v1/videos/models"                    # async video generation
 OPENROUTER_URLS = (OPENROUTER_URL, OPENROUTER_IMAGE_URL, OPENROUTER_VIDEO_URL)
+OPENROUTER_IMAGE_ENDPOINTS = "https://openrouter.ai/api/v1/images/models/{}/endpoints"   # the official per-endpoint price list of an image model
+GEMINI_IMAGE_TOKENS_1K = Decimal(1120)   # output tokens of one 1K image of a Gemini image model (OpenRouter activity of Nano Banana 2 Lite: 1,120 tokens per image)
 FAL_PRICING_URL = "https://api.fal.ai/v1/models/pricing"
 KIE_PRICING_URL = "https://kie.ai/pricing"
 KIE_PRICING_URLS = (KIE_PRICING_URL, "https://kie.ai/v3-api-pricing")
@@ -297,6 +299,30 @@ async def _get_json(session, url):
         return json.loads(await response.text())
 
 
+def endpoint_image_usd(payload, slug=""):
+    """USD of ONE base (1K) image from /images/models/<id>/endpoints: a per-image `output_image` price as is, a Gemini per-token price x
+    GEMINI_IMAGE_TOKENS_1K. Priced variants (quality / resolution: Grok) and other token models (GPT Image) cannot be stated exactly -> None
+    (the catalog USD stays in force). The dearest endpoint wins: never under-quote."""
+    data = payload.get("data", payload) if isinstance(payload, dict) else None
+    endpoints = data.get("endpoints") if isinstance(data, dict) else data
+    best = None
+    for endpoint in endpoints if isinstance(endpoints, list) else []:
+        for price in (endpoint.get("pricing") if isinstance(endpoint, dict) else None) or []:
+            if not isinstance(price, dict) or price.get("billable") != "output_image" or price.get("variant"):
+                continue
+            cost = _usd(price.get("cost_usd"))
+            if cost is None:
+                continue
+            if price.get("unit") == "image":
+                usd = cost
+            elif price.get("unit") == "token" and str(slug).startswith("google/gemini"):
+                usd = cost * GEMINI_IMAGE_TOKENS_1K
+            else:
+                continue
+            best = usd if best is None else max(best, usd)
+    return best
+
+
 async def _fetch_openrouter() -> dict:
     """Merge the three official discovery endpoints by id: /models (text), /models?output_modalities=image and /videos/models.
     The text list is mandatory; a failing image or video list only keeps the previously known rows of those models (logged)."""
@@ -310,6 +336,18 @@ async def _fetch_openrouter() -> dict:
                 data[slug] = {**data.get(slug, {}), **row}
         except (aiohttp.ClientError, ValueError, TimeoutError) as error:
             log.warning("OpenRouter image model list failed: %s", type(error).__name__)
+        try:
+            import models_catalog as mc
+            for slug in sorted({s.model for s in mc.ALL.values() if s.kind in ("image", "edit") and s.model in data}):
+                try:
+                    usd = endpoint_image_usd(await _get_json(session, OPENROUTER_IMAGE_ENDPOINTS.format(slug)), slug)
+                except (aiohttp.ClientError, ValueError, TimeoutError) as error:
+                    log.warning("OpenRouter image price list of %s failed: %s", slug, type(error).__name__)
+                    continue
+                if usd is not None:
+                    data[slug]["image_usd"] = str(usd)
+        except ImportError:
+            pass
         try:
             for slug, row in parse_openrouter_videos(await _get_json(session, OPENROUTER_VIDEO_URL)).items():
                 data[slug] = {**data.get(slug, {}), **row}
@@ -955,7 +993,10 @@ def live_match(spec, snap=None, provider=None) -> dict:
             result["slug"] = slug
         if row is not None and spec.kind in ("image", "edit"):
             price = _usd(row.get("image"))
-            if price and price >= OPENROUTER_IMAGE_MIN_USD:
+            exact = _usd(row.get("image_usd"))   # /images/models/<id>/endpoints: the real USD of one base image
+            if exact:
+                result.update(usd=exact, matched=True)
+            elif price and price >= OPENROUTER_IMAGE_MIN_USD:
                 result.update(usd=price, matched=True)
             elif spec.fallback_usd is not None:
                 # listed by OpenRouter but billed per image TOKEN (pricing.image < 0.005): the safe catalog USD is the per-image estimate
