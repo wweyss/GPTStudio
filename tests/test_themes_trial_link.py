@@ -3,6 +3,7 @@ the universal WEB-N referral link and the one-time Telegram-link bonus. In-memor
 import io
 import os
 import unittest
+from types import SimpleNamespace
 from decimal import Decimal
 from unittest import mock
 
@@ -367,7 +368,7 @@ class TrialDB(JobDB):
 
     def __init__(self):
         super().__init__()
-        self.trials, self.identities, self.paid = {}, {}, set()
+        self.trials, self.music_trials, self.identities, self.paid = {}, {}, {}, set()
 
     async def balances(self, uid):
         return {"paid_credits": self.wallet["paid"], "bonus_credits": 0, "balance": self.wallet["paid"]}
@@ -378,18 +379,20 @@ class TrialDB(JobDB):
     async def has_paid(self, uid):
         return uid in self.paid
 
-    async def claim_trial(self, uid, key, ip_hash):
-        live = [t for t in self.trials.values() if t["status"] in ("claimed", "used")]
+    async def claim_trial(self, uid, key, ip_hash, kind="image"):
+        book = self.music_trials if kind == "music" else self.trials
+        live = [t for t in book.values() if t["status"] in ("claimed", "used")]
         if any(t["user_id"] == uid or t["key"] == key for t in live):
             return "used"
         if ip_hash and sum(t["ip"] == ip_hash for t in live) >= database.TRIAL_IP_LIMIT:
             return "ip"
-        self.trials[uid] = {"user_id": uid, "key": key, "ip": ip_hash, "status": "claimed", "job": None}
+        book[uid] = {"user_id": uid, "key": key, "ip": ip_hash, "status": "claimed", "job": None}
         return "ok"
 
-    async def release_trial(self, uid):
-        if uid in self.trials and self.trials[uid]["job"] is None:
-            self.trials[uid]["status"] = "released"
+    async def release_trial(self, uid, kind="image"):
+        book = self.music_trials if kind == "music" else self.trials
+        if uid in book and book[uid]["job"] is None:
+            book[uid]["status"] = "released"
 
     async def create_job(self, uid, job, amount, label, *, paid_only, budget=None, trial=False):
         if not trial:
@@ -399,21 +402,21 @@ class TrialDB(JobDB):
                "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc), "id": __import__("uuid").UUID(job["id"])}
         self.by_id[job["id"]] = row
         self.jobs.append(row)
-        self.trials[uid]["job"] = job["id"]
+        (self.music_trials if trial == "music" else self.trials)[uid]["job"] = job["id"]
         return "created", row
 
     async def finalize_job_success(self, job, final, label, *, paid_only):
         if job.get("reservation_ledger_id") is None and (job.get("params") or {}).get("trial"):
             row = self.by_id[str(job["id"])]
             row["status"], row["charged_credits"] = "succeeded", 0
-            self.trials[job["user_id"]]["status"] = "used"
+            (self.music_trials if job["params"].get("trial_kind") == "music" else self.trials)[job["user_id"]]["status"] = "used"
             return 0
         return await super().finalize_job_success(job, final, label, paid_only=paid_only)
 
     async def finalize_job_failure(self, job, error, label):
         if job.get("reservation_ledger_id") is None and (job.get("params") or {}).get("trial"):
             self.by_id[str(job["id"])].update(status="failed", refunded=True, error=error)
-            self.trials[job["user_id"]]["status"] = "released"
+            (self.music_trials if job["params"].get("trial_kind") == "music" else self.trials)[job["user_id"]]["status"] = "released"
             return True
         return await super().finalize_job_failure(job, error, label)
 
@@ -427,7 +430,7 @@ class TrialCase(JobCase):
         await super().asyncSetUp()
         old = self.db
         self.db = self.platform.db = self.jobs.db = TrialDB()
-        self.db.__dict__.update({k: v for k, v in old.__dict__.items() if k not in ("trials", "identities", "paid")})
+        self.db.__dict__.update({k: v for k, v in old.__dict__.items() if k not in ("trials", "music_trials", "identities", "paid")})
         self.db.wallet = {"paid": 0, "bonus": 0}
         await self.login("t@example.com")
         self.csrf_value = await self.csrf()
@@ -485,7 +488,7 @@ class TrialTests(TrialCase):
         self.assertEqual(self.db.wallet["paid"], 13)                      # charged the usual 7
 
     async def test_trial_is_limited_to_the_light_image_model_without_photos(self):
-        for model in ("banana_pro", "veo", "suno"):
+        for model in ("banana_pro", "veo"):
             r = await self.post(self.form(model=model), headers={"X-Real-IP": "203.0.113.5"})
             self.assertIn(r.status, (402, 409, 503), model)
         self.assertEqual((self.backend.calls, self.db.trials), (0, {}))
@@ -527,3 +530,72 @@ class TrialTests(TrialCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MusicTrialTests(TrialCase):
+    """One free Suno generation per real identity: its own slot, independent of the free photo, never for payers or e-mail-only accounts."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        os.environ["KIE_API_KEY"] = "test-key"
+        self.addCleanup(os.environ.pop, "KIE_API_KEY", None)
+
+        async def music(prompt, lyrics, duration, on_request=None, resume=None, **kw):
+            self.backend.calls += 1
+            if self.backend.error:
+                raise self.backend.error
+            return SimpleNamespace(data=b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * 64, filename="t.mp3", api_usd=None,
+                                   title="", lyrics="", cover=None, cover_mime="image/jpeg", extra=())
+        self.backend.music = music
+
+    async def music_post(self, **over):
+        return await self.post(self.form(model="suno", **over), headers={"X-Real-IP": "203.0.113.5"})
+
+    async def test_free_song_charges_nothing_and_keeps_the_photo_trial(self):
+        r = await self.music_post()
+        self.assertEqual(r.status, 202)
+        await self.settle()
+        self.assertEqual((self.db.wallet["paid"], self.db.ledger), (0, []))
+        self.assertEqual(self.db.music_trials[self.uid]["status"], "used")
+        self.assertEqual(self.db.trials, {})                              # the photo trial is untouched
+        self.assertEqual((await self.trial_post(request_id="req-photo-after")).status, 202)
+
+    async def test_second_free_song_is_refused(self):
+        self.assertEqual((await self.music_post()).status, 202)
+        await self.settle()
+        self.assertEqual((await self.music_post(request_id="req-song-again")).status, 402)
+        self.assertEqual(self.backend.calls, 1)
+
+    async def test_photo_trial_does_not_use_up_the_song(self):
+        self.assertEqual((await self.trial_post()).status, 202)
+        await self.settle()
+        self.assertEqual((await self.music_post(request_id="req-song-after")).status, 202)
+
+    async def test_email_only_and_paid_accounts_get_no_free_song(self):
+        self.db.identities.pop(self.uid)
+        self.assertEqual((await self.music_post()).status, 402)
+        self.db.identities[self.uid] = "google:g-1"
+        self.db.paid.add(self.uid)
+        self.assertEqual((await self.music_post(request_id="req-paid-song")).status, 402)
+        self.assertEqual((self.backend.calls, self.db.music_trials), (0, {}))
+
+    async def test_ip_cap_blocks_mass_accounts_for_songs(self):
+        ip_hash = __import__("hashlib").sha256(b"trial:203.0.113.5").hexdigest()[:40]
+        for n in range(database.TRIAL_IP_LIMIT):
+            self.db.music_trials[1000 + n] = {"user_id": 1000 + n, "key": f"yandex:{n}", "ip": ip_hash, "status": "used", "job": "j"}
+        self.assertEqual((await self.music_post()).status, 429)
+        self.assertEqual(self.backend.calls, 0)
+
+    async def test_failed_free_song_is_released_and_can_be_retried(self):
+        self.backend.error = __import__("ai_provider").AIError("provider down")
+        gid = (await (await self.music_post()).json())["generation_id"]
+        await self.settle()
+        self.assertEqual(self.db.by_id[gid]["status"], "failed")
+        self.assertEqual(self.db.music_trials[self.uid]["status"], "released")
+        self.backend.error = None
+        self.assertEqual((await self.music_post(request_id="req-song-retry")).status, 202)
+
+    async def test_other_music_models_are_never_free(self):
+        for model in ("ace_step", "minimax_music"):
+            self.assertIn((await self.post(self.form(model=model), headers={"X-Real-IP": "203.0.113.5"})).status, (402, 409, 503), model)
+        self.assertEqual((self.backend.calls, self.db.music_trials), (0, {}))

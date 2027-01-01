@@ -41,7 +41,7 @@ import payment_gateways as pg
 import nalog_receipts
 from web_admin import AdminMixin, web_label, not_found, VIRTUAL_BASE
 from ai_provider import AIError
-from web_jobs import SAFE_ERROR, TRIAL_MODEL, split_error
+from web_jobs import MUSIC_TRIAL_MODEL, SAFE_ERROR, TRIAL_MODEL, split_error
 from web_storage import ResultStorage
 
 log = logging.getLogger(__name__)
@@ -853,7 +853,12 @@ class WebPlatform(AdminMixin):
             available = await self.db.trial_available(uid)
         except Exception:
             available = False
-        return {"available": bool(available), "model": TRIAL_MODEL, "model_name": model_title(TRIAL_MODEL)}
+        try:   # the free Suno generation has its own slot (music_trials)
+            music = await self.db.trial_available(uid, "music")
+        except Exception:
+            music = False
+        return {"available": bool(available), "model": TRIAL_MODEL, "model_name": model_title(TRIAL_MODEL),
+                "music": {"available": bool(music), "model": MUSIC_TRIAL_MODEL, "model_name": model_title(MUSIC_TRIAL_MODEL)}}
 
     AVATAR_TTL = 3600
     AVATAR_MAX = 262144
