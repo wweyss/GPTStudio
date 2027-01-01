@@ -223,7 +223,7 @@ TEXT = (
 # provider invoices before launch.
 IMAGE = (
     ModelSpec("flux", "image", "google/gemini-3.1-flash-lite-image", "Nano Banana Lite", "image",
-              "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.026"), legacy_media=True),
+              "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.0336"), legacy_media=True),   # 1,120 output tokens x $30/M (OpenRouter /images/models/<id>/endpoints; activity 2026-12-30: $0.0336)
     ModelSpec("seedream", "image", "bytedance-seed/seedream-5-0-flash", "Seedream 5.0", "image",
               "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.026"), recommended=True,
               ref_image=True, max_refs=4),
@@ -598,9 +598,9 @@ VIDEO_WEB = (*VIDEO_WEB,
     *(_tier(k, *_WAN4, f"быстрое видео {r}", u, sec, r, "wan", audio=True, audio_toggle=True)
       for k, r, sec, u in (("wan_720", "720p", 5, "0.50"), ("wan_1080", "1080p", 5, "1.00"), ("wan_10_720", "720p", 10, "1.00"), ("wan_10_1080", "1080p", 10, "2.00"))),
     *(_tier(k, *_SD25, f"тренды и люди {r}", u, sec, r, "seedance", audio=True, audio_toggle=True)
-      for k, r, sec, u in (("seedance_720", "720p", 5, "1.16"), ("seedance_1080", "1080p", 5, "2.61"), ("seedance_10_720", "720p", 10, "2.32"), ("seedance_10_1080", "1080p", 10, "5.22"),
+      for k, r, sec, u in (("seedance_720", "720p", 5, "1.16"), ("seedance_1080", "1080p", 5, "2.8431"), ("seedance_10_720", "720p", 10, "2.32"), ("seedance_10_1080", "1080p", 10, "5.6862"),
                            # 15 s (OpenRouter supported_durations of seedance-2.5: 4-30, checked 2026-12-23) = 1.5 x the 10 s slot: a 11-15 s reference clip is not truncated
-                           ("seedance_15", "480p", 15, "1.56"), ("seedance_15_720", "720p", 15, "3.48"), ("seedance_15_1080", "1080p", 15, "7.83"))),
+                           ("seedance_15", "480p", 15, "1.56"), ("seedance_15_720", "720p", 15, "3.48"), ("seedance_15_1080", "1080p", 15, "8.5293"))),
     _tier("seedance_flash_720", *_SDFL, "быстрый Seedance 720p", "0.76", 5, "720p", "seedanceflash", audio=True, audio_toggle=True),
     # Seedance 2.6 / 2.6 Flash (OpenRouter /api/v1/videos/models, checked 2026-12-23: 4-30 s single pass). USD per video token by resolution (generic / 1080p / 4K SKU);
     # price = token x width x height x 24 fps x seconds / 1024, rounded up to a cent - the same formula openrouter_pricing.video_quote uses (the live SKU still wins).
