@@ -102,14 +102,13 @@ class ModelSpec:
         return self.category in PAID_ONLY_CATEGORIES and not self.bonus_ok
 
 
-BONUS_MEDIA_KINDS = ("image", "music", "voice")   # photo generation, music, voice: never video, and the photo-editor tiers stay paid-only
-BONUS_MEDIA_MAX = 250                                       # the welcome pack: a media job that costs no more may be paid with bonus coins
+BONUS_MEDIA_MODELS = frozenset({"flux"})   # Nano Banana Lite, the light model of the free trial: the only media model payable with bonus coins
+BONUS_MEDIA_MAX = 250                      # the welcome pack: a job that costs no more may use bonus coins
 
 
 def bonus_media(spec, credits) -> bool:
-    """A photo / music / voice job priced at most BONUS_MEDIA_MAX coins may use bonus coins (the price is the server quote, never the browser's)."""
-    return (getattr(spec, "kind", None) in BONUS_MEDIA_KINDS and getattr(spec, "category", "") != "vmodel_heavy"
-            and isinstance(credits, int) and 0 < credits <= BONUS_MEDIA_MAX)
+    """A job on a BONUS_MEDIA_MODELS model priced at most BONUS_MEDIA_MAX coins may use bonus coins (the price is the server quote, never the browser's)."""
+    return getattr(spec, "key", None) in BONUS_MEDIA_MODELS and isinstance(credits, int) and 0 < credits <= BONUS_MEDIA_MAX
 
 
 def cache_mode(spec) -> str:

@@ -457,7 +457,7 @@ class GenerateTests(JobCase):
 
 
 class BonusMediaTests(JobCase):
-    """Photo / music / voice jobs that fit the 250-coin welcome pack may spend bonus coins; video and dearer jobs stay paid-only."""
+    """Only Nano Banana Lite (the trial model) may spend bonus coins, and only within the 250-coin pack; every other media model stays paid-only."""
 
     async def spent_with(self, **form):
         seen, original = [], self.db.create_job
@@ -471,8 +471,12 @@ class BonusMediaTests(JobCase):
         await self.settle()
         return seen[-1]
 
-    async def test_cheap_photo_may_use_bonus_coins_and_the_choice_is_frozen_with_the_job(self):
+    async def test_nano_banana_lite_may_use_bonus_coins_and_the_choice_is_frozen_with_the_job(self):
         self.assertEqual(await self.spent_with(), (False, True))
+
+    async def test_other_image_models_stay_paid_only(self):
+        for model in ("banana_pro", "seedream", "gemini_image"):
+            self.assertEqual(await self.spent_with(model=model), (True, None), model)
 
     async def test_video_is_always_paid_only(self):
         self.assertEqual(await self.spent_with(model="wan"), (True, None))
