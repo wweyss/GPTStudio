@@ -178,6 +178,12 @@ class ThemeFilesTests(unittest.TestCase):
         import mini_app
         self.assertIn("/themes.css", mini_app.STATIC_FILES)
         self.assertIn("/favicon.svg", mini_app.STATIC_FILES)
+        for icon in ("/favicon.ico", "/favicon-48.png", "/favicon-120.png", "/apple-touch-icon.png"):   # search engines fetch these
+            self.assertIn(icon, mini_app.STATIC_FILES)
+        for page in ("landing.html", "app.html"):
+            html = open(os.path.join(ROOT, page), encoding="utf-8").read()
+            for href in ("/favicon.ico", "/favicon-120.png", "/apple-touch-icon.png"):
+                self.assertIn(f'href="{href}"', html, page)
         self.assertIn("/gptstudio-logo.svg", mini_app.STATIC_FILES)
         self.assertIn("/social-preview-v3.jpg", mini_app.STATIC_FILES)
         self.assertTrue(all(os.path.isfile(os.path.join(ROOT, n)) for n in mini_app.STATIC_FILES.values()))
