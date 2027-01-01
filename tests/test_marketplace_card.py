@@ -55,5 +55,42 @@ class MarketplaceFreedom(unittest.TestCase):
         self.assertIn("main:has(>.reel-wide){max-width:none}", HTML)
 
 
+class MarketplaceNoHardcode(unittest.TestCase):
+    """Nothing is baked into generations: no sales claims in prompts or presets, variant backgrounds are invented by the model."""
+
+    def test_copywriter_prompt_has_no_sales_claim_and_badge_is_optional(self):
+        p = const("MKT_VISION")
+        for claim in ("ХИТ ПРОДАЖ", "ТОП ПРОДАЖ", "ХИТ"):
+            self.assertNotIn(claim, p)
+        self.assertIn("пустая строка", p)
+        self.assertIn("никаких заявлений о продажах", p)
+
+    def test_niche_presets_set_only_the_background(self):
+        niche = const("MKT_NICHE")
+        for claim in ("ХИТ", "ТОП", "НОВИНКА", "ВЫГОДНО", "Стильная", "парабен"):
+            self.assertNotIn(claim, niche)
+
+    def test_extra_variants_are_designed_by_the_model_not_taken_from_the_preset_list(self):
+        self.assertIn("const BG_MOOD=", HTML)
+        self.assertIn("design yourself", HTML)
+        self.assertIn("jobs.push([sl,v?bgAuto(v):bgOf(b0)])", HTML)
+        self.assertNotIn("bgOf(b0+v)", HTML)  # the old cycle through the four fixed backdrops
+
+
+class MarketplaceClearAndPreview(unittest.TestCase):
+    def test_clear_resets_everything_but_brand_and_logo(self):
+        i = HTML.index("function clearAll()")
+        body = HTML[i:HTML.index("function addFiles", i)]
+        for needle in ("slides.push(newSlide())", "text.brand=brand", "bgIn.hidden=true", "modeC", "varC", "nicheC"):
+            self.assertIn(needle, body)
+        self.assertNotIn("logo.img", body)  # the logo survives
+        self.assertIn("if(st.busy)return", body)  # no clearing in the middle of a generation
+
+    def test_empty_preview_opens_upload_and_accepts_drops(self):
+        self.assertIn("cv.onclick=()=>{if(st.img||st.busy||moved)return;upl.click()}", HTML)
+        self.assertIn("cv.ondrop=", HTML)
+        self.assertIn(".mkt-cv.empty{cursor:pointer}", HTML)
+
+
 if __name__ == "__main__":
     unittest.main()
