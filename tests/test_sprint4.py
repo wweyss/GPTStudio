@@ -277,10 +277,11 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         for key, spec in ((k, v) for k, v in mc.ALL.items() if v is not mc.RMBG_LOCAL):
             item = items[key]
             self.assertEqual((item["name"], item["desc"], item["glyph"], item["kind"], item["brand"]), (spec.title, spec.desc, spec.glyph, spec.kind, spec.brand))
-            self.assertEqual(item["paid_only"], spec.paid_only)
-            self.assertEqual(item["bonus_ok"], not spec.paid_only)
+            cheap = mc.bonus_media(spec, item["price"])   # photo / music / voice that fits the 250-coin welcome pack may use bonus coins
+            self.assertEqual(item["paid_only"], spec.paid_only and not cheap)
+            self.assertEqual(item["bonus_ok"], not spec.paid_only or cheap)
             self.assertIsInstance(item["price"], int)
-        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "qwen3", "deepseek_flash", "qwen4_fast", "sonar_web", "faceswap_photo", "bg_remove", "upscale_4k", "watermark_remove"])
+        self.assertEqual([k for k, i in items.items() if i["bonus_ok"] and mc.ALL[k].bonus_ok], ["primary", "haiku", "qwen3", "deepseek_flash", "qwen4_fast", "sonar_web", "faceswap_photo", "bg_remove", "upscale_4k", "watermark_remove"])   # the static bonus models; the cheap media are added by price
         self.assertTrue(all(i["from"] for i in items.values() if i["kind"] == "text"))
         self.assertFalse(any(i["from"] for i in items.values() if i["kind"] != "text"))
         self.assertTrue(items["edit_speed"]["paid_only"] and items["edit_quality"]["paid_only"])
