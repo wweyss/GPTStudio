@@ -4445,7 +4445,8 @@ async function resumePay(o){if(!state.user)return;const r=await api('/api/web/to
  const dlg=modalShell('Оплата','topupdlg'),body=el('div',{});dlg.append(body);dlg.showModal();
  const rw={id:r.intent,credits:r.credits,rub:r.rub,t:Date.now()};
  if(!await ykWidget(body,r,rw,()=>paySuccess(dlg,body,rw))){dlg.close();toast('Не удалось открыть форму оплаты')}}
-async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.need>0?Math.ceil(o.need):0;const dlg=modalShell('Пополнение','topupdlg');const body=el('div',{});dlg.append(body);dlg.showModal();if(window.GSMetrika)GSMetrika.goal('topup_open',{},'topup_open');if(need>0&&window.GSMetrika)GSMetrika.goal('topup_need',{},'topup_need');body.textContent='Загрузка…';
+async function openTopup(o){if(!state.user){openAuth();return}const need=o&&o.need>0?Math.ceil(o.need):0;const dlg=modalShell('Пополнение','topupdlg');const body=el('div',{});dlg.append(body);dlg.showModal();if(window.GSMetrika)GSMetrika.goal('topup_open',{},'topup_open');if(need>0&&window.GSMetrika){let mode='';try{mode=String(o.mode||state.lastKey||location.hash.slice(1).split('?')[0]||'').slice(0,24)}catch(e){}GSMetrika.goal('topup_need',{mode:mode,need:need},'topup_need')}   // which mode hit the empty wallet: Metrika goal parameters, no personal data
+body.textContent='Загрузка…';
  let t;try{t=await fetch('/api/web/topup').then(r=>r.json())}catch(e){t=null}
  if(!t||!t.ok||!(t.packages||[]).length){body.textContent='Пополнение временно недоступно.';return}
  const C=t.custom||{min:50,max:50000},cust=rub=>({key:'custom',custom:true,credits:rub*10,rub}),M=t.methods||{},lg=t.legal||{},linked=!!state.user.telegram_linked,rid=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);
