@@ -3408,7 +3408,7 @@ async def main():
             jobs = None
             reports_task = receipts_task = catalog_warm = None
             if web_config.enabled and web_config.storage_path:
-                jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard, telegram_delivery=telegram_copy)
+                jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard, telegram_delivery=telegram_copy, alert=alert_admins)
                 telegram_jobs = jobs
                 await jobs.start()
             ad_task = start_ad_agent(bot)

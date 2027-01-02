@@ -27,6 +27,7 @@ import anti_abuse as aa
 import attachments
 import chat_context as cc
 import chat_roles
+import cost_watch
 import fal_client
 import models_catalog as mc
 import music_provider
@@ -165,8 +166,9 @@ def _transparent_png(data) -> bool:
 
 
 class WebJobs:
-    def __init__(self, db, storage, backend, guard=None, telegram_delivery=None):
+    def __init__(self, db, storage, backend, guard=None, telegram_delivery=None, alert=None):
         self.telegram_delivery = telegram_delivery
+        self.alert = alert   # async (text): one short Telegram message to the admins (cost_watch: loss / unknown outcome); None = silent
         self.db, self.storage, self.backend, self.guard = db, storage, backend, guard
         self.queue = asyncio.Queue()        # wake-up hints for fast jobs (ids); unbounded on purpose
         self.heavy_queue = asyncio.Queue()  # hints for video / music / batches
@@ -751,6 +753,7 @@ class WebJobs:
                 "count": params.get("count"), "duration": params.get("duration")}
         label = self.label(spec, form) if spec or job["action"] in reel.ACTIONS else "AI"   # reel_stitch has no model slot of its own
         unknown_kind = getattr(spec, "kind", None) in ("video", "music", "voice")
+        expected = None   # USD the quote assumed for the whole job (cost_watch drift); unknown for text, chains, presets and reels
         try:
             if params.get("preset"):
                 import video_presets
@@ -764,6 +767,9 @@ class WebJobs:
                 ref_seconds = math.ceil(sum(r.get("seconds") or 0 for r in params.get("refs") or [] if r.get("role") == billed_role))
                 q = await self._quote(spec, job["user_id"], getattr(spec, "kind", None) == "voice", job.get("prompt") or "", paid_refs, tier, ref_seconds)
                 pinned = params.get("quote") or {}
+                steps = mc.parse_edit_chain(params.get("edit_preset")) if job["action"] == "photo_edit" else None
+                if getattr(spec, "kind", None) in ("image", "video", "edit", "music", "voice") and not (steps and len(steps) > 1):
+                    expected = Decimal(str(q.api_usd)) * int(pinned.get("units") or 1)
                 keep = self._resumable(job) or await self._has_subjobs(job)
                 if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
                     raise AIError("model changed since the quote")  # never a silent substitution: the reservation goes back
@@ -783,6 +789,8 @@ class WebJobs:
             # the provider may have accepted (and may still finish) the request: never re-send, never refund blindly
             log.warning("web job outcome unknown (%s): needs review", type(caught).__name__)
             await self.db.mark_reconciliation(job["id"], "stitch pending" if isinstance(caught, StitchPending) else pack_error(NEEDS_REVIEW, classify_error(caught)[1]))
+            if not isinstance(caught, StitchPending):   # the provider may have billed the request: the admins hear about it once
+                await self._alert_unknown(job, caught)
             return "keep"
         except AIError as error:
             log.warning("web job provider error: %s", error)
@@ -798,9 +806,35 @@ class WebJobs:
             return
         await asyncio.to_thread(self._keep_before, spec, params, result)
         self._cleanup_inputs(params)
+        await self._watch_cost(job, result, expected)
         if await self._settle(job, result["stored"], api=result):
             for key in result.get("segments") or []:
                 self.storage.delete(key)  # the stitched file is delivered: the parts are no longer needed
+
+    async def _watch_cost(self, job, result, expected):
+        """A cost the provider REPORTED above the reserve alerts the admins once; above the quote it is counted for the daily summary. Never raises."""
+        if result.get("estimated") or not result.get("usd"):
+            return
+        try:
+            held = int(job.get("reserved_paid") or 0) + int(job.get("reserved_bonus") or 0)
+            await cost_watch.watch(self.db, self.alert, job_id=job["id"], slot=job["model_slot"], provider=result.get("provider"), usd=result["usd"],
+                                   held=held, usd_rub=await mc.get_usd_rub(), expected=expected)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.warning("cost watch failed", exc_info=True)
+
+    async def _alert_unknown(self, job, caught):
+        held = int(job.get("reserved_paid") or 0) + int(job.get("reserved_bonus") or 0)
+        if not held:
+            return
+        try:
+            await cost_watch.send_once(self.db, self.alert, cost_watch.kind("unk", job["id"]),
+                                       cost_watch.unknown_text(job["id"], job["model_slot"], held, type(caught).__name__))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.warning("unknown-outcome alert failed", exc_info=True)
 
     @staticmethod
     def _timeout(job, spec):
@@ -910,6 +944,17 @@ class WebJobs:
         reported = getattr(out, "api_usd", None)
         return self._media(out.data, "image/png", out.filename, q, reported, await self.actual_credits(spec, q, reported))
 
+    async def _step_usd(self, job, key, q):
+        """API USD of one chain step: a VModel step (rmbg / erase) by its own catalog slot, every other step by the chosen tier's quote."""
+        slot = mc.VMODEL_EDIT_SLOTS.get(key)
+        if not slot:
+            return q.api_usd
+        try:
+            return (await self._quote(mc.ALL[slot], job["user_id"], False, job.get("prompt") or "", 0, {})).api_usd
+        except Exception:
+            log.warning("chain step cost unknown: the tier cost is recorded", exc_info=True)
+            return q.api_usd
+
     async def _edit_chain(self, job, q, steps, photos):
         """Several scenarios in ONE job: step 1 edits the photo, every next step edits the previous result. The whole price (one unit per step) was
         reserved up front and is captured once; any failing step fails the job, so the reservation is refunded in full (no partial charge)."""
@@ -924,7 +969,7 @@ class WebJobs:
                 else:
                     out = await self.backend.edit(q.model, system, current)
             reported = getattr(out, "api_usd", None)
-            usd += reported or q.api_usd   # actual cost of the step when the provider reports it
+            usd += reported or await self._step_usd(job, key, q)   # actual cost of the step when the provider reports it, else the step's own quote
             estimated = estimated or not reported
             current = [(out.data, self._sniff(out.data, "image/png"))]
         frozen = [int(c) for c in ((job.get("params") or {}).get("quote") or {}).get("steps") or []]

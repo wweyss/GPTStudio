@@ -3371,6 +3371,11 @@ class Database:
         async with self.engine.begin() as conn:
             return (await query(conn, "INSERT INTO daily_alerts(day, kind) VALUES (:d, :k) ON CONFLICT DO NOTHING RETURNING 1", d=day, k=kind)).scalar_one_or_none() is not None
 
+    async def release_daily_alert(self, day, kind):
+        """Undo claim_daily_alert when the message could not be delivered, so the next cycle tries again instead of staying silent for the day."""
+        async with self.engine.begin() as conn:
+            await query(conn, "DELETE FROM daily_alerts WHERE day=:d AND kind=:k", d=day, k=kind)
+
     async def effective_cap(self, user_id, default):
         """Hourly spend cap of this user in coins (0 = unlimited): the admin-set base limit, lifted for admins, exempted users,
         everybody when the switch is off, and accounts whose successful top-ups reached the threshold (499 RUB by default)."""

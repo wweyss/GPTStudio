@@ -37,7 +37,7 @@ MARGINS = {
     "flagship_text": Decimal("0.75"),   # V2.2: ~77% net margin after the 12.5% top-up fees (74% when the whole FX buffer is used)
     "image": Decimal("0.63"),       # locomotive / base images
     "image_pro": Decimal("0.68"),   # flagship pro images
-    "image_value": Decimal("0.38"), # competitively priced flagship image (Nano Banana Pro): gross 50.6 % - just above margin_watchdog's 50 % floor, never below it
+    "image_value": Decimal("0.42"), # flagship image (Nano Banana Pro): gross ~54 % at 1K Kie cost, a 4 pt cushion over margin_watchdog's 50 % floor (0.38 left only 0.6 pt)
     "video": Decimal("0.48"),
     "music": Decimal("0.68"),
     "voice": Decimal("0.68"),

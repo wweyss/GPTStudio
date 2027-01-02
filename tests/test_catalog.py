@@ -91,7 +91,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.0336", "0.026", "0.035", "0.058", "0.045", "0.134")])
         self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.25", "0.52", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.06"), Decimal("0.03")])
-        self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.134"), Decimal("0.045")])
+        self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.0336"), Decimal("0.134"), Decimal("0.045")])
         self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image", "google/gemini-nano-banana-3"])
         self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 28 + 2 + 2)
         self.assertEqual(len(mc.ALL), 26 + 2 + 2 + 4 + 2 + 1 + 4 + 2 + 2 + 2 + 1 + 3 + 5 + 1 + 1 + 1 + 2 + 5 + 1 + 1 + 3 + 15 + 13 + 10 + 1 + 2 + 1 + 4 + 3 + 30 + 3 + 4 + 2 + 28 + 16)  # +16 Seedance 2.0 Mini / Fast (480p/720p x 5/10/15 s) and HappyHorse 1.1 (720p/1080p x 5/10 s); +28 Veo 6 s / 8 s slots (14 Veo tiers x 2); +2 hidden VModel slots (hairstyle, watermark remover); +4 VModel image utilities (background removal, 4K upscale, try-on, clothing change); +3 VModel (Face Swap Photo / Video, Talking Photo); +30 Seedance 2.6 (720p/1080p/4K) and 2.6 Flash (720p/1080p) x 5/10/15/20/25/30 s single-pass slots; +3 Seedance 2.5 15 s slots (480p/720p/1080p, snap to a long reference clip); +4 Kling 4.0 Omni Reference 720p/1080p x 5/10 s (Kie); +1 browser-side cutout (RMBG_LOCAL); +1 Kling 4.0 Flash video-to-video (fal.ai); +2 Kling 2.6 Motion Control 720p/1080p (Kie); +10 quality-tier slots (HappyWan 720p/1080p x 5/10 s, Seedance 2.5 720p/1080p x 5/10 s, Seedance Flash 720p, Hailuo 768p); +13 sound/resolution slots (Veo 3.1 / Fast / Lite twins, Wan 3.0 720p/1080p); +15 video quality-tier slots (Kling 4.0 1080p/4k x 5/10 s, Grok 1.5 and Lite 480p/1080p, Kling 4.5 480p 10 s, PixVerse V7 480p/1080p/2K x 5/10 s); +1 web-only Nano Banana 3 editor tier; +1 Claude Opus; +1 ACE-Step (fal.ai, back next to Suno / MiniMax); +5 (Grok Imagine Image 2.0; Kling 4.0 5/10 s; Grok Imagine Video 1.5 and Lite); +1 FLUX.1 Dev (fal.ai); 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (Suno, MiniMax, Kling) + 2 ten-second long-video slots; + 4 fal.ai images (FLUX 3.1, FLUX 3.1 Fast, Seedream 5.5, Kling Image O3) + 2 OpenRouter videos (Seedance 2.5 Flash, Wan 3.0) + 2 voice modes
@@ -366,7 +366,7 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
             await main.run_edit(self.msg, 1, "custom", b"photo", "сделай красным")
         self.assertIn("сделай красным", edit.await_args.args[2])
         self.assertEqual(edit.await_args.args[1], "google/gemini-3.1-flash-lite-image")  # default tier: speed
-        self.assertEqual(self.db.events[1][2], Decimal("0.025"))
+        self.assertEqual(self.db.events[1][2], Decimal("0.0336"))
         with patch.object(main, "edit_image", AsyncMock(return_value=result)) as edit:
             await main.run_edit(self.msg, 1, "hd", [(b"a", "image/png"), (b"b", "image/jpeg")], "", "quality")
         self.assertEqual(edit.await_args.args[1], "google/gemini-3-pro-image")

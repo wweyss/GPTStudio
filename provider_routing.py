@@ -49,7 +49,7 @@ def is_down(provider, now=None) -> bool:
 
 
 def cost_ok(key, provider, max_usd) -> bool:
-    """A fallback link is allowed unless its operator-verified cost is known and above the reserved ceiling (an unknown cost is never guessed)."""
+    """A link is allowed unless its operator-verified cost is known and above the reserved ceiling (an unknown cost is never guessed)."""
     cost = (costs().get(key) or {}).get(provider)
     return max_usd is None or cost is None or cost <= Decimal(str(max_usd))
 
@@ -71,12 +71,12 @@ def order(key, available, default_first, now=None, pinned=None, chain=None) -> l
 
 async def run_chain(key, attempts: dict, default_first, pinned=None, chain=None, max_usd=None):
     """attempts: {provider: async callable}. -> (result, provider). Falls back on TransientError / AIError; never after UnknownOutcome.
-    A fallback link whose verified cost is above `max_usd` (the reserved ceiling) is skipped: the job fails and is refunded in full instead of
-    selling below cost."""
+    Any link (the primary one included) whose operator-verified cost is above `max_usd` (the reserved ceiling) is skipped: nothing is sent, the job
+    fails and is refunded in full instead of selling below cost. An unknown cost never blocks."""
     last = None
     for index, provider in enumerate(order(key, list(attempts), default_first, pinned=pinned, chain=chain)):
-        if index and not cost_ok(key, provider, max_usd):
-            log.warning("fallback link %s skipped for %s: its cost is above the reserved ceiling", provider, key)
+        if not cost_ok(key, provider, max_usd):   # the primary link too: a verified cost above the reserve would sell below cost
+            log.warning("link %s skipped for %s: its verified cost is above the reserved ceiling", provider, key)
             continue
         try:
             result = await attempts[provider]()

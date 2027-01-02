@@ -306,8 +306,8 @@ async def generate_with_usage(config: AIConfig, model: str, mode: str, context: 
     links = [p for p in links if not provider_routing.is_down(p)] + [p for p in links if provider_routing.is_down(p)]
     limit, first = job_limit_usd(), None
     for index, name in enumerate(links):
-        if index and not provider_routing.cost_ok("text:" + model, name, limit):
-            logging.getLogger(__name__).warning("text fallback link %s skipped: its cost is above the reserved ceiling", name)
+        if not provider_routing.cost_ok("text:" + model, name, limit):   # the primary link too (only a known, operator-verified cost can block)
+            logging.getLogger(__name__).warning("text link %s skipped: its verified cost is above the reserved ceiling", name)
             continue
         last = index == len(links) - 1
         if index and options.get("on_text"):
