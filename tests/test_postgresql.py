@@ -558,6 +558,79 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(paid, 0)
             self.assertIsNotNone(settled_at)
 
+    AD_PHOTO, AD_VOICE, AD_OLD = "1931171227912017493", "1931171227912017494", "1931171055040206931"
+
+    async def direct_seed(self, conn):
+        """Yandex Direct state as production has it: stray campaigns, `ya` placements, a duplicate placement, one test campaign."""
+        from uuid import uuid4
+        from marketing.store import MarketingStore
+        store = MarketingStore()
+
+        async def visit(campaign, *, source="yandex", medium="cpc", content=None, clicks=1):
+            placement = await store.ensure_direct_placement(conn, {"utm_source": source, "utm_medium": medium, "campaign": campaign,
+                                                                   "utm_content": content, "utm_term": None})
+            for _ in range(clicks):
+                await store.record_click(conn, placement["id"], "web")
+            return placement
+        photo = await visit("718161297", content=self.AD_PHOTO, clicks=3)
+        await visit("718161297", content=self.AD_VOICE, clicks=2)
+        await visit("718161297", content=self.AD_OLD)
+        await visit("718161297", source="ya", content=self.AD_PHOTO)
+        dup = uuid4()   # what an old race left behind: the same placement twice
+        await query(conn, """INSERT INTO marketing_placements(id, campaign_id, platform_name, utm_source, utm_medium, utm_content)
+                             SELECT :d, campaign_id, platform_name, utm_source, utm_medium, utm_content FROM marketing_placements WHERE id=:p""",
+                    d=dup, p=photo["id"])
+        await query(conn, "INSERT INTO marketing_clicks(id, placement_id, platform) VALUES (:i, :p, 'web'), (:j, :p, 'web')",
+                    i=uuid4(), j=uuid4(), p=dup)
+        await visit("sitelink_video")
+        await visit("karty")
+        await visit("Прямая реклама: yandex", medium="unknown")
+        await visit("ym_check_20261225", source="qa_playwright", medium="integration_test", clicks=2)
+
+    async def direct_rows(self, conn):
+        rows = (await query(conn, """SELECT c.name AS campaign, p.utm_source, p.utm_medium, p.utm_content, p.creative_name,
+                                            (SELECT count(*) FROM marketing_clicks k WHERE k.placement_id=p.id) AS clicks
+                                     FROM marketing_placements p JOIN marketing_campaigns c ON c.id=p.campaign_id
+                                     ORDER BY c.name, p.utm_content NULLS FIRST, p.utm_medium""")).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def test_direct_merge_dry_run_reports_and_writes_nothing(self):
+        from marketing.store import MarketingStore
+        async with self.db.engine.begin() as conn:
+            await self.direct_seed(conn)
+            before = await self.direct_rows(conn)
+            plan = await MarketingStore().merge_direct_campaigns(conn, "718161297", dry_run=True)
+            self.assertEqual(await self.direct_rows(conn), before)
+        self.assertEqual(sorted(plan["campaigns_merged"]), ["karty", "sitelink_video", "Прямая реклама: yandex"])
+
+    async def test_direct_merge_one_campaign_one_row_per_ad_and_no_click_lost(self):
+        from marketing.store import MarketingStore
+        labels = {self.AD_PHOTO: "4 Фото", self.AD_VOICE: "5 Музыка и голос"}
+        async with self.db.engine.begin() as conn:
+            await self.direct_seed(conn)
+            total = (await query(conn, "SELECT count(*) FROM marketing_clicks")).scalar_one()
+            await MarketingStore().merge_direct_campaigns(conn, "718161297", labels=labels, dry_run=False)
+            rows = await self.direct_rows(conn)
+            self.assertEqual((await query(conn, "SELECT count(*) FROM marketing_clicks")).scalar_one(), total)
+        main = {(r["utm_medium"], r["utm_content"]): (r["clicks"], r["creative_name"]) for r in rows if r["campaign"] == "718161297"}
+        self.assertEqual(main, {("cpc", self.AD_PHOTO): (6, "4 Фото"), ("cpc", self.AD_VOICE): (2, "5 Музыка и голос"),
+                                ("cpc", self.AD_OLD): (1, "Объявление вне выгрузки"), ("cpc", "sitelink_video"): (1, None),
+                                ("cpc", "karty"): (1, None), ("unknown", None): (1, None)})
+        self.assertTrue(all(r["utm_source"] == "yandex" for r in rows if r["campaign"] == "718161297"))
+        self.assertEqual(sorted({r["campaign"] for r in rows}), ["718161297", "ym_check_20261225"])   # strays gone, the test campaign untouched
+        self.assertEqual([r["clicks"] for r in rows if r["campaign"] == "ym_check_20261225"], [2])
+
+    async def test_direct_merge_is_repeatable(self):
+        from marketing.store import MarketingStore
+        async with self.db.engine.begin() as conn:
+            await self.direct_seed(conn)
+            store = MarketingStore()
+            await store.merge_direct_campaigns(conn, "718161297", labels={self.AD_PHOTO: "4 Фото"}, dry_run=False)
+            once = await self.direct_rows(conn)
+            plan = await store.merge_direct_campaigns(conn, "718161297", labels={self.AD_PHOTO: "4 Фото"}, dry_run=False)
+            self.assertEqual(await self.direct_rows(conn), once)
+        self.assertEqual((plan["campaigns_merged"], plan["placements_moved"], plan["duplicates_merged"], plan["sources_fixed"]), ([], 0, 0, 0))
+
     async def test_marketing_settlement_extra_spend_preserves_actual_paid_split(self):
         await self.user(bonus=False)
         await self.promo(123, 5)

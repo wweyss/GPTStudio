@@ -141,6 +141,75 @@ class MarketingStore:
         """, id=uuid4(), cid=campaign_id, name=DIRECT_PLATFORM_NAME, src=params["utm_source"], med=params["utm_medium"],
             content=params["utm_content"]))
 
+    UNMAPPED_AD = "Объявление вне выгрузки"
+
+    async def merge_direct_campaigns(self, conn, main, *, labels=None, dry_run=True):
+        """One-off cleanup of Yandex Direct data, inside the caller's transaction. A dry run does the same work in a savepoint and rolls it back,
+        so the plan it returns is exactly what a real run would do. Safe to repeat: a second run finds nothing to do.
+        1) placements of other non-numeric Yandex campaigns (sitelink_*, karty, «Прямая реклама: …») move to `main`; the old name stays as utm_content
+        2) `ya` becomes `yandex`  3) identical placements merge (clicks and events move, the extra row goes)  4) empty old campaigns go
+        5) creative_name = labels[ad id] (the Commander export), a long numeric ad id that is not in the export gets UNMAPPED_AD."""
+        main = required_text(main, "Кампания")
+        plan = {"campaigns_merged": [], "placements_moved": 0, "sources_fixed": 0, "duplicates_merged": 0, "labelled": 0}
+        savepoint = await conn.begin_nested()
+        try:
+            found = _mapping(await _query(conn, "SELECT id FROM marketing_campaigns WHERE name=:n ORDER BY created_at LIMIT 1", n=main))
+            main_id = found["id"] if found else None
+            strays = (await _query(conn, """
+                SELECT c.id, c.name FROM marketing_campaigns c
+                 WHERE c.name <> :main AND c.name !~ '^[0-9]+$'
+                   AND EXISTS (SELECT 1 FROM marketing_placements p WHERE p.campaign_id=c.id)
+                   AND NOT EXISTS (SELECT 1 FROM marketing_placements p WHERE p.campaign_id=c.id
+                                    AND NOT (p.platform_name=:pname AND p.utm_source IN ('yandex','ya')))
+                 ORDER BY c.name""", main=main, pname=DIRECT_PLATFORM_NAME)).mappings().all()
+            if strays and main_id is None:
+                main_id = _mapping(await _query(conn, "INSERT INTO marketing_campaigns(id, name) VALUES (:id, :n) RETURNING id",
+                                                id=uuid4(), n=main))["id"]
+            for stray in strays:
+                plan["campaigns_merged"].append(stray["name"])
+                keep_label = not stray["name"].startswith("Прямая реклама:")
+                moved = await _query(conn, """
+                    UPDATE marketing_placements SET campaign_id=:main_id, updated_at=now(),
+                           utm_content=CASE WHEN :keep THEN COALESCE(utm_content, CAST(:name AS VARCHAR)) ELSE utm_content END
+                     WHERE campaign_id=:old""", main_id=main_id, keep=keep_label, name=stray["name"], old=stray["id"])
+                plan["placements_moved"] += moved.rowcount
+                await _query(conn, "DELETE FROM marketing_campaigns WHERE id=:old", old=stray["id"])
+            if main_id is not None:
+                plan["sources_fixed"] = (await _query(conn, """
+                    UPDATE marketing_placements SET utm_source='yandex', updated_at=now()
+                     WHERE campaign_id=:cid AND platform_name=:pname AND utm_source='ya'""", cid=main_id, pname=DIRECT_PLATFORM_NAME)).rowcount
+                groups = (await _query(conn, """
+                    SELECT array_agg(id ORDER BY created_at, id) AS ids FROM marketing_placements
+                     WHERE campaign_id=:cid AND platform_name=:pname AND spend_kopecks IS NULL AND actual_views IS NULL
+                       AND planned_views IS NULL AND published_at IS NULL   -- hand-entered numbers are never merged away
+                     GROUP BY utm_source, utm_medium, COALESCE(utm_content, '') HAVING count(*) > 1""",
+                                         cid=main_id, pname=DIRECT_PLATFORM_NAME)).mappings().all()
+                for group in groups:
+                    keeper, extra = group["ids"][0], group["ids"][1:]
+                    for table in ("marketing_clicks", "marketing_events"):   # the only tables that point at a placement
+                        await _query(conn, f"UPDATE {table} SET placement_id=:keeper WHERE placement_id = ANY(:extra)", keeper=keeper, extra=extra)
+                    await _query(conn, "DELETE FROM marketing_placements WHERE id = ANY(:extra)", extra=extra)
+                    plan["duplicates_merged"] += len(extra)
+                for ad_id, name in (labels or {}).items():
+                    plan["labelled"] += (await _query(conn, """
+                        UPDATE marketing_placements SET creative_name=:name, updated_at=now()
+                         WHERE campaign_id=:cid AND platform_name=:pname AND utm_content=:ad
+                           AND creative_name IS DISTINCT FROM :name""", name=required_text(name, "Креатив", 200), cid=main_id,
+                                                  pname=DIRECT_PLATFORM_NAME, ad=ad_id)).rowcount
+                if labels:   # an ad id that the export does not know is marked, not guessed
+                    plan["labelled"] += (await _query(conn, """
+                        UPDATE marketing_placements SET creative_name=:name, updated_at=now()
+                         WHERE campaign_id=:cid AND platform_name=:pname AND utm_content ~ '^[0-9]{17,20}$' AND creative_name IS NULL""",
+                                                      name=self.UNMAPPED_AD, cid=main_id, pname=DIRECT_PLATFORM_NAME)).rowcount
+        except BaseException:
+            await savepoint.rollback()
+            raise
+        if dry_run:
+            await savepoint.rollback()
+        else:
+            await savepoint.commit()
+        return plan
+
     async def record_click(self, conn, placement_id, platform, browser_id=None, suspected=False, *, rb_clickid=None):
         if platform not in PLATFORMS or type(suspected) is not bool:
             raise ValueError("Некорректный переход")
