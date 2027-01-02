@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git fetch -q origin)",
+      "Bash(git fetch -q origin main)",
+      "Bash(git fetch origin -q)",
+      "Bash(git fetch origin main -q)",
+      "Bash(python -m unittest discover -s tests)",
+      "Bash(python -m unittest discover -s tests -v)",
+      "Bash(python -m unittest discover -s tests -p *)"
+    ]
+  }
+}

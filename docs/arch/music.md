@@ -1,0 +1,19 @@
+# Музыка и голос — часть ARCHITECTURE
+
+Индекс: [ARCHITECTURE.md](../../ARCHITECTURE.md)
+
+## 3a. Музыка: Suno Upload & Cover («Свой вокал»)
+- Suno идёт через Kie.ai (`music_provider._generate_suno`) по единому Market API (docs.kie.ai/suno-api, 2026-12): `POST /api/v1/jobs/createTask` с `model: ai-music-api/generate` и `input` в snake_case (модель `SUNO_MODEL`, по умолчанию V6; V5 и старее у Kie Discontinued), опрос `GET /api/v1/jobs/recordInfo` (`state`, треки в `response.data[]`). С записью пользователя (`sample`, только Suno, только браузер) — `ai-music-api/upload-and-cover-audio` с `upload_url`. Старый поток `/api/v1/generate` + `/generate/record-info` остаётся за `SUNO_API=legacy`.
+- Запись: MP3/WAV до 20 МБ, 3 с – 2 мин (`mini_app.check_cover_sample`; WAV — по заголовку, MP3 — по битрейту первого кадра). Клонирование голоса остаётся ≤ 5 МБ.
+- Файл лежит в приватном хранилище задания; Kie получает **подписанную ссылку на 15 минут** (`signed_input`, HMAC от `WEB_SESSION_SECRET`, `GET /api/public/job-input/{token}`); файл удаляется в `finally` в `WebJobs.execute`. Без секрета ссылок нет — задание завершается ошибкой и возвращает монеты. Цена — как у обычной песни (`suno`); фактическая стоимость пишется в `ledger.api_usd` — сверить с тарифом Kie для upload-cover.
+
+## 3b. Музыка и голос: хаб, плеер, шеринг
+- **Хаб** (`app.html`, `#audio[?tool=music|tts|clone]`, `audioView` → `audioHub`): «2.5D-сцена» из `docs/gs-music.js` + `docs/gs-music.css` (общие для `app.html` и `landing.html`; `window.GSMusic`). По центру карточка Player, по бокам — карточки режимов «Создать музыку» / «Диктор» / «Клонирование»; активная карточка открывает композер (`#music` / `#voice`). Пилюли «Музыка»/«Голос» в `.umodes` из других режимов ведут в хаб (внутри music/voice переключаются как раньше); дубли карточек Диктора/клонирования на стартовом экране `#voice` удалены.
+- **Плеер**: один `<audio>` на сайт (`GP` в `app.html`); хаб и Track Overlay работают через `gpEngine` (адаптер к `GP`), на лендинге — `GSMusic.engine`. ≡ в карточке переключает её внутренность в компактный список. Track Overlay (`openTrack` → `GSMusic.trackDialog`, `dialog.mdlg.glassdlg`): обложка, управление, текст, «Поделиться / Скачать / Повторить стиль». Текст — `result.tracks[].lyrics` (`music_provider`: поле `prompt` ответа Suno, т.е. свой или сгенерированный текст, плюс загруженный пользователем).
+- **Мини-плеер сайдбара**: состояние `{state, dismissed}` в `localStorage` `gs.gp.ui`; на десктопе сайдбар — рейка 64 px (развёртывается по hover), свёрнутый плеер — обложка 40 px; × скрывает плеер (пауза), новый запуск трека снова показывает.
+- **Чарт на лендинге**: `GET /api/public/trends` для музыки отдаёт `track_title`, `lyrics` (≤ 300 симв.), `cover_url` (`/api/public/trends/{id}/media?part=cover`); «Создать в этом стиле» → `sessionStorage gs.trend {act:'style', mode:'music', prompt}` → `/studio#audio` (гость сначала входит).
+- **Публичная страница `/s/{token}`** (`web_platform.share_page`, `SHARE_PAGE`): `og:image` — обложка `/s/{token}/cover` (только музыка с обложкой; токен-ограниченный маршрут, пробный водяной знак — как у `/media`), иначе `social-preview-v3.jpg` (видео/текст/музыка без обложки); для музыки показывается текст. Новые коды — 8 символов base62 (`Database.ensure_private_share`, повтор при коллизии); поиск принимает длины 7–8 и 16–64, поэтому старые 32-символьные ссылки работают без миграции. Неизвестные коды ограничены по IP (`share_blocked`, 20 промахов за 10 минут → 429). `hero.webp` остаётся только в Mini App.
+
+### Клонирование голоса: цена
+Chatterbox (`voice_clone`) — плоско `CLONE_BLOCK_CREDITS` (50) монет за каждый начатый блок в 1000 символов; `api_usd` остаётся пропорциональной себестоимостью ($0.025/1000) для `margin_watchdog`. Лимит текста `max_chars` не менялся (300).
+
