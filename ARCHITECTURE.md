@@ -26,7 +26,7 @@
 - **Бренд**: исходный прозрачный SVG — `brand/gptstudio-logo.svg` (публичный `/gptstudio-logo.svg`). `python scripts/sync_gptstudio_logo.py` синхронизирует встроенные SVG с отдельными ID для шапки и сайдбара, favicon и зеркала Mini App (`docs/index.html`, `docs/themes.css`, `docs/favicon.svg`). Три цветовых стопа используют существующие `--ac-hi/mid/lo`. `social-preview-v3.jpg` — утверждённое статичное изображение для OG/Twitter и аватарки Telegram; прежний URL v2 оставлен доступным. `brand_assets.sync_bot_avatar` при запуске в фоновой задаче меняет фотографию именно подключённого бота один раз на SHA-256 изображения (ключ `brand_avatar_sha256:<bot_id>` в существующей `app_settings`); при ошибке не блокирует polling, повторяет при следующем запуске. Настройки тем отдельных пользователей не меняют общую аватарку Telegram.
 
 ## 5. Справочник
-- DESIGN.md — токены, компоненты, адаптив (читать перед любым UI).
+- DESIGN.md — токены, компоненты, адаптив (читать перед любым UI); области — `docs/design/*.md`.
 - `docs/TOKENOMICS_V2.md` — базовая финансовая политика и маржи.
 - `docs/PROVIDER_COSTS.md` — сверка себестоимости Kie / OpenRouter / fal.
 - `docs/MODEL_STACK_2026-12.md` — актуальные модели, ID API и цены.
