@@ -28,3 +28,12 @@ See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
 ### AI Radar (`ai_radar.py`)
 `MAX_ALERTS` = 6 уведомлений за цикл опроса (остаток помечается просмотренным), `SEND_DELAY` 1.2 с между отправками в Telegram, `TelegramRetryAfter` — один повтор после паузы (≤ 60 с), записи старше `MAX_AGE_DAYS` = 7 дней помечаются просмотренными без уведомления (без даты — сохраняются); `SEEN_LIMIT` 3000. Один и тот же релиз из разных источников не дублируется 48 ч (`DEDUP_WINDOW`): `model_mentions` сводит «claude-sonnet-5-6» и «Sonnet 5.6» к одному ключу семейство/версия/вариант, отметки — в `announced` файла состояния; версия без номера не дедуплицируется. Уведомление — Telegram HTML с одним копируемым шаблоном поста в `<code>`, автопубликации нет.
 
+
+### Прод: проверка прокси и вебхука (только чтение)
+Сервер: Nginx → `127.0.0.1:8080` → контейнер `gptstudio_bot` (сеть `gptstudio_app_net`, шлюз `172.18.0.1`). Проверено 2027-01-02: Nginx ставит `proxy_set_header X-Real-IP $remote_addr;`, порт слушается только на loopback, `TRUSTED_PROXY_IPS=127.0.0.1,::1,172.16.0.0/12` (покрывает шлюзы docker). `YOOKASSA_VERIFY_IP` не задан: allowlist источников ЮKassa выключен, подлинность держится на перечитывании платежа через API.
+```bash
+sudo nginx -T 2>/dev/null | grep -n -E "X-Real-IP|X-Forwarded-For|proxy_pass"
+sudo ss -ltnp | grep -E ":8080\b"
+docker exec gptstudio_bot printenv | grep -E "^(TRUSTED_PROXY_IPS|YOOKASSA_VERIFY_IP)="
+docker inspect gptstudio_bot --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{$v.Gateway}}{{"\n"}}{{end}}'
+```
