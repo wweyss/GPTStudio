@@ -652,6 +652,12 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         statuses = {r["idx"]: r["status"] for r in await self.db.subjobs(row["id"])}
         self.assertEqual(statuses, {0: "done", 1: "lost", 2: "pending", 3: "pending"})
 
+    async def test_payment_intent_rejects_crypto_provider(self):  # 259-FZ: only YooKassa and Telegram Stars
+        await self.user(bonus=False)
+        for provider in ("cryptobot", "usdt", "ton"):
+            with self.assertRaises(ValueError):
+                await self.db.create_payment_intent(123, provider, "p1000", 100, 1000, "RUB")
+
     async def test_stars_payment_uses_frozen_intent_terms_and_is_idempotent(self):
         await self.user(bonus=False)
         intent = await self.db.create_payment_intent(123, "telegram_stars", "p1000", 100, 75, "XTR")
