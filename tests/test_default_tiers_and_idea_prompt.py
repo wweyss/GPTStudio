@@ -40,8 +40,8 @@ class NanoBananaProTierTests(unittest.TestCase):
         self.assertEqual(kie_client.KNOWN_IMAGE_ROUTES["banana_pro"], "nano-banana-pro")
         self.assertEqual(kie_client.KNOWN_KIE_COSTS["banana_pro"], {"1K": "0.09", "2K": "0.09", "4K": "0.12"})
         prices = {t: fixed_price(u, 85, spec.category) for t, u in spec.res_usd}
-        self.assertEqual(prices, {"1K": 155, "2K": 155, "4K": 207})
-        self.assertEqual(fixed_price(spec.fallback_usd, 85, spec.category), 231)   # no Kie route / reference photos: the OpenRouter flat price
+        self.assertEqual(prices, {"1K": 166, "2K": 166, "4K": 221})
+        self.assertEqual(fixed_price(spec.fallback_usd, 85, spec.category), 247)   # no Kie route / reference photos: the OpenRouter flat price
         for usd, cbr in ((u, c) for _, u in spec.res_usd for c in (70, 85, 120)):
             row = evaluate(operation(credits_charged=fixed_price(usd, cbr, spec.category), api_usd=usd), Decimal(cbr))
             self.assertNotIn("low_margin", row["anomalies"])
@@ -51,7 +51,7 @@ class NanoBananaProTierTests(unittest.TestCase):
     def test_paid_only_and_known_margin(self):
         import pricing
         self.assertIn("image_value", pricing.PAID_ONLY_CATEGORIES)
-        self.assertEqual(pricing.MARGINS["image_value"], Decimal("0.38"))
+        self.assertEqual(pricing.MARGINS["image_value"], Decimal("0.42"))
 
 
 class PublicIdeaPromptTests(unittest.TestCase):

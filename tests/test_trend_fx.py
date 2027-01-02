@@ -39,7 +39,7 @@ class QualityPriceTests(unittest.IsolatedAsyncioTestCase):
     async def test_quality_edit_is_priced_like_nano_banana_pro(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             q = await mc.quote(mc.ALL["edit_quality"], {}, Decimal(85), {})
-        self.assertEqual(q.credits, 231)
+        self.assertEqual(q.credits, 247)
         self.assertTrue(mc.ALL["edit_quality"].paid_only)
 
 

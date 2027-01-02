@@ -862,7 +862,7 @@ def voice_public():
 # Photo editor: two quality tiers (priced as separate slots) and eight quick scenarios sharing one hidden-prompt scheme.
 EDIT = (
     ModelSpec("edit_speed", "edit", "google/gemini-3.1-flash-lite-image", "⚡ Скорость", "image",
-              "Скорость • Быстрая правка фото", "⚡", brand="editor", hint="мгновенная правка для соцсетей", fallback_usd=Decimal("0.025"), legacy_media=True),
+              "Скорость • Быстрая правка фото", "⚡", brand="editor", hint="мгновенная правка для соцсетей", fallback_usd=Decimal("0.0336"), legacy_media=True),   # same model and tariff as `flux`: 1,120 output tokens x $30/M
     ModelSpec("edit_quality", "edit", "google/gemini-3-pro-image", "💎 Качество", "image_value",   # Nano Banana Pro cost and margin (~231 coins)
               "Качество • Высокая детализация и ретушь", "💎", brand="editor", hint="высокая детализация и ретушь", fallback_usd=Decimal("0.134"), legacy_media=True),
     ModelSpec("edit_banana3", "edit", "google/gemini-nano-banana-3", "🍌 Nano Banana 3", "image",
@@ -1140,6 +1140,21 @@ def live_or_fallback(live_usd, fallback_usd):
     return Decimal(live_usd) if live_usd is not None and Decimal(live_usd) > 0 else Decimal(fallback_usd)
 
 
+LIVE_RAISE_CAP = Decimal(3)   # a live USD above 3x the catalog figure is treated as a parse error: the admin drift alert shows it, the price does not follow
+
+
+def live_raise_usd(spec, usd):
+    """OpenRouter image / edit slots billed per image TOKEN report 0 in the catalog, so the price sat on `fallback_usd` forever. The live USD of the
+    slot (snapshot of /images/models/<id>/endpoints) may only RAISE it: a rise of the provider tariff reaches the customer price by itself, a cut never does
+    (lower it by hand). Never applied to tiers, video, a provider the admin switched to, or a live value above LIVE_RAISE_CAP x the catalog figure."""
+    if spec.kind not in ("image", "edit") or provider_prices.primary_provider(spec) != "openrouter":
+        return usd
+    live = provider_prices.cached_override_usd(spec)
+    if live is None or live <= usd or live > spec.fallback_usd * LIVE_RAISE_CAP:
+        return usd
+    return live
+
+
 def _promo_usd(spec, usd):
     """(charged USD, USD at the standard price | None, discount %) of a fixed-price model under the current provider-discount state."""
     f = provider_prices.charge_factor(spec.key)
@@ -1265,6 +1280,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
         usd = tier_usd if spec.res_route == "kie" else max(tier_usd, floor)   # a chosen tier is priced from its own verified tariff, never from the 1K price or a switched tariff
     elif switched:
         usd = switched
+    else:
+        usd = live_raise_usd(spec, usd)
     usd, old, pct = _promo_usd(spec, usd)
     extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs) + ref_video_usd(spec, usd, ref_seconds)   # a reference VIDEO is billed by the provider per input second
     result = Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
