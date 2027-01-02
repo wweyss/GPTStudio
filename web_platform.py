@@ -3430,6 +3430,7 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/admin/user-publications/{gid}/unpublish", self.admin_publication_remove)
         add("DELETE", "/api/admin/user-publications/{gid}", self.admin_publication_remove)
         add("GET", "/api/admin/support-requests", self.admin_support_list)
+        add("GET", "/api/admin/funds-refusals", self.admin_funds_refusals)
         add("GET", "/api/admin/support/queue", self.admin_support_queue)
         add("GET", "/api/admin/support/moderators", self.admin_support_moderators)
         add("POST", "/api/admin/support/moderators", self.admin_support_moderators)

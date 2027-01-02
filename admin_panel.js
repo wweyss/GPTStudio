@@ -5,10 +5,10 @@ const __st=document.createElement('style');__st.textContent='.admprov{display:fl
 // ---- «🛡 Админка»: the section is only built for administrators; the server re-checks every request
 async function adminCall(path,method,body){const h={};if(typeof body==='string')h['Content-Type']='application/json';if(state.csrf)h['X-CSRF-Token']=state.csrf;let r;try{r=await fetch(path,{method,credentials:'same-origin',headers:h,body})}catch(e){return{ok:false,error:'Нет связи с сервисом.'}}
  let d={};try{d=await r.json()}catch(e){}return{status:r.status,...d}}
-const ADM_LABELS={},ADM_GROUPS=[['content','Контент',['catalog','subs','pubs','themes']],['support','Поддержка',['asks','desk','reports']],['ops','Операции',['review','bal','limits']],['money','Деньги и цены',['prices','competitors','fin','pedit']],['mkt','Маркетинг',['marketing']]];
+const ADM_LABELS={},ADM_GROUPS=[['content','Контент',['catalog','subs','pubs','themes']],['support','Поддержка',['asks','desk','reports']],['ops','Операции',['review','bal','limits']],['money','Деньги и цены',['prices','competitors','fin','pedit']],['mkt','Маркетинг',['marketing','refusals']]];
 function adminView(v){
  const SO=!!(state.user&&state.user.support_only);
- const blocks=[['catalog','Каталог идей и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['desk','Рабочее место поддержки',adminDesk],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['bal','Балансы провайдеров',adminBalances],['prices','Себестоимость и провайдеры',adminPricing],['competitors','Цены: рекомендации и применение',adminCompetitors],['pedit','Фоторедактор: модели',adminPhotoEdit],['themes','Статистика тем оформления',adminThemes]];
+ const blocks=[['catalog','Каталог идей и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['desk','Рабочее место поддержки',adminDesk],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['bal','Балансы провайдеров',adminBalances],['refusals','Отказы по деньгам',adminFundsRefusals],['prices','Себестоимость и провайдеры',adminPricing],['competitors','Цены: рекомендации и применение',adminCompetitors],['pedit','Фоторедактор: модели',adminPhotoEdit],['themes','Статистика тем оформления',adminThemes]];
  if(!SO&&window.GPTStudioMarketing)blocks.push(['marketing','Маркетинг',box=>window.GPTStudioMarketing.mount(box,{adminCall})]);
  const byId={};blocks.forEach(b=>{if(!SO||b[0]==='desk')byId[b[0]]=b});
  const groups=ADM_GROUPS.map(([g,t,ids])=>[g,t,ids.filter(i=>byId[i])]).filter(g=>g[2].length);
@@ -428,6 +428,15 @@ async function adminPriceTest(box){const form=el('div',{className:'admform card'
     el('div',{className:'muted',textContent:'Оплаченных генераций: '+(r.paid_jobs||0)+' · выручка '+(r.coins||0)+' 🪙 · ARPU '+(seen?((r.coins||0)/seen).toFixed(1):'—')+' 🪙 · расход провайдера $'+(r.api_usd||0).toFixed(2)}))))})};
  const d=await adminCall('/api/admin/price-experiment','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить тест цен.';return}draw(d)}
 // Rolling read-only settlement watchdog. The 60s poll stops when its tab is removed.
+async function adminFundsRefusals(box){const card=el('section',{className:'card admch'}),msg=el('div',{className:'muted',role:'status'}),host=el('div',{}),btn=el('button',{className:'btn sm',type:'button',textContent:'Обновить'});
+ const when=s=>new Date(s).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ function table(heads,rows){const head=el('tr',{},...heads.map(t=>el('th',{textContent:t}))),body=el('tbody',{});rows.forEach(r=>body.append(el('tr',{},...r.map(c=>el('td',{},c)))));return el('table',{},el('thead',{},head),body)}
+ function draw(d){host.replaceChildren();
+  host.append(el('b',{textContent:'По моделям'}),table(['Модель','Человек','Попыток','Не хватало (медиана), монет','Потом пополнили'],(d.summary||[]).map(s=>[s.model,String(s.users),String(s.attempts),String(s.median_short),String(s.paid_users)])),
+   el('b',{textContent:'Последние отказы'}),table(['Когда','Кто','Модель','Нужно / было','Запрос','Попыток','Пополнил'],(d.items||[]).map(r=>[when(r.last_at),r.author,r.model,r.need+' / '+r.have,el('span',{textContent:r.prompt||'—',title:r.prompt}),String(r.attempts),el('span',{className:'tag',textContent:r.paid_after?'● да':'○ нет'})])))}
+ async function load(){btn.disabled=true;msg.textContent='Загрузка…';const d=await adminCall('/api/admin/funds-refusals','GET');btn.disabled=false;
+  if(d.ok){draw(d);msg.textContent=(d.items||[]).length?'Хранится 30 дней. Одна строка на человека, модель и час; «Попыток» — повторы в этот час. Текст запроса обрезан до 500 символов.':'Пока отказов нет.'}else msg.textContent=d.error||'Не удалось загрузить отказы.'}
+ btn.onclick=load;card.append(el('div',{className:'admtools'},el('b',{textContent:'Отказы по деньгам'}),btn),host,msg);box.append(card);load()}
 async function adminBalances(box){const card=el('section',{className:'card admch'}),msg=el('div',{className:'muted',role:'status'}),host=el('div',{}),btn=el('button',{className:'btn sm',type:'button',textContent:'Обновить сейчас'});
  const ST={ok:'OK',low:'Низкий',na:'N/A',nokey:'нет ключа',error:'ошибка'};
  function draw(d){host.replaceChildren();const head=el('tr',{},...['Провайдер','Баланс','Порог','Статус'].map(t=>el('th',{textContent:t}))),body=el('tbody',{});

@@ -238,7 +238,7 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
 
     def test_defaults(self):
         self.assertEqual(wa.WebConfig({}).max_user_cr_per_hour, 5000)
-        self.assertEqual(database.SCHEMA_REVISION, "0058_music_trial")
+        self.assertEqual(database.SCHEMA_REVISION, "0059_funds_refusals")
 
 
 class ModerationTests(unittest.TestCase):

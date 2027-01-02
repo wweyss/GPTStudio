@@ -10,7 +10,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0058_music_trial"
+SCHEMA_REVISION = "0059_funds_refusals"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -609,6 +609,44 @@ class Database:
                 WHERE user_id=:u AND status IN ('created','pending') AND external_id IS NOT NULL AND provider IN ('yookassa','cryptobot')
                   AND created_at > now() - interval '15 minutes' ORDER BY created_at DESC LIMIT :n""", u=user_id, n=max(1, min(int(limit), 20)))).mappings().all()
         return [dict(r) for r in rows]
+
+    # ------------------------------------------------------------------ refused for lack of coins (what they asked, which model, how much was missing)
+    FUNDS_REFUSAL_DAYS = 30
+    FUNDS_REFUSAL_PROMPT = 500
+
+    async def record_funds_refusal(self, user_id, action, model_slot, need, have, prompt):
+        """One row per user, model and hour (repeats only count `attempts`); rows older than FUNDS_REFUSAL_DAYS go with the next write.
+        Best-effort bookkeeping for the admin: the caller never lets a failure here change the 402 the user gets."""
+        async with self.engine.begin() as conn:
+            await query(conn, "DELETE FROM funds_refusals WHERE created_at < now() - make_interval(days => :d)", d=self.FUNDS_REFUSAL_DAYS)
+            await query(conn, """
+                INSERT INTO funds_refusals(user_id, action, model_slot, need, have, prompt, hour_bucket)
+                VALUES (:u, :a, :m, :n, :h, :p, floor(extract(epoch FROM now()) / 3600)::bigint)
+                ON CONFLICT (user_id, model_slot, hour_bucket)
+                DO UPDATE SET attempts = funds_refusals.attempts + 1, last_at = now(), need = EXCLUDED.need, have = EXCLUDED.have""",
+                        u=user_id, a=str(action)[:40], m=str(model_slot)[:80], n=int(need), h=int(have),
+                        p=str(prompt or "")[:self.FUNDS_REFUSAL_PROMPT])
+
+    async def list_funds_refusals(self, limit=200):
+        """Newest first; `paid_after` = the same account paid for a top-up after the refusal (the wall turned into money)."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT f.id, f.user_id, f.action, f.model_slot, f.need, f.have, f.prompt, f.attempts, f.created_at, f.last_at,
+                       EXISTS(SELECT 1 FROM payment_intents p WHERE p.user_id=f.user_id AND p.status='paid' AND p.created_at >= f.created_at) AS paid_after
+                FROM funds_refusals f ORDER BY f.last_at DESC, f.id DESC LIMIT :n""", n=max(1, min(int(limit), 500)))).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def funds_refusal_summary(self):
+        """Per model: distinct people refused, attempts, median shortfall (need - have) and how many of them paid afterwards. Most attempts first."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT f.model_slot, min(f.action) AS action, count(DISTINCT f.user_id) AS users, sum(f.attempts) AS attempts,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY f.need - f.have) AS median_short,
+                       count(DISTINCT f.user_id) FILTER (WHERE EXISTS(SELECT 1 FROM payment_intents p
+                           WHERE p.user_id=f.user_id AND p.status='paid' AND p.created_at >= f.created_at)) AS paid_users
+                FROM funds_refusals f GROUP BY f.model_slot ORDER BY sum(f.attempts) DESC, f.model_slot""")).mappings().all()
+        return [{**dict(r), "users": int(r["users"]), "attempts": int(r["attempts"]), "paid_users": int(r["paid_users"]),
+                 "median_short": round(float(r["median_short"]))} for r in rows]
 
     async def recent_pending_intents(self, user_id, provider, minutes=10):
         """Unsettled intents of one provider created in the last `minutes` (anti-spam: reuse a fresh duplicate, cap the pile)."""
