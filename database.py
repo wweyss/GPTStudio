@@ -606,7 +606,7 @@ class Database:
         async with self.engine.connect() as conn:
             rows = (await query(conn, """
                 SELECT id, provider, credits, amount_minor, created_at FROM payment_intents
-                WHERE user_id=:u AND status IN ('created','pending') AND external_id IS NOT NULL AND provider IN ('yookassa','cryptobot')
+                WHERE user_id=:u AND status IN ('created','pending') AND external_id IS NOT NULL AND provider='yookassa'
                   AND created_at > now() - interval '15 minutes' ORDER BY created_at DESC LIMIT :n""", u=user_id, n=max(1, min(int(limit), 20)))).mappings().all()
         return [dict(r) for r in rows]
 
@@ -2214,7 +2214,7 @@ class Database:
         `legal` = {'hash', 'effective'} of the legal edition shown at checkout (legal_docs.version())."""
         import uuid
         legal = legal or {}
-        if provider not in ("telegram_stars", "yookassa", "cryptobot") or credits <= 0 or amount_minor <= 0:
+        if provider not in ("telegram_stars", "yookassa") or credits <= 0 or amount_minor <= 0:
             raise ValueError("invalid payment intent")
         async with self.engine.begin() as conn:
             if idempotency_key:

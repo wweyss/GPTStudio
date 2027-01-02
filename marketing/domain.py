@@ -173,6 +173,18 @@ def direct_source_allowed(source):
     return str(source or "").strip().lower() in allowed
 
 
+def commander_ad_groups(text):
+    """Direct Commander export (tab separated, one row per phrase) -> {ad id: "<n> <group name>"}.
+    The ad id is what Direct puts in utm_content ({ad_id}): a 17-20 digit number; phrase and group ids are shorter. Names are data, never code."""
+    found = {}
+    for line in str(text or "").splitlines():
+        group = re.search(r"\t\d{8,12}\t(\d+ [^\t]+)\t", line)
+        if group:
+            for ad_id in re.findall(r"(?<!\d)\d{17,20}(?!\d)", line):
+                found.setdefault(ad_id, group.group(1).strip())
+    return found
+
+
 def vk_click_id(query):
     value = query.get("rb_clickid")
     return value if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9._~-]{1,256}", value) else None
@@ -196,9 +208,15 @@ def direct_ad_params(query):
     if source is None:
         return None
     source = {"ya": "yandex"}.get(source.lower(), source)   # Direct sends both spellings; one source, one row
-    campaign = clean("utm_campaign", 200) or f"Прямая реклама: {source}"
+    label, content = clean("utm_campaign", 200), clean("utm_content", 200)
+    campaign = label or f"Прямая реклама: {source}"
+    import os
+    main = os.environ.get("MARKETING_DIRECT_CAMPAIGN", "").strip()
+    if main and source == "yandex" and not campaign.isdigit() and campaign != main:
+        # Direct's {campaign_id} is numeric: a name like sitelink_video / karty is a link label, not another campaign. One campaign, the label stays as content.
+        campaign, content = main, content or label
     return {"utm_source": source, "utm_medium": medium or "unknown", "campaign": campaign,
-            "utm_content": clean("utm_content", 200), "utm_term": clean("utm_term", 200)}
+            "utm_content": content, "utm_term": clean("utm_term", 200)}
 
 
 def parse_click_payload(value):

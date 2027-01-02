@@ -1,11 +1,13 @@
+import os
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
 from urllib.parse import parse_qs, urlsplit
 
 from marketing.domain import (
-    direct_ad_params, EVENT_TYPES, PlacementInput, Touch, acquisition_touch, advertising_links,
+    commander_ad_groups, direct_ad_params, EVENT_TYPES, PlacementInput, Touch, acquisition_touch, advertising_links,
     last_touch, parse_click_payload, placement_metrics, redirect_target,
     suspected_automation,
 )
@@ -136,6 +138,37 @@ class DirectAdParamsTests(unittest.TestCase):
         self.assertIsNone(direct_ad_params({"utm_source": "<script>", "yclid": "1"}))   # an invalid source is never replaced by a guess
         self.assertEqual(len(direct_ad_params({"utm_source": "a" * 500})["utm_source"]), 100)
 
+class DirectCampaignMergeTests(unittest.TestCase):
+    """MARKETING_DIRECT_CAMPAIGN: sitelinks and stray campaign names of a Yandex ad belong to the one real Direct campaign."""
+    MAIN = {"MARKETING_DIRECT_CAMPAIGN": "718161297"}
+
+    def visit(self, **query):
+        with mock.patch.dict(os.environ, self.MAIN):
+            return direct_ad_params({"utm_source": "yandex", "utm_medium": "cpc", **query})
+
+    def test_sitelink_joins_the_main_campaign_and_keeps_its_name_as_content(self):
+        got = self.visit(utm_campaign="sitelink_video")
+        self.assertEqual((got["campaign"], got["utm_content"]), ("718161297", "sitelink_video"))
+
+    def test_an_ad_id_in_content_is_never_replaced(self):
+        got = self.visit(utm_campaign="karty", utm_content="1931171227912017490")
+        self.assertEqual((got["campaign"], got["utm_content"]), ("718161297", "1931171227912017490"))
+
+    def test_numeric_direct_campaign_id_and_the_bare_fallback(self):
+        self.assertEqual(self.visit(utm_campaign="718161297")["campaign"], "718161297")
+        with mock.patch.dict(os.environ, self.MAIN):
+            got = direct_ad_params({"yclid": "123"})   # no utm_campaign: the fallback name is not a campaign of its own
+        self.assertEqual((got["campaign"], got["utm_content"]), ("718161297", None))
+
+    def test_other_sources_and_an_unset_variable_change_nothing(self):
+        with mock.patch.dict(os.environ, self.MAIN):
+            got = direct_ad_params({"utm_source": "manual_test", "utm_medium": "cpc", "utm_campaign": "gptstudio_live_test_01"})
+        self.assertEqual(got["campaign"], "gptstudio_live_test_01")
+        with mock.patch.dict(os.environ, {"MARKETING_DIRECT_CAMPAIGN": ""}):
+            got = direct_ad_params({"utm_source": "yandex", "utm_medium": "cpc", "utm_campaign": "sitelink_video"})
+        self.assertEqual(got["campaign"], "sitelink_video")
+
+
 
 class DirectSourceAllowlistTests(unittest.TestCase):
     def test_default_allowlist_and_env_override(self):
@@ -148,3 +181,18 @@ class DirectSourceAllowlistTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"MARKETING_DIRECT_SOURCES": "mytarget"}):
             self.assertTrue(direct_source_allowed("mytarget"))
             self.assertFalse(direct_source_allowed("yandex"))
+
+
+class CommanderExportTests(unittest.TestCase):
+    EXPORT = ("Предложение текстовых блоков для кампании\n\n"
+              "3  -\tКомбинаторное\tsearch\t -\t5854166952\t1 Карточки WB Ozon\t1\tЕПК\t5\t718161297\tGPT\tRUB\t59068691193\tфраза\t1931171227912017490\t\tЗаголовок\n"
+              "3  -\tКомбинаторное\tsearch\t -\t5854166952\t1 Карточки WB Ozon\t1\tЕПК\t5\t718161297\tGPT\tRUB\t59068691194\tдругая\t1931171227912017490\t\tЗаголовок\n"
+              "3  -\tКомбинаторное\tsearch\t -\t5854166956\t5 Музыка и голос\t1\tЕПК\t5\t718161297\tGPT\tRUB\t59068691200\tфраза\t1931171227912017494\t\tЗаголовок\n")
+
+    def test_ad_id_maps_to_its_group_and_phrase_ids_are_ignored(self):
+        self.assertEqual(commander_ad_groups(self.EXPORT),
+                         {"1931171227912017490": "1 Карточки WB Ozon", "1931171227912017494": "5 Музыка и голос"})
+
+    def test_garbage_gives_an_empty_map(self):
+        self.assertEqual(commander_ad_groups(""), {})
+        self.assertEqual(commander_ad_groups("просто текст\nбез таблицы"), {})
