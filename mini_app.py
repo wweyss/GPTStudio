@@ -949,7 +949,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 body = handle.read()
         except OSError:
             return web.Response(status=503, text="Service unavailable", headers=headers)
-        return web.Response(body=body, content_type="text/html", charset="utf-8", headers={**headers, **(extra or {})})
+        extra = {**(extra or {}), **({"X-Robots-Tag": "noindex, follow"} if name == "index.html" else {})}  # Mini App shell is never a search result
+        return web.Response(body=body, content_type="text/html", charset="utf-8", headers={**headers, **extra})
 
     web_on = bool(platform and platform.config.enabled)
     own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; frame-src https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; font-src 'self' https://yookassa.ru https://*.yookassa.ru https://yoomoney.ru https://*.yoomoney.ru; "
@@ -1005,6 +1006,24 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     async def legacy_app(request):
         # old /app links (bookmarks, shared URLs, e-mails) keep working; query is kept, the #fragment is kept by the browser
         raise web.HTTPMovedPermanently("/studio" + (("?" + request.query_string) if request.query_string else ""), headers={"Cache-Control": "no-store"})
+
+    async def robots_txt(request):
+        # /miniapp and /studio stay crawlable on purpose: a robots Disallow would hide their noindex from the bot
+        text = ("User-agent: *\nAllow: /\nDisallow: /api/\n"
+                "Disallow: /r/\nDisallow: /healthz\n\nSitemap: https://gptstudioai.ru/sitemap.xml\n")
+        return web.Response(text=text, content_type="text/plain", charset="utf-8", headers={**headers, "Cache-Control": "public, max-age=3600"})
+
+    async def sitemap_xml(request):
+        import datetime
+        def lastmod(name):
+            try:
+                return datetime.datetime.fromtimestamp(os.path.getmtime(os.path.join(root, name)), datetime.timezone.utc).strftime("%Y-%m-%d")
+            except OSError:
+                return datetime.date.today().isoformat()
+        rows = "".join(f"<url><loc>https://gptstudioai.ru{path}</loc><lastmod>{lastmod(f)}</lastmod><priority>{prio}</priority></url>"
+                       for path, f, prio in (("/", "landing.html", "1.0"), ("/glossary", "glossary.html", "0.5")))
+        return web.Response(text='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + rows + "</urlset>",
+                            content_type="application/xml", charset="utf-8", headers={**headers, "Cache-Control": "public, max-age=3600"})
 
     async def glossary(request):
         return page("glossary.html", own_csp)
@@ -1461,6 +1480,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         app.router.add_post("/api/miniapp/handoff", handoff_create)
         app.router.add_post("/api/miniapp/handoff/read", handoff_read)
     app.router.add_get("/healthz", health)
+    app.router.add_get("/robots.txt", robots_txt)
+    app.router.add_get("/sitemap.xml", sitemap_xml)
     for path in STATIC_FILES:
         app.router.add_get(path, static_file)
     app.router.add_get("/static/trends/previews/{name}", preview_file)
