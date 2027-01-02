@@ -29,7 +29,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
                 TRUNCATE marketing_events, marketing_account_touches, marketing_clicks, marketing_changes, marketing_placements, marketing_campaigns, messages, preferences, dialogs, image_retry, image_trial,
                 ai_attempts, generation_jobs, auth_identities, web_sessions,
                 auth_challenges, generation_subjobs, payment_intents, enhance_requests, admin_audit_log,
-                ledger, wallets, request_claims, saved_prompts, openrouter_price_cache, price_exposures, chat_roles, projects, users RESTART IDENTITY
+                ledger, wallets, request_claims, funds_refusals, saved_prompts, openrouter_price_cache, price_exposures, chat_roles, projects, users RESTART IDENTITY
             """)
             await query(conn, "ALTER SEQUENCE web_account_seq RESTART WITH 5000000000000000")
 
@@ -557,6 +557,41 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
                                            id=res.ledger_id)).one()
             self.assertEqual(paid, 0)
             self.assertIsNotNone(settled_at)
+
+    async def test_funds_refusal_is_one_row_per_user_model_and_hour(self):
+        await self.user(bonus=False)
+        for _ in range(3):
+            await self.db.record_funds_refusal(123, "audio", "eleven_tts", need=12, have=3, prompt="Привет " * 200)
+        await self.db.record_funds_refusal(123, "audio", "suno", need=40, have=3, prompt="песня про зиму")
+        rows = await self.db.list_funds_refusals()
+        self.assertEqual({(r["model_slot"], r["attempts"]) for r in rows}, {("eleven_tts", 3), ("suno", 1)})
+        tts = next(r for r in rows if r["model_slot"] == "eleven_tts")
+        self.assertEqual((len(tts["prompt"]), tts["need"], tts["have"], tts["user_id"], tts["paid_after"]), (500, 12, 3, 123, False))
+
+    async def test_funds_refusal_shows_who_topped_up_afterwards_and_forgets_after_30_days(self):
+        await self.user(bonus=False)
+        await self.db.record_funds_refusal(123, "audio", "eleven_tts", need=12, have=3, prompt="первый")
+        intent = await self.db.create_payment_intent(123, "yookassa", "p500", 500, 5000, "RUB")
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET status='paid' WHERE id=CAST(:i AS UUID)", i=intent["id"])
+        self.assertTrue((await self.db.list_funds_refusals())[0]["paid_after"])
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE funds_refusals SET created_at=now() - interval '31 days', last_at=now() - interval '31 days'")
+        await self.db.record_funds_refusal(124, "images", "flux", need=5, have=0, prompt="кот")   # the next write sweeps the old rows
+        self.assertEqual([r["model_slot"] for r in await self.db.list_funds_refusals()], ["flux"])
+
+    async def test_funds_refusal_summary_by_model(self):
+        for uid in (1, 2, 3):
+            await self.user(uid, bonus=False)
+        await self.db.record_funds_refusal(1, "audio", "eleven_tts", need=10, have=4, prompt="а")
+        await self.db.record_funds_refusal(2, "audio", "eleven_tts", need=12, have=2, prompt="б")
+        await self.db.record_funds_refusal(2, "audio", "eleven_tts", need=12, have=2, prompt="б")   # a repeat: attempts, not a new person
+        await self.db.record_funds_refusal(3, "audio", "suno", need=50, have=0, prompt="в")
+        rows = {r["model_slot"]: r for r in await self.db.funds_refusal_summary()}
+        tts = rows["eleven_tts"]
+        self.assertEqual((tts["users"], tts["attempts"], tts["median_short"], tts["paid_users"]), (2, 3, 8, 0))
+        self.assertEqual((rows["suno"]["users"], rows["suno"]["median_short"]), (1, 50))
+        self.assertEqual(list(rows)[0], "eleven_tts")   # the most refused model first
 
     AD_PHOTO, AD_VOICE, AD_OLD = "1931171227912017493", "1931171227912017494", "1931171055040206931"
 

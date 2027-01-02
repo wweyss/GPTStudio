@@ -239,6 +239,24 @@ class AdminMixin:
              "ai": {"category": r.get("ai_category"), "needs_human": r.get("ai_needs_human"), "draft": r.get("ai_draft"), "replied": bool(r.get("ai_replied"))}} for r in rows]},
             headers={"Cache-Control": "no-store"})
 
+    # ----------------------------------------------------------------- admin: refused for lack of coins
+    async def admin_funds_refusals(self, request):
+        """GET /api/admin/funds-refusals: who asked what and which model, how many coins were missing, whether they paid afterwards (30 days)."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+
+        def model(slot):
+            spec = mc.ALL.get(slot) or mc.TEXT_BY_KEY.get(slot) or mc.EDIT_TIERS.get(slot)
+            return spec.title if spec else slot
+        rows, summary = await self.db.list_funds_refusals(), await self.db.funds_refusal_summary()
+        items = [{"id": int(r["id"]), "author": web_label(r["user_id"]), "author_id": int(r["user_id"]), "action": r["action"],
+                  "model": model(r["model_slot"]), "need": int(r["need"]), "have": int(r["have"]), "short": max(0, int(r["need"]) - int(r["have"])),
+                  "prompt": r["prompt"], "attempts": int(r["attempts"]), "created_at": r["created_at"].isoformat(),
+                  "last_at": r["last_at"].isoformat(), "paid_after": bool(r["paid_after"])} for r in rows]
+        return web.json_response({"ok": True, "items": items, "summary": [{**s, "model": model(s["model_slot"])} for s in summary]},
+                                 headers={"Cache-Control": "no-store"})
+
     # ----------------------------------------------------------------- admin: support desk (2-pane inbox; also open to support moderators)
     MODERATORS_MAX = 10
 

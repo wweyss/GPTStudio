@@ -539,6 +539,8 @@ class WebJobs:
                 await self.db.release_trial(uid, *(("music",) if trial_kind == "music" else ()))
         refusal = self._refusal(state, total)
         if refusal:
+            if state == "funds":
+                await self._log_funds_refusal(uid, form, spec, total)
             return refusal
         if state == "created":
             if form["action"] == "text_request" and not form.get("silent") and hasattr(self.db, "save_user_message"):
@@ -548,6 +550,15 @@ class WebJobs:
                     log.warning("web chat question was not saved on receipt (it is saved with the answer)", exc_info=True)
             self._enqueue(row)
         return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
+
+    async def _log_funds_refusal(self, uid, form, spec, total):
+        """Admin bookkeeping only (what was asked, which model, how many coins were missing). A failure here never changes the answer the user gets."""
+        try:
+            wallet = await self.db.balances(uid) or {}
+            have = int(wallet.get("paid_credits") or 0) + int(wallet.get("bonus_credits") or 0)
+            await self.db.record_funds_refusal(uid, form["action"], spec.key, int(total), have, form.get("prompt") or "")
+        except Exception:
+            log.warning("funds refusal was not logged", exc_info=True)
 
     def _refusal(self, state, total):
         """(status, body) for a job the database did not accept, else None."""

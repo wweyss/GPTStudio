@@ -50,6 +50,14 @@ class JobDB(FakeDB):
         self.jobs.append(row)
         return "created", row
 
+    async def balances(self, user_id):
+        return {"paid_credits": self.wallet["paid"], "bonus_credits": self.wallet["bonus"], "balance": self.wallet["paid"] + self.wallet["bonus"]}
+
+    async def record_funds_refusal(self, user_id, action, model_slot, need, have, prompt):
+        if getattr(self, "refusal_log_fails", False):
+            raise RuntimeError("log table is down")
+        self.refusals = getattr(self, "refusals", []) + [dict(user_id=user_id, action=action, model_slot=model_slot, need=need, have=have, prompt=prompt)]
+
     async def scrub_job_inputs(self, jid):
         row = self.by_id[str(jid)]
         if row["status"] in ("failed", "succeeded"):
@@ -319,6 +327,20 @@ class GenerateTests(JobCase):
         self.db.wallet["paid"] = 3
         self.assertEqual((await self.post(self.form())).status, 402)
         self.assertEqual((self.db.wallet["paid"], self.backend.calls), (3, 0))
+
+    async def test_funds_refusal_is_logged_with_model_prompt_and_shortfall(self):
+        self.db.wallet["paid"] = 3
+        self.assertEqual((await self.post(self.form(prompt="нарисуй кота"))).status, 402)
+        (row,) = self.db.refusals
+        self.assertEqual((row["action"], row["model_slot"], row["have"], row["prompt"]), ("generate", "flux", 3, "нарисуй кота"))
+        self.assertGreater(row["need"], 3)
+
+    async def test_a_broken_refusal_log_never_changes_the_402(self):
+        self.db.wallet["paid"] = 3
+        self.db.refusal_log_fails = True
+        r = await self.post(self.form())
+        self.assertEqual(r.status, 402)
+        self.assertIn("Недостаточно монеток", (await r.json())["error"])
 
     async def test_refused_prompt_is_422_without_reserve_or_provider_call(self):
         r = await self.post(self.form(prompt="детское порно"))
